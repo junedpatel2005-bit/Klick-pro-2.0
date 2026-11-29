@@ -25,9 +25,11 @@ import { capitalizeWords } from "@/lib/utils";
 
 type Job = {
   id: number;
+  jobToken?: string;
   title: string | null;
   status: "DRAFT" | "OPEN" | "RUNNING" | "COMPLETED" | "CLOSED";
   projectId: number | null;
+  projectToken?: string | null;
   proposalCount: number;
   budgetMin: number | null;
   budgetMax: number | null;
@@ -350,7 +352,7 @@ export default function MyJobs() {
       <section className="mt-8">
         <div className="flex flex-col justify-between gap-4 border-b border-border pb-5 sm:flex-row sm:items-center">
           <div>
-            <h2 className="font-display text-xl font-semibold">Manage projects</h2>
+            <h2 className="font-display text-lg font-bold tracking-tight text-foreground">Manage projects</h2>
             <p className="mt-1 text-sm text-muted-foreground">
               {loading
                 ? "Loading projects…"
@@ -390,8 +392,8 @@ export default function MyJobs() {
               const href = isDraft
                 ? `/post-job?edit=${job.id}`
                 : job.projectId
-                  ? `/project/${job.projectId}/tracking`
-                  : `/job/${job.id}`;
+                  ? `/project/${job.projectToken ?? job.projectId}/tracking`
+                  : `/job/${job.jobToken ?? job.id}`;
               return (
                 <article
                   key={job.id}

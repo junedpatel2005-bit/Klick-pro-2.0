@@ -10,6 +10,7 @@ import {
   claimProjectReopenSlot,
   countReopenMarkers,
 } from "@/lib/project-reopen";
+import { resolveRouteEntityId } from "@/lib/secure-link";
 
 const reopenSchema = z.object({
   workDescription: z.string().trim().min(3, "Please describe the work needed.").max(3000),
@@ -38,9 +39,9 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     }
 
     const rawId = (await params).id;
-    const jobId = Number(rawId);
-    if (!Number.isSafeInteger(jobId) || jobId <= 0) {
-      return NextResponse.json({ error: "Invalid job ID." }, { status: 400 });
+    const jobId = resolveRouteEntityId(rawId, "job", { allowNumeric: true });
+    if (!jobId) {
+      return NextResponse.json({ error: "Invalid job." }, { status: 400 });
     }
 
     const body = await request.json().catch(() => null);
@@ -181,7 +182,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     });
 
     if (assignPreviousPro && previousPro) {
-      const jobTitle = job.title?.trim() || `Job #${job.id}`;
+      const jobTitle = job.title?.trim() || "Reopened Job";
       await notifyUsers([previousPro.id], {
         type: "HIRE_OFFER_RECEIVED",
         title: `${jobTitle} · Reopened with work request`,

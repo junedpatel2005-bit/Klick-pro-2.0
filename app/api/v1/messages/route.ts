@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { sessionCookie, verifySession } from "@/lib/auth";
 import { emitRealtimeMessage, emitRealtimeMessageRead, emitAdminEvent } from "@/lib/realtime";
 import { notifyUsers } from "@/lib/marketplace-notifications";
+import { encryptRouteToken } from "@/lib/secure-link";
 
 async function getSession(request: NextRequest) {
   const token = request.cookies.get(sessionCookie)?.value;
@@ -345,8 +346,9 @@ export async function GET(request: NextRequest) {
 
       const projectSummary = {
         id: p.id,
+        projectToken: encryptRouteToken("project", p.id),
         jobId: p.jobId,
-        title: p.job?.title ?? `Project #${p.jobId}`,
+        title: p.job?.title ?? "Contract Project",
         category: p.job?.category ?? null,
         status: p.status,
         progress: p.calcProgress,

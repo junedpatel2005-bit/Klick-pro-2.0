@@ -312,7 +312,7 @@ export async function fetchPaymentReceiptData(
     note: visibleAmounts.note,
     currency: payment.currency || "INR",
     paymentReference:
-      payment.razorpayPaymentId || payment.providerReference || `#PAY-${payment.id}`,
+      payment.razorpayPaymentId || payment.providerReference || "Settlement",
     jobTitle: payment.job?.title ?? undefined,
     milestoneTitle: payment.milestone?.title ?? undefined,
     showCommission: commissionEnabled && !isClientView && (visibleAmounts.fee ?? 0) > 0,

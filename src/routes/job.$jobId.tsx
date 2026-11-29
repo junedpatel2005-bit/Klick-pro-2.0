@@ -33,6 +33,7 @@ import {
   ShieldAlert,
   Download,
   FileDown,
+  Loader2,
 } from "lucide-react";
 import { capitalizeWords, capitalizeFirst, formatReadableLabel } from "@/lib/utils";
 import {
@@ -93,6 +94,7 @@ type OwnerJob = {
   hourlyRate: number | null;
   totalJobHours: number | null;
   projectId: number | null;
+  projectToken?: string | null;
   projectStatus?: string | null;
   previousProfessional?: {
     id: number;
@@ -133,6 +135,7 @@ type ViewJob = {
   hourlyRate: number | null;
   totalJobHours: number | null;
   projectId?: number | null;
+  projectToken?: string | null;
   projectStatus?: string | null;
   previousProfessional?: {
     id: number;
@@ -146,6 +149,7 @@ type ViewJob = {
   proposalCount?: number;
   client?: {
     id?: number;
+    profileToken?: string;
     name: string;
     avatar: string | null;
     rating: number;
@@ -190,6 +194,7 @@ type JobProposal = {
   } | null;
   professional: {
     id: number;
+    profileToken?: string;
     firstName: string;
     lastName: string;
     professionalCategory: string | null;
@@ -392,12 +397,12 @@ export default function JobDetails({
   const [reopenDuration, setReopenDuration] = useState("1-3 days");
   const [reopenError, setReopenError] = useState<string | null>(null);
   const [statusBusy, setStatusBusy] = useState(false);
-  const [downloadingDossier, setDownloadingDossier] = useState<"pdf" | "csv" | null>(null);
+  const [downloadingDossier, setDownloadingDossier] = useState<"pdf" | null>(null);
 
-  const handleDownloadDossier = async (format: "pdf" | "csv") => {
+  const handleDownloadDossier = async () => {
     try {
-      setDownloadingDossier(format);
-      const res = await fetch(`/api/v1/portal/jobs/${jobId}/export?format=${format}`);
+      setDownloadingDossier("pdf");
+      const res = await fetch(`/api/v1/portal/jobs/${encodeURIComponent(jobId)}/export?format=pdf`);
       if (!res.ok) {
         const errorData = await res.json().catch(() => null);
         throw new Error(errorData?.error || "Failed to download job record");
@@ -406,12 +411,12 @@ export default function JobDetails({
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `klick-pro-job-${jobId}-dossier.${format}`;
+      a.download = `klick-pro-job-dossier.pdf`;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
-      toast.success(`Job dossier downloaded as ${format.toUpperCase()}`);
+      toast.success("Job dossier downloaded as PDF");
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to download job dossier");
     } finally {
@@ -1031,6 +1036,7 @@ export default function JobDetails({
     );
 
   const isOwner = !job.client;
+  const effectiveProjectRef = job.projectToken ?? effectiveProjectId;
   const jobDateFormatted = formatDate(job.jobDate);
   const deadlineFormatted = formatDate(job.deadline);
   const isDeadlinePassed = job.deadline ? new Date(job.deadline) < new Date() : false;
@@ -1054,7 +1060,7 @@ export default function JobDetails({
               </div>
             </div>
             <Button size="sm" asChild className="gap-2 shrink-0">
-              <Link href={`/project/${effectiveProjectId}/tracking`}>
+              <Link href={`/project/${effectiveProjectRef}/tracking`}>
                 Open Project Tracking <ArrowRight className="h-4 w-4" />
               </Link>
             </Button>
@@ -1097,34 +1103,20 @@ export default function JobDetails({
           </div>
 
           {job.projectStatus === "COMPLETED" && (
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button variant="outline" size="sm" className="gap-1.5 h-8 text-xs font-medium">
-                  <FileDown className="h-3.5 w-3.5 text-primary" />
-                  {downloadingDossier
-                    ? `Preparing ${downloadingDossier.toUpperCase()}…`
-                    : "Download PDF"}
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-56">
-                <DropdownMenuItem
-                  disabled={downloadingDossier !== null}
-                  onClick={() => handleDownloadDossier("pdf")}
-                  className="gap-2 cursor-pointer"
-                >
-                  <Download className="h-4 w-4 text-primary" />
-                  <span>Download as PDF</span>
-                </DropdownMenuItem>
-                <DropdownMenuItem
-                  disabled={downloadingDossier !== null}
-                  onClick={() => handleDownloadDossier("csv")}
-                  className="gap-2 cursor-pointer"
-                >
-                  <Download className="h-4 w-4 text-emerald-600" />
-                  <span>Download as CSV Spreadsheet</span>
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
+            <Button
+              variant="outline"
+              size="sm"
+              className="gap-1.5 h-8 text-xs font-medium"
+              disabled={downloadingDossier !== null}
+              onClick={() => void handleDownloadDossier()}
+            >
+              {downloadingDossier ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />
+              ) : (
+                <FileDown className="h-3.5 w-3.5 text-primary" />
+              )}
+              {downloadingDossier ? "Preparing PDF…" : "Download PDF"}
+            </Button>
           )}
         </div>
         <h1 className="mt-4 text-3xl font-semibold tracking-tight">{capitalizeWords(job.title)}</h1>
@@ -1146,15 +1138,15 @@ export default function JobDetails({
         </div>
 
         {/* Key Details Grid */}
-        <dl className="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="rounded-xl border border-border p-4">
+        <dl className="mt-8 grid gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
+          <div className="rounded-2xl border border-border/75 bg-card p-5 shadow-xs">
             <dt className="text-xs text-muted-foreground flex items-center gap-1">
               <IndianRupee className="h-3.5 w-3.5" />
               Budget
             </dt>
             <dd className="mt-1 font-semibold">{formatBudget(job)}</dd>
           </div>
-          <div className="rounded-xl border border-border p-4">
+          <div className="rounded-2xl border border-border/75 bg-card p-5 shadow-xs">
             <dt className="text-xs text-muted-foreground flex items-center gap-1">
               <MapPin className="h-3 w-3" />
               Work mode
@@ -1162,7 +1154,7 @@ export default function JobDetails({
             <dd className="mt-1 font-semibold">{formatReadableLabel(job.workMode)}</dd>
           </div>
           {jobDateFormatted && (
-            <div className="rounded-xl border border-border p-4">
+            <div className="rounded-2xl border border-border/75 bg-card p-5 shadow-xs">
               <dt className="text-xs text-muted-foreground flex items-center gap-1">
                 <Calendar className="h-3 w-3" />
                 Preferred date
@@ -1171,7 +1163,7 @@ export default function JobDetails({
             </div>
           )}
           {deadlineFormatted && (
-            <div className="rounded-xl border border-border p-4">
+            <div className="rounded-2xl border border-border/75 bg-card p-5 shadow-xs">
               <dt className="text-xs text-muted-foreground flex items-center gap-1">
                 <AlertTriangle className="h-3 w-3" />
                 Deadline
@@ -1185,16 +1177,16 @@ export default function JobDetails({
             </div>
           )}
           {job.client && (
-            <div className="rounded-xl border border-border p-4 sm:col-span-2 lg:col-span-1">
+            <div className="rounded-2xl border border-border/75 bg-card p-5 shadow-xs sm:col-span-2 lg:col-span-1">
               <dt className="text-xs text-muted-foreground flex items-center gap-1">
                 <Briefcase className="h-3 w-3" />
                 Client rating
               </dt>
               <dd className="mt-1 font-semibold flex items-center justify-between">
                 <span>{job.client.rating.toFixed(1)} / 5</span>
-                {job.client?.id && Number(job.client.id) > 0 ? (
+                {(job.client?.profileToken || (job.client?.id && Number(job.client.id) > 0)) ? (
                   <Link
-                    href={`/client/${job.client.id}`}
+                    href={`/client/${job.client.profileToken ?? job.client.id}`}
                     className="text-xs font-normal text-primary hover:underline inline-flex items-center gap-1"
                   >
                     Profile <ExternalLink className="h-3 w-3" />
@@ -1204,7 +1196,7 @@ export default function JobDetails({
             </div>
           )}
           {job.locationAddress && (
-            <div className="rounded-xl border border-border p-4 sm:col-span-2 lg:col-span-2">
+            <div className="rounded-2xl border border-border/75 bg-card p-5 shadow-xs sm:col-span-2 lg:col-span-2">
               <dt className="text-xs text-muted-foreground flex items-center gap-1">
                 <MapPin className="h-3 w-3" />
                 Full address
@@ -1219,7 +1211,7 @@ export default function JobDetails({
             <div className="flex items-center gap-2">
               <MapPin className="h-5 w-5 text-primary" />
               <div>
-                <h2 className="text-lg font-semibold">Project location</h2>
+                <h2 className="text-lg font-bold tracking-tight text-foreground">Project location</h2>
                 <p className="text-sm text-muted-foreground">Where this job was posted</p>
               </div>
             </div>
@@ -1239,7 +1231,7 @@ export default function JobDetails({
         {/* Attachments */}
         {job.attachments && job.attachments.length > 0 && (
           <section className="mt-8">
-            <h2 className="text-lg font-semibold flex items-center gap-2">
+            <h2 className="text-lg font-bold tracking-tight text-foreground flex items-center gap-2">
               <Paperclip className="h-5 w-5" />
               Attachments
             </h2>
@@ -1281,7 +1273,7 @@ export default function JobDetails({
 
         {/* Description */}
         <section className="mt-8">
-          <h2 className="text-lg font-semibold">Description</h2>
+          <h2 className="text-lg font-bold tracking-tight text-foreground">Description</h2>
           <p className="mt-3 whitespace-pre-wrap leading-7 text-muted-foreground">
             {job.description}
           </p>
@@ -1292,7 +1284,7 @@ export default function JobDetails({
           <section className="mt-8">
             <div className="flex items-center gap-2">
               <CheckCircle2 className="h-5 w-5 text-primary" />
-              <h2 className="text-lg font-semibold">
+              <h2 className="text-lg font-bold tracking-tight text-foreground">
                 Project Milestones ({job.milestones.length})
               </h2>
             </div>
@@ -1353,15 +1345,15 @@ export default function JobDetails({
             <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-4">
               <div>
                 <div className="flex items-center gap-2">
-                  <h2 className="text-xl font-bold">About the Client</h2>
-                  {job.client?.id && Number(job.client.id) > 0 ? (
+                  <h2 className="text-lg font-bold tracking-tight text-foreground">About the Client</h2>
+                  {(job.client?.profileToken || (job.client?.id && Number(job.client.id) > 0)) ? (
                     <Button
                       variant="ghost"
                       size="sm"
                       asChild
                       className="h-7 text-xs text-primary hover:text-primary gap-1 px-2"
                     >
-                      <Link href={`/client/${job.client.id}`}>
+                      <Link href={`/client/${job.client.profileToken ?? job.client.id}`}>
                         View Profile
                         <ExternalLink className="h-3 w-3" />
                       </Link>
@@ -1458,7 +1450,7 @@ export default function JobDetails({
                   <Briefcase className="h-5 w-5" />
                 </div>
                 <div>
-                  <h2 className="text-xl font-bold tracking-tight text-foreground">
+                  <h2 className="text-lg font-bold tracking-tight text-foreground">
                     Proposals &amp; Direct Hires
                   </h2>
                   <p className="text-sm text-muted-foreground">
@@ -1630,7 +1622,7 @@ export default function JobDetails({
                               )}
                               {item.professional && (
                                 <Link
-                                  href={`/pro/${item.professional.id}`}
+                                  href={`/pro/${item.professional.profileToken ?? item.professional.id}`}
                                   target="_blank"
                                   rel="noreferrer"
                                   className="text-xs text-primary hover:underline inline-flex items-center gap-0.5 font-medium ml-1"
@@ -1888,7 +1880,7 @@ export default function JobDetails({
                               className="h-8 bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs gap-1 shadow-sm"
                               asChild
                             >
-                              <Link href={`/project/${effectiveProjectId}/tracking`}>
+                              <Link href={`/project/${effectiveProjectRef}/tracking`}>
                                 <Briefcase className="h-3.5 w-3.5" />
                                 Workroom
                               </Link>
@@ -2010,7 +2002,7 @@ export default function JobDetails({
               <div className="flex items-center gap-2">
                 <Briefcase className="h-5 w-5 text-primary" />
                 <div>
-                  <h2 className="text-xl font-semibold">
+                  <h2 className="text-lg font-bold tracking-tight text-foreground">
                     {ownProposal
                       ? ownProposal.origin === "CLIENT_HIRE"
                         ? "Direct Hire Request from Client"
@@ -2321,7 +2313,7 @@ export default function JobDetails({
                       asChild
                       className="bg-primary hover:bg-primary/90 text-primary-foreground font-medium shadow-sm h-8 px-3 text-xs ml-auto"
                     >
-                      <Link href={`/project/${effectiveProjectId}/tracking`}>
+                      <Link href={`/project/${effectiveProjectRef}/tracking`}>
                         <Briefcase className="h-3.5 w-3.5 mr-1" /> Go to Project Workroom{" "}
                         <ExternalLink className="h-3 w-3 ml-1 opacity-70" />
                       </Link>
@@ -2390,9 +2382,9 @@ export default function JobDetails({
                 </div>
                 <div>
                   <p className="text-xs text-muted-foreground">Posted by</p>
-                  {job.client?.id && Number(job.client.id) > 0 ? (
+                  {(job.client?.profileToken || (job.client?.id && Number(job.client.id) > 0)) ? (
                     <Link
-                      href={`/client/${job.client.id}`}
+                      href={`/client/${job.client.profileToken ?? job.client.id}`}
                       className="group inline-flex items-center gap-1.5 font-semibold text-foreground hover:text-primary transition-colors"
                     >
                       <span className="underline-offset-4 group-hover:underline">
@@ -2405,10 +2397,10 @@ export default function JobDetails({
                   )}
                 </div>
               </div>
-              {job.client?.id && Number(job.client.id) > 0 ? (
+              {(job.client?.profileToken || (job.client?.id && Number(job.client.id) > 0)) ? (
                 <Button variant="outline" size="sm" asChild>
                   <Link
-                    href={`/client/${job.client.id}`}
+                    href={`/client/${job.client.profileToken ?? job.client.id}`}
                     className="inline-flex items-center gap-1.5 font-medium"
                   >
                     View Client Profile
@@ -2423,11 +2415,11 @@ export default function JobDetails({
               {effectiveProjectId ? (
                 <div className="flex flex-wrap gap-2">
                   <Button className="w-full sm:w-auto" asChild>
-                    <Link href={`/project/${effectiveProjectId}/tracking`}>Track Project</Link>
+                    <Link href={`/project/${effectiveProjectRef}/tracking`}>Track Project</Link>
                   </Button>
                   {job.status === "CLOSED" && (
                     <Button variant="outline" className="w-full sm:w-auto" asChild>
-                      <Link href={`/project/${effectiveProjectId}/tracking#project-feedback`}>
+                      <Link href={`/project/${effectiveProjectRef}/tracking#project-feedback`}>
                         Write Review
                       </Link>
                     </Button>
@@ -2438,7 +2430,7 @@ export default function JobDetails({
                       className="w-full sm:w-auto text-destructive border-destructive/30 hover:bg-destructive/10"
                       asChild
                     >
-                      <Link href={`/project/${effectiveProjectId}/tracking#project-dispute-center`}>
+                      <Link href={`/project/${effectiveProjectRef}/tracking#project-dispute-center`}>
                         <ShieldAlert className="h-4 w-4 mr-1.5" />
                         Raise Dispute
                       </Link>
@@ -3418,7 +3410,7 @@ export default function JobDetails({
                   className="h-7 text-xs border-destructive/30 text-destructive hover:bg-destructive/10"
                   asChild
                 >
-                  <Link href={`/project/${job.projectId}/tracking#project-dispute-center`}>
+                  <Link href={`/project/${effectiveProjectRef}/tracking#project-dispute-center`}>
                     Raise Dispute
                   </Link>
                 </Button>

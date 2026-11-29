@@ -2,6 +2,7 @@ export type ProfessionalDiscoveryAvailability = string;
 
 export type ProfessionalDiscoveryResult = {
   id: string;
+  profileToken?: string;
   name: string;
   title: string;
   avatarUrl: string | null;

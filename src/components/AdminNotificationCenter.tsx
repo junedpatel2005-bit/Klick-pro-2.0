@@ -48,6 +48,8 @@ export type Notification = {
   projectId: number | null;
   jobId: number | null;
   isProject?: boolean;
+  projectToken?: string | null;
+  jobToken?: string | null;
   projectTitle: string | null;
   category?: string | null;
   clientName?: string | null;
@@ -57,7 +59,9 @@ export type Notification = {
 type ProjectGroup = {
   key: string;
   projectId: number | null;
+  projectToken?: string | null;
   jobId: number | null;
+  jobToken?: string | null;
   title: string;
   category: string | null;
   clientName: string | null;
@@ -363,7 +367,9 @@ export function AdminNotificationCenter() {
       if (existing) {
         existing.notifications.push(item);
         if (!existing.projectId && canonicalProjectId) existing.projectId = canonicalProjectId;
+        if (!existing.projectToken && item.projectToken) existing.projectToken = item.projectToken;
         if (!existing.jobId && canonicalJobId) existing.jobId = canonicalJobId;
+        if (!existing.jobToken && item.jobToken) existing.jobToken = item.jobToken;
         if (!existing.clientName && item.clientName) existing.clientName = item.clientName;
         if (!existing.professionalName && item.professionalName)
           existing.professionalName = item.professionalName;
@@ -380,12 +386,12 @@ export function AdminNotificationCenter() {
         map.set(key, {
           key,
           projectId: canonicalProjectId,
+          projectToken: item.projectToken ?? null,
           jobId: canonicalJobId,
+          jobToken: item.jobToken ?? null,
           title:
             cleanedTitle ||
-            (canonicalProjectId
-              ? `Project #${canonicalProjectId}`
-              : `Job #${canonicalJobId ?? item.id}`),
+            (canonicalProjectId ? "Project Activity" : "Job Activity"),
           category: item.category ?? null,
           clientName: item.clientName ?? null,
           professionalName: item.professionalName ?? null,
@@ -771,7 +777,7 @@ export function AdminNotificationCenter() {
                             );
                           } else if (group.jobId) {
                             e.stopPropagation();
-                            router.push(`/job/${group.jobId}`);
+                            router.push(`/job/${group.jobToken ?? group.jobId}`);
                           }
                         }}
                         className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-indigo-500 transition shadow-2xs cursor-pointer"
@@ -1029,9 +1035,7 @@ export function AdminNotificationCenter() {
                 <div>
                   <DialogTitle className="text-xl font-bold text-slate-950">
                     {timeline?.job?.title ??
-                      (timelineTarget?.projectId
-                        ? `Project #${timelineTarget.projectId}`
-                        : `Job #${timelineTarget?.jobId}`)}
+                      (timelineTarget?.projectId ? "Project Activity" : "Job Activity")}
                   </DialogTitle>
                   <DialogDescription className="text-xs text-slate-500 mt-1">
                     {timeline?.job?.category ?? "Marketplace Activity"} · Complete Timeline, Scope

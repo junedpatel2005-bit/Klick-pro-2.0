@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { sessionCookie, verifySession } from "@/lib/auth";
 import { notifyJobPosted } from "@/lib/marketplace-notifications";
 import { emitRealtimeJobPosted } from "@/lib/realtime";
+import { encryptRouteToken } from "@/lib/secure-link";
 
 const milestoneInput = z.object({
   title: z.string().trim().min(1, "Enter a milestone title.").max(160),
@@ -246,8 +247,10 @@ export async function GET(request: NextRequest) {
 
         return {
           ...job,
+          jobToken: encryptRouteToken("job", job.id),
           status,
           projectId: project?.id ?? null,
+          projectToken: project?.id ? encryptRouteToken("project", project.id) : null,
           agreedAmount: project?.request?.bidAmount ?? null,
           proposalCount: ["RUNNING", "COMPLETED", "CLOSED"].includes(status)
             ? 0

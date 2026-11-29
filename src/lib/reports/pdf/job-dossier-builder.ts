@@ -201,7 +201,7 @@ export async function fetchJobDossierData(
 
   return {
     jobId: job.id,
-    title: job.title || `Job #${job.id}`,
+    title: job.title || "Untitled Job",
     status: job.status,
     category: job.category || "General",
     workMode: job.workMode,
@@ -459,7 +459,7 @@ export async function fetchBatchJobDossierData(
 
     jobMap.set(job.id, {
       jobId: job.id,
-      title: job.title || `Job #${job.id}`,
+      title: job.title || "Untitled Job",
       status: job.status,
       category: job.category || "General",
       workMode: job.workMode,

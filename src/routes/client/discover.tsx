@@ -414,9 +414,9 @@ function DiscoverContent() {
       )}
 
       <div className="grid gap-6 lg:grid-cols-[260px_1fr]">
-        <aside className="rounded-2xl border border-border bg-card p-5 shadow-soft h-fit lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto">
+        <aside className="rounded-2xl border border-border/75 bg-card p-6 shadow-xs ring-1 ring-black/[0.02] dark:ring-white/[0.04] h-fit lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto">
           <div className="mb-4 flex items-center justify-between">
-            <h2 className="font-semibold">Filters</h2>
+            <h2 className="text-lg font-bold tracking-tight text-foreground">Filters</h2>
             <button
               type="button"
               className="text-xs text-primary hover:underline"
@@ -1009,9 +1009,11 @@ function DiscoverContent() {
                     pro={p}
                     isSaved={savedIds.includes(Number(p.id))}
                     onToggleSave={handleToggleSave}
-                    onCardClick={() => router.push(`/pro/${p.id}`)}
+                    onCardClick={() => router.push(`/pro/${p.profileToken ?? p.id}`)}
                     profileHref={
-                      jobId ? `/pro/${p.id}?jobId=${encodeURIComponent(jobId)}` : undefined
+                      jobId
+                        ? `/pro/${p.profileToken ?? p.id}?jobId=${encodeURIComponent(jobId)}`
+                        : undefined
                     }
                     onShowLocation={() => {
                       const proResult = results?.professionals.find(

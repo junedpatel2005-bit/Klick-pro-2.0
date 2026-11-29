@@ -15,6 +15,7 @@ import { sendSms, resolveSmsTemplate } from "@/lib/sms/engine";
 import { enqueueBackgroundJob } from "@/lib/background-jobs";
 import { maskDestinationString } from "@/lib/account-formatting";
 import { formatReadableLabel } from "@/lib/utils";
+import { encryptPathIds } from "@/lib/secure-link";
 
 type BroadcastNotification = {
   type: string;
@@ -240,7 +241,7 @@ async function projectEmailDetails(projectId: number): Promise<{
       .filter(Boolean)
       .join(" ")
       .trim() || "Professional";
-  const projectTitle = job?.title?.trim() || `Project #${projectId}`;
+  const projectTitle = job?.title?.trim() || "Marketplace Project";
   const amountStr =
     request?.bidAmount != null ? `₹${request.bidAmount.toLocaleString("en-IN")}` : "Not specified";
   const milestoneAmountStr =
@@ -325,7 +326,6 @@ async function jobEmailDetails(jobId: number): Promise<{
     { label: "Job Title", value: jobTitle },
     { label: "Job Category", value: categoryName },
     { label: "Job Budget", value: budgetStr },
-    { label: "Job ID", value: String(job.id) },
   ];
 
   const variables: Record<string, string | number> = {
@@ -366,11 +366,12 @@ export async function notifyRole(
       ...(notification.templateVariables ?? {}),
     };
 
+    const encryptedHref = encryptPathIds(notification.href);
     const storedNotification = {
       type: notification.type,
       title: notification.title,
       description: notification.description,
-      href: notification.href,
+      href: encryptedHref,
     };
 
     const recipients = await db.user.findMany({
@@ -481,11 +482,12 @@ export async function notifyUsers(userIds: number[], notification: BroadcastNoti
   );
   if (!ids.length) return;
 
+  const encryptedHref = encryptPathIds(notification.href);
   const storedNotification = {
     type: notification.type,
     title: notification.title,
     description: notification.description,
-    href: notification.href,
+    href: encryptedHref,
   };
 
   // Step 1: Create in-app notifications in DB FIRST and emit real-time Socket.IO events.
@@ -707,9 +709,9 @@ export async function notifyDisputeAccepted(input: {
   });
   await notifyRole("ADMIN", {
     type: "DISPUTE_RESOLVED",
-    title: `Dispute #${input.disputeId} mutually accepted`,
+    title: "Dispute mutually accepted",
     description: `${input.respondentName} accepted the dispute claim on ${jobLabel}. Mutually settled.`,
-    href: `/admin/operations?dispute=${input.disputeId}&project=${input.trackingId}`,
+    href: `/admin/operations`,
   });
 }
 
@@ -737,9 +739,9 @@ export async function notifyDisputeContested(input: {
   });
   await notifyRole("ADMIN", {
     type: "DISPUTE_CONTESTED",
-    title: `Action Required: Dispute #${input.disputeId} contested`,
+    title: "Action Required: Dispute contested",
     description: `${input.respondentName} rejected the dispute on ${jobLabel} and submitted counter-evidence. Requires Admin Review.`,
-    href: `/admin/operations?dispute=${input.disputeId}&project=${input.trackingId}`,
+    href: `/admin/operations`,
   });
 }
 
@@ -764,7 +766,7 @@ export async function notifyDisputeDecided(input: {
 
   await notifyUsers([input.clientId, input.professionalId], {
     type: "DISPUTE_DECIDED",
-    title: `Dispute #${input.disputeId} Decided: ${decisionLabel}`,
+    title: `Dispute Decided: ${decisionLabel}`,
     description: `Admin has reviewed and resolved the dispute on ${jobLabel}. ${input.reason ? `Notes: "${input.reason}".` : ""}`,
     href: `/project/${input.trackingId}/tracking`,
     transactional: true,
@@ -777,7 +779,6 @@ export async function notifyDisputeDecided(input: {
       resolution_notes: input.reason?.trim() || "Settlement executed per platform review.",
     },
     emailDetails: [
-      { label: "Case ID", value: `#${input.disputeId}` },
       { label: "Decision", value: decisionLabel },
       ...(input.reason?.trim() ? [{ label: "Resolution Notes", value: input.reason.trim() }] : []),
     ],
@@ -881,7 +882,7 @@ export async function notifyMilestonePayoutApproved(input: {
 }) {
   const href = `/project/${input.projectId}/tracking`;
   const payout = `₹${input.payoutAmount.toLocaleString("en-IN")}`;
-  const jobTitle = input.jobTitle?.trim() || `Project #${input.projectId}`;
+  const jobTitle = input.jobTitle?.trim() || "Project Contract";
   const proWallet = await db.wallet
     .findUnique({ where: { userId: input.professionalId }, select: { balance: true } })
     .catch(() => null);
@@ -1100,7 +1101,7 @@ export async function notifyClientMilestoneReceipt(input: {
   remainingBalance?: number;
 }) {
   const formattedAmount = `₹${input.amount.toLocaleString("en-IN")}`;
-  const projectTitle = input.projectTitle?.trim() || `Project #${input.projectId}`;
+  const projectTitle = input.projectTitle?.trim() || "Project Contract";
   const receiptNo = input.paymentId
     ? `INV-${new Date().getFullYear()}-${String(input.paymentId).padStart(6, "0")}`
     : `MS-${input.projectId}`;
@@ -1151,7 +1152,7 @@ export async function notifyJobPosted(job: {
   budgetMin?: number | null;
   budgetMax?: number | null;
 }) {
-  const jobTitle = job.title?.trim() || `Job #${job.id}`;
+  const jobTitle = job.title?.trim() || "Service Job Posting";
   const categoryLabel = job.category?.trim() || "General Services";
   const clientUser = await db.user.findUnique({
     where: { id: job.userId },
@@ -1184,7 +1185,6 @@ export async function notifyJobPosted(job: {
       { label: "Job Title", value: jobTitle },
       { label: "Job Category", value: categoryLabel },
       { label: "Job Budget", value: budgetStr },
-      { label: "Job ID", value: String(job.id) },
     ],
   });
 
@@ -1238,7 +1238,7 @@ export async function notifyProposalSubmitted(input: {
   duration: string;
   coverLetter?: string | null;
 }) {
-  const jobTitle = input.jobTitle?.trim() || `Job #${input.jobId}`;
+  const jobTitle = input.jobTitle?.trim() || "Marketplace Job";
   const proUser = await db.user.findUnique({
     where: { id: input.professionalId },
     select: { firstName: true, lastName: true },
@@ -1283,7 +1283,7 @@ export async function notifyProposalUpdated(input: {
   bidAmount: number;
   duration: string;
 }) {
-  const jobTitle = input.jobTitle?.trim() || `Job #${input.jobId}`;
+  const jobTitle = input.jobTitle?.trim() || "Marketplace Job";
   const proUser = await db.user.findUnique({
     where: { id: input.professionalId },
     select: { firstName: true, lastName: true },
@@ -1328,7 +1328,7 @@ export async function notifyContractAwarded(input: {
   bidAmount: number;
   duration?: string | null;
 }) {
-  const jobTitle = input.jobTitle?.trim() || `Project #${input.projectId}`;
+  const jobTitle = input.jobTitle?.trim() || "Contract Project";
   const [clientUser, proUser] = await Promise.all([
     db.user.findUnique({
       where: { id: input.clientId },
@@ -1376,7 +1376,7 @@ export async function notifyHireRequestSent(input: {
   bidAmount: number;
   duration: string;
 }) {
-  const jobTitle = input.jobTitle?.trim() || `Job #${input.jobId}`;
+  const jobTitle = input.jobTitle?.trim() || "Direct Hire Offer";
   const [clientUser, proUser] = await Promise.all([
     db.user.findUnique({
       where: { id: input.clientId },
@@ -1477,7 +1477,7 @@ export async function notifyProjectCompleted(input: {
   clientId: number;
   professionalId: number;
 }) {
-  const jobTitle = input.jobTitle?.trim() || `Project #${input.projectId}`;
+  const jobTitle = input.jobTitle?.trim() || "Contract Project";
   const [clientUser, proUser] = await Promise.all([
     db.user.findUnique({
       where: { id: input.clientId },

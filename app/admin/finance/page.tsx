@@ -422,11 +422,11 @@ export default function AdminFinancePage() {
     for (const p of data.payments) {
       const clientName = getUserDisplayName(
         p.client,
-        data.names[p.clientId] || `Client #${p.clientId}`,
+        data.names[p.clientId] || "Client",
       );
       const proName = getUserDisplayName(
         p.professional,
-        data.names[p.professionalId] || `Professional #${p.professionalId}`,
+        data.names[p.professionalId] || "Professional",
       );
       const proComm = isCommissionOn ? (p.commissionAmount ?? (p.adminNetAmount ?? 0)) : 0;
       const proPayout = isCommissionOn
@@ -491,7 +491,7 @@ export default function AdminFinancePage() {
     for (const topup of data.walletTransactions) {
       const user = data.usersById?.[topup.wallet.userId];
       const userName =
-        user?.name || data.names[topup.wallet.userId] || `Client #${topup.wallet.userId}`;
+        user?.name || data.names[topup.wallet.userId] || "Client";
 
       items.push({
         id: `topup-${topup.id}`,
@@ -522,7 +522,7 @@ export default function AdminFinancePage() {
     for (const w of data.withdrawals) {
       const user = data.usersById?.[w.professionalId];
       const rawProName =
-        user?.name || data.names[w.professionalId] || `Professional #${w.professionalId}`;
+        user?.name || data.names[w.professionalId] || "Professional";
       const proName = capitalizeWords(rawProName);
 
       let destSummary = formatReadableLabel(w.destinationType) || "Bank Transfer";
@@ -750,7 +750,7 @@ export default function AdminFinancePage() {
           });
           const res = await response.json().catch(() => null);
           if (!response.ok) throw new Error(res?.error ?? "Razorpay payout failed.");
-          toast.success(`Withdrawal #${withdrawal.id} paid out via Razorpay.`);
+          toast.success("Withdrawal paid out via Razorpay.");
           await fetchFinance();
         } catch (err) {
           toast.error(err instanceof Error ? err.message : "Razorpay payout failed.");
@@ -776,10 +776,10 @@ export default function AdminFinancePage() {
           ? "Approve Payout (Transfer in Progress)?"
           : "Reject Withdrawal Request?",
       description: isCompleted
-        ? `Are you sure you want to mark withdrawal #${withdrawalId} as paid? This records that the funds have been sent to the professional's destination.`
+        ? "Are you sure you want to mark this withdrawal as paid? This records that the funds have been sent to the professional's destination."
         : isProcessing
-          ? `Mark withdrawal #${withdrawalId} as approved and transferring to the user's account.`
-          : `Are you sure you want to reject withdrawal #${withdrawalId}? Reserved funds will be returned to the professional's wallet.`,
+          ? "Mark this withdrawal as approved and transferring to the user's account."
+          : "Are you sure you want to reject this withdrawal? Reserved funds will be returned to the professional's wallet.",
       confirmLabel: isCompleted
         ? "Approve & Mark as Paid"
         : isProcessing
@@ -801,7 +801,7 @@ export default function AdminFinancePage() {
           const d = await res.json().catch(() => null);
           if (!res.ok) throw new Error(d?.error ?? "Failed to update withdrawal.");
           toast.success(
-            `Withdrawal #${withdrawalId} ${isCompleted ? "approved as paid" : isProcessing ? "approved (in progress)" : "rejected"}.`,
+            `Withdrawal ${isCompleted ? "approved as paid" : isProcessing ? "approved (in progress)" : "rejected"}.`,
           );
           if (selectedWithdrawal?.id === withdrawalId) {
             setSelectedWithdrawal(null);
@@ -1692,8 +1692,7 @@ export default function AdminFinancePage() {
                   >
                     <span className="min-w-0">
                       <span className="block truncate text-xs font-semibold text-slate-800">
-                        Payment #{payment.id} ·{" "}
-                        {getUserDisplayName(payment.professional, "Professional")}
+                        {getUserDisplayName(payment.professional, "Professional")} Payment
                       </span>
                       <span className="block truncate font-mono text-[11px] text-slate-500">
                         {payment.razorpayPaymentId}
@@ -1929,7 +1928,7 @@ function WithdrawalDrawer({
   const isPending = withdrawal.status === "PENDING";
   const isCompleted = withdrawal.status === "COMPLETED";
 
-  const proName = user?.name || `Professional #${withdrawal.professionalId}`;
+  const proName = user?.name || "Professional";
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end bg-slate-900/40 backdrop-blur-xs transition-opacity">
@@ -1942,7 +1941,7 @@ function WithdrawalDrawer({
           <div>
             <div className="flex items-center gap-2">
               <span className="font-mono text-xs font-bold text-slate-900 bg-white border border-slate-200 px-2 py-0.5 rounded-lg shadow-2xs">
-                Withdrawal #{withdrawal.id}
+                Withdrawal Request
               </span>
               <StatusBadge status={withdrawal.status} />
             </div>
@@ -1996,7 +1995,7 @@ function WithdrawalDrawer({
                 Professional Details
               </h3>
               <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-indigo-600 bg-indigo-50 px-2 py-0.5 rounded-md border border-indigo-100">
-                <User className="h-3 w-3" /> Professional #{withdrawal.professionalId}
+                <User className="h-3 w-3" /> Verified Professional
               </span>
             </div>
 
@@ -2346,12 +2345,12 @@ function TransactionDrawer({
 }) {
   const clientName = getUserDisplayName(
     payment.client,
-    names[payment.clientId] || `Client #${payment.clientId}`,
+    names[payment.clientId] || "Client",
   );
 
   const proName = getUserDisplayName(
     payment.professional,
-    names[payment.professionalId] || `Professional #${payment.professionalId}`,
+    names[payment.professionalId] || "Professional",
   );
 
   const baseAmount = payment.baseAmount;
@@ -2690,7 +2689,7 @@ function TopUpDrawer({
   const topup = item.topupRaw;
   if (!topup) return null;
 
-  const clientName = getUserDisplayName(user, item.clientName || `Client #${topup.wallet.userId}`);
+  const clientName = getUserDisplayName(user, item.clientName || "Client");
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end bg-slate-900/40 backdrop-blur-xs transition-opacity">
@@ -2703,7 +2702,7 @@ function TopUpDrawer({
           <div>
             <div className="flex items-center gap-2">
               <span className="font-mono text-xs font-bold text-slate-900 bg-white border border-slate-200 px-2 py-0.5 rounded-lg shadow-2xs">
-                Top-up #{topup.id}
+                Wallet Credit
               </span>
               <span className="text-[10px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wider bg-emerald-50 text-emerald-700 border border-emerald-200">
                 Wallet Top-up
@@ -2769,12 +2768,6 @@ function TopUpDrawer({
                   <span className="font-medium text-slate-800">{user.phone}</span>
                 </div>
               )}
-              <div className="flex justify-between items-center py-1 border-b border-slate-100">
-                <span className="text-slate-500">Client User ID:</span>
-                <span className="font-mono font-semibold text-slate-700">
-                  #{topup.wallet.userId}
-                </span>
-              </div>
               <div className="flex justify-between items-center py-1">
                 <span className="text-slate-500">Account Type:</span>
                 <span className="font-semibold text-slate-800">Marketplace Client</span>
@@ -2876,7 +2869,7 @@ function LedgerDrawer({
           <div>
             <div className="flex items-center gap-2">
               <span className="font-mono text-xs font-bold text-slate-900 bg-white border border-slate-200 px-2 py-0.5 rounded-lg shadow-2xs">
-                Ledger #{ledger.id}
+                Ledger Entry
               </span>
               <span className="text-[10px] font-bold px-2 py-0.5 rounded-full tracking-wider bg-slate-100 text-slate-700 border border-slate-200">
                 {formatReadableLabel(ledger.type)}
@@ -2999,10 +2992,6 @@ function LedgerDrawer({
             <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
               Audit Record
             </span>
-            <div className="flex justify-between py-1 border-b border-slate-100">
-              <span className="text-slate-500">Ledger ID:</span>
-              <span className="font-mono font-bold text-slate-800">#{ledger.id}</span>
-            </div>
             <div className="flex justify-between py-1 border-b border-slate-100">
               <span className="text-slate-500">Event Type:</span>
               <span className="font-medium text-slate-800">{formatReadableLabel(ledger.type)}</span>

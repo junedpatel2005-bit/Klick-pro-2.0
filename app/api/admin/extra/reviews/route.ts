@@ -3,6 +3,7 @@ import { z } from "zod";
 import { sessionCookie, verifySession } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { ENABLE_ADMIN_EXTRA_SECTION } from "@/config/extra-features";
+import { encryptRouteToken } from "@/lib/secure-link";
 
 async function verifyAdmin(request: NextRequest) {
   if (!ENABLE_ADMIN_EXTRA_SECTION) return null;
@@ -76,7 +77,8 @@ export async function GET(request: NextRequest) {
         id: r.id,
         trackingId: r.trackingId,
         jobId: tracking?.job.id ?? null,
-        jobTitle: tracking?.job.title ?? `Project #${r.trackingId}`,
+        jobToken: tracking?.job.id ? encryptRouteToken("job", tracking.job.id) : null,
+        jobTitle: tracking?.job.title ?? "Contract Project",
         jobCategory: tracking?.job.category ?? null,
         jobBudget: tracking?.job.budgetMax ?? tracking?.job.budgetMin ?? 0,
         clientId: r.clientId,

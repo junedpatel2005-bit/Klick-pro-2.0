@@ -41,6 +41,7 @@ type DashboardNotification = {
 
 type SearchJob = {
   id: number;
+  jobToken?: string;
   title: string;
   category: string | null;
   locationLabel: string | null;
@@ -52,6 +53,7 @@ type SearchJob = {
 
 type SearchPro = {
   id: number;
+  profileToken?: string;
   name: string;
   title: string;
   category: string;
@@ -580,7 +582,7 @@ export function AppHeader({
       items.push({
         id: `pro-${pro.id}`,
         action: () => {
-          router.push(`/pro/${pro.id}`);
+          router.push(`/pro/${pro.profileToken ?? pro.id}`);
           setSearchOpen(false);
         },
       });
@@ -590,8 +592,9 @@ export function AppHeader({
       items.push({
         id: `job-${job.id}`,
         action: () => {
+          const jobRef = job.jobToken ?? job.id;
           const jobUrl =
-            role === "PROFESSIONAL" ? `/professional/job/${job.id}` : `/job/${job.id}`;
+            role === "PROFESSIONAL" ? `/professional/job/${jobRef}` : `/job/${jobRef}`;
           router.push(jobUrl);
           setSearchOpen(false);
         },
@@ -782,7 +785,7 @@ export function AppHeader({
                           key={pro.id}
                           type="button"
                           onClick={() => {
-                            router.push(`/pro/${pro.id}`);
+                            router.push(`/pro/${pro.profileToken ?? pro.id}`);
                             setSearchOpen(false);
                           }}
                           className={`flex w-full items-center gap-3 rounded-xl px-3 py-2 text-left transition-colors ${
@@ -858,10 +861,11 @@ export function AppHeader({
                           key={job.id}
                           type="button"
                           onClick={() => {
+                            const jobRef = job.jobToken ?? job.id;
                             const jobUrl =
                               role === "PROFESSIONAL"
-                                ? `/professional/job/${job.id}`
-                                : `/job/${job.id}`;
+                                ? `/professional/job/${jobRef}`
+                                : `/job/${jobRef}`;
                             router.push(jobUrl);
                             setSearchOpen(false);
                           }}

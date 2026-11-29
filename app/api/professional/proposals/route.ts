@@ -9,6 +9,7 @@ import {
 } from "@/lib/marketplace-notifications";
 import { attachLastActorRole } from "@/lib/project-request-actions";
 import { emitRealtimeProposalNew } from "@/lib/realtime";
+import { resolveRouteEntityId } from "@/lib/secure-link";
 
 const proposalSchema = z.object({
   jobId: z.number().int().positive(),
@@ -27,15 +28,13 @@ export async function GET(request: NextRequest) {
     const session = await verifySession(token);
     if (session.role !== "PROFESSIONAL")
       return NextResponse.json({ error: "Professional access required." }, { status: 403 });
-    const jobId = z.coerce
-      .number()
-      .int()
-      .positive()
-      .safeParse(request.nextUrl.searchParams.get("jobId"));
-    if (!jobId.success)
+    const jobId = resolveRouteEntityId(request.nextUrl.searchParams.get("jobId"), "job", {
+      allowNumeric: true,
+    });
+    if (!jobId)
       return NextResponse.json({ error: "A valid job is required." }, { status: 400 });
     const proposal = await db.projectRequest.findFirst({
-      where: { jobId: jobId.data, professionalId: session.userId },
+      where: { jobId, professionalId: session.userId },
       orderBy: { createdAt: "desc" },
     });
     const [proposalWithActor] = proposal ? await attachLastActorRole([proposal]) : [null];
@@ -54,7 +53,7 @@ export async function GET(request: NextRequest) {
         })
       : null;
     const project = await db.projectTracking.findFirst({
-      where: { jobId: jobId.data, professionalId: session.userId },
+      where: { jobId, professionalId: session.userId },
       select: { id: true },
     });
     return NextResponse.json({

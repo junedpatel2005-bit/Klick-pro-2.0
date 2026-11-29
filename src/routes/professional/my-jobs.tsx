@@ -128,6 +128,7 @@ type RequestItem = {
   status: string;
   lastActorRole: "CLIENT" | "PROFESSIONAL";
   projectId?: number | null;
+  projectToken?: string | null;
   createdAt: string;
 };
 
@@ -213,7 +214,7 @@ function ProfessionalJobsContent() {
         return;
       }
       if (action === "accept" && payload.project?.id) {
-        router.push(`/project/${payload.project.id}/tracking`);
+        router.push(`/project/${payload.project.projectToken ?? payload.project.id}/tracking`);
         return;
       }
       await loadJobs();
@@ -976,7 +977,7 @@ function ProfessionalJobsContent() {
                           asChild
                           className="bg-primary hover:bg-primary/90 text-primary-foreground font-medium shadow-sm h-8 px-3 text-xs"
                         >
-                          <Link href={`/project/${item.projectId}/tracking`}>
+                          <Link href={`/project/${item.projectToken ?? item.projectId}/tracking`}>
                             <Briefcase className="h-3.5 w-3.5 mr-1" /> Work{" "}
                             <ExternalLink className="h-3 w-3 ml-1 opacity-70" />
                           </Link>
@@ -1019,7 +1020,7 @@ function ProfessionalJobsContent() {
           <div className="grid gap-6 lg:grid-cols-[260px_1fr]">
             <aside className="h-fit rounded-2xl border border-border bg-card p-5 lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto">
               <div className="mb-4 flex items-center justify-between">
-                <h2 className="font-semibold">Filters</h2>
+                <h2 className="text-lg font-bold tracking-tight text-foreground">Filters</h2>
                 <button
                   type="button"
                   className="text-xs text-primary hover:underline"

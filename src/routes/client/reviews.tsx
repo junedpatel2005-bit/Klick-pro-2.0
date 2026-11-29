@@ -36,6 +36,7 @@ import { capitalizeWords } from "@/lib/utils";
 export type ReviewItem = {
   id: number;
   trackingId: number;
+  trackingToken?: string;
   rating: number;
   comment: string | null;
   professionalResponse: string | null;
@@ -60,6 +61,7 @@ export type ReviewItem = {
 
 export type PendingReview = {
   trackingId: number;
+  trackingToken?: string;
   projectId: number | null;
   projectTitle: string;
   projectCategory: string | null;
@@ -615,7 +617,7 @@ export default function ClientReviews() {
                   </div>
                   <div className="flex items-center gap-3">
                     <Button asChild variant="outline" size="sm">
-                      <Link href={`/project/${pending.trackingId}/tracking`}>View Project</Link>
+                      <Link href={`/project/${pending.trackingToken ?? pending.trackingId}/tracking`}>View Project</Link>
                     </Button>
                     <Button
                       size="sm"
@@ -740,12 +742,11 @@ export default function ClientReviews() {
                     <div className="flex items-center gap-2">
                       <Briefcase className="h-3.5 w-3.5 text-primary" />
                       <span className="font-medium text-foreground">
-                        {review.projectTitle?.trim() ||
-                          (review.projectId ? `Project #${review.projectId}` : "Completed Project")}
+                        {review.projectTitle?.trim() || "Completed Project"}
                       </span>
                     </div>
                     <Link
-                      href={`/project/${review.trackingId}/tracking`}
+                      href={`/project/${review.trackingToken ?? review.trackingId}/tracking`}
                       className="inline-flex items-center gap-1 font-semibold text-primary hover:underline"
                     >
                       <span>View project workspace</span>

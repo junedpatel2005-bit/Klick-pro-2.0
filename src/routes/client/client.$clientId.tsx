@@ -89,16 +89,10 @@ export default function ClientProfilePage() {
       return;
     }
 
-    const numericId = Number(rawId);
-    if (!Number.isSafeInteger(numericId) || numericId <= 0) {
-      setStatus("missing");
-      return;
-    }
-
     let isMounted = true;
     setStatus("loading");
 
-    void fetch(`/api/v1/marketplace/client-detail?id=${encodeURIComponent(numericId)}`)
+    void fetch(`/api/v1/marketplace/client-detail?id=${encodeURIComponent(rawId)}`)
       .then(async (res) => {
         if (!isMounted) return;
         if (res.status === 404 || res.status === 400) {
@@ -365,43 +359,43 @@ export default function ClientProfilePage() {
 
           {/* About Client Section */}
           <section className="mt-8 grid gap-6 sm:grid-cols-2">
-            <div>
-              <h2 className="text-lg font-semibold flex items-center gap-2">About the Client</h2>
+            <div className="rounded-2xl border border-border/75 bg-card p-6 shadow-xs ring-1 ring-black/[0.02] dark:ring-white/[0.04]">
+              <h2 className="text-lg font-bold tracking-tight text-foreground flex items-center gap-2">About the Client</h2>
               <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
                 Verified client active on Klick-Pro. They hire qualified professionals for residential, commercial, and specialist projects.
               </p>
             </div>
-            <div className="rounded-2xl border border-border bg-muted/40 p-5">
-              <h2 className="text-lg font-semibold">Client details</h2>
-              <div className="mt-4 space-y-3 text-sm text-muted-foreground">
+            <div className="rounded-2xl border border-border/75 bg-card p-6 shadow-xs ring-1 ring-black/[0.02] dark:ring-white/[0.04]">
+              <h2 className="text-lg font-bold tracking-tight text-foreground">Client details</h2>
+              <div className="mt-4 divide-y divide-border/50 text-sm">
                 {client.industry && (
-                  <div>
-                    <p className="font-medium text-foreground">Industry</p>
-                    <p>{capitalizeWords(client.industry)}</p>
+                  <div className="pb-2.5">
+                    <p className="font-semibold text-foreground">Industry</p>
+                    <p className="mt-0.5 text-muted-foreground">{capitalizeWords(client.industry)}</p>
                   </div>
                 )}
                 {client.teamSize && (
-                  <div>
-                    <p className="font-medium text-foreground">Team size</p>
-                    <p>{client.teamSize}</p>
+                  <div className="py-2.5">
+                    <p className="font-semibold text-foreground">Team size</p>
+                    <p className="mt-0.5 text-muted-foreground">{client.teamSize}</p>
                   </div>
                 )}
-                <div>
-                  <p className="font-medium text-foreground">Location</p>
-                  <p>{capitalizeWords(client.location) || "Location not disclosed"}</p>
+                <div className="pt-2.5">
+                  <p className="font-semibold text-foreground">Location</p>
+                  <p className="mt-0.5 text-muted-foreground">{capitalizeWords(client.location) || "Location not disclosed"}</p>
                 </div>
               </div>
             </div>
           </section>
 
           {/* Open Jobs Section */}
-          <section id="open-jobs-section" className="mt-10">
+          <section id="open-jobs-section" className="mt-8 rounded-2xl border border-border/75 bg-card p-6 shadow-xs ring-1 ring-black/[0.02] dark:ring-white/[0.04]">
             <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-4">
               <div>
-                <h2 className="text-xl font-bold flex items-center gap-2">
+                <h2 className="text-lg font-bold tracking-tight text-foreground flex items-center gap-2">
                   <Briefcase className="h-5 w-5 text-primary" />
                   Active Job Openings
-                  <span className="text-sm font-normal text-muted-foreground">
+                  <span className="text-sm font-semibold text-muted-foreground">
                     ({client.openJobs.length})
                   </span>
                 </h2>
@@ -455,7 +449,7 @@ export default function ClientProfilePage() {
                         </span>
                       </div>
                       <Link
-                        href={`/job/${job.id}`}
+                        href={`/job/${job.jobToken ?? job.id}`}
                         className="text-base font-bold text-foreground transition-colors group-hover:text-primary line-clamp-1"
                       >
                         {capitalizeWords(job.title)}
@@ -484,7 +478,7 @@ export default function ClientProfilePage() {
                       size="sm"
                       className="w-full sm:w-auto shrink-0 gap-1.5 font-semibold"
                     >
-                      <Link href={`/job/${job.id}`}>
+                      <Link href={`/job/${job.jobToken ?? job.id}`}>
                         View Job
                         <ChevronRight className="h-4 w-4" />
                       </Link>
@@ -507,12 +501,12 @@ export default function ClientProfilePage() {
           </section>
 
           {/* Professional Reviews Section */}
-          <section className="mt-10 rounded-2xl border border-border bg-card p-6 shadow-xs">
+          <section className="mt-6 rounded-2xl border border-border/75 bg-card p-6 shadow-xs ring-1 ring-black/[0.02] dark:ring-white/[0.04]">
             <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-4">
               <div>
-                <h2 className="text-xl font-bold flex items-center gap-2">
+                <h2 className="text-lg font-bold tracking-tight text-foreground flex items-center gap-2">
                   Reviews from Professionals
-                  <span className="text-sm font-normal text-muted-foreground">
+                  <span className="text-sm font-semibold text-muted-foreground">
                     ({client.reviewsList.length})
                   </span>
                 </h2>

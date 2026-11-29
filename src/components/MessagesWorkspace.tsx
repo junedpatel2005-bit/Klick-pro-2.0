@@ -20,6 +20,7 @@ import { capitalizeFirst, formatReadableLabel } from "@/lib/utils";
 
 export type ContactProject = {
   id: number;
+  projectToken?: string;
   jobId: number;
   title: string;
   category: string | null;
@@ -754,7 +755,7 @@ function MessagesWorkspaceInner({ admin = false }: { admin?: boolean }) {
                 <div className="flex items-center gap-2 ml-auto">
                   {currentProject && (
                     <Link
-                      href={`/project/${currentProject.id}/tracking`}
+                      href={`/project/${currentProject.projectToken ?? currentProject.id}/tracking`}
                       className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
                         admin
                           ? "border-slate-200 bg-white text-slate-700 hover:bg-slate-50 hover:border-indigo-300 shadow-2xs"
@@ -937,7 +938,7 @@ function MessagesWorkspaceInner({ admin = false }: { admin?: boolean }) {
                               `(${currentProject.completedMilestones}/${currentProject.totalMilestones} milestones completed)`}
                           </span>
                           <Link
-                            href={`/project/${currentProject.id}/tracking`}
+                            href={`/project/${currentProject.projectToken ?? currentProject.id}/tracking`}
                             className="inline-flex items-center gap-1 font-semibold text-indigo-600 hover:underline"
                           >
                             Open Tracking <ExternalLink className="h-3 w-3" />

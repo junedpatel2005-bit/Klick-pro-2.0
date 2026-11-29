@@ -1,6 +1,7 @@
 import { db } from "@/lib/db";
 import { getDistanceBoundingBox, getDistanceKm, createDisplayPoint } from "@/lib/geo";
 import { getCityCoordinates, INDIAN_CITY_COORDINATES } from "@/lib/city-coordinates";
+import { encryptRouteToken } from "@/lib/secure-link";
 import type { Prisma } from "@generated/prisma/client";
 import type { ProfessionalDiscoveryResult } from "@/lib/types/professional-discovery";
 
@@ -315,6 +316,7 @@ function toPublicProfessional(
       : cityPoint;
   return {
     id: String(professional.id),
+    profileToken: encryptRouteToken("pro", professional.id),
     name: `${professional.firstName} ${professional.lastName}`.trim(),
     title: professional.professionalCategory ?? "Professional",
     avatarUrl: professional.avatarUrl,

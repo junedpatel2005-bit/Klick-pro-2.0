@@ -254,7 +254,7 @@ export function SingleClientActivityDossierDocument({ data }: { data: ClientActi
               hour: "2-digit",
               minute: "2-digit",
             })}{" "}
-            IST · Account ID: #{data.userId}
+            IST
           </Text>
         </View>
 
@@ -404,7 +404,7 @@ export function SingleClientActivityDossierDocument({ data }: { data: ClientActi
                   wrap={false}
                 >
                   <Text style={[styles.tableCell, { width: "20%", fontWeight: "bold" }]}>
-                    #{session.id}
+                    Session {index + 1}
                   </Text>
                   <Text style={[styles.tableCell, { width: "35%" }]}>{session.date}</Text>
                   <Text style={[styles.tableCell, { width: "25%", color: session.status.includes("Working") ? "#15803d" : reportTheme.ink }]}>
@@ -431,8 +431,8 @@ export function SingleClientActivityDossierDocument({ data }: { data: ClientActi
           ) : (
             <View style={styles.table}>
               <View style={styles.tableRowHeader} fixed>
-                <Text style={[styles.tableHeaderCell, { width: "15%" }]}>Job Ref</Text>
-                <Text style={[styles.tableHeaderCell, { width: "40%" }]}>Project Title</Text>
+                <Text style={[styles.tableHeaderCell, { width: "10%" }]}>#</Text>
+                <Text style={[styles.tableHeaderCell, { width: "45%" }]}>Project Title</Text>
                 <Text style={[styles.tableHeaderCell, { width: "20%" }]}>Service Category</Text>
                 <Text style={[styles.tableHeaderCell, { width: "13%" }]}>Budget</Text>
                 <Text style={[styles.tableHeaderCell, { width: "12%" }]}>Status</Text>
@@ -443,10 +443,10 @@ export function SingleClientActivityDossierDocument({ data }: { data: ClientActi
                   style={[styles.tableRow, index % 2 === 1 ? styles.tableRowAlt : {}]}
                   wrap={false}
                 >
-                  <Text style={[styles.tableCell, { width: "15%", fontWeight: "bold" }]}>
-                    #JOB-{job.id}
+                  <Text style={[styles.tableCell, { width: "10%", fontWeight: "bold" }]}>
+                    {index + 1}
                   </Text>
-                  <Text style={[styles.tableCell, { width: "40%" }]}>{capitalizeWords(job.title)}</Text>
+                  <Text style={[styles.tableCell, { width: "45%" }]}>{capitalizeWords(job.title)}</Text>
                   <Text style={[styles.tableCell, { width: "20%" }]}>{capitalizeWords(job.category)}</Text>
                   <Text style={[styles.tableCell, { width: "13%" }]}>{job.budget}</Text>
                   <Text

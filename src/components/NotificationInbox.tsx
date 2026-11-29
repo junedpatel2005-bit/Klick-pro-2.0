@@ -48,7 +48,9 @@ export type Notification = {
   createdAt: string;
   readAt: string | null;
   projectId?: number | null;
+  projectToken?: string | null;
   jobId?: number | null;
+  jobToken?: string | null;
   isProject?: boolean;
   projectTitle?: string | null;
   projectStatus?: string | null;
@@ -60,7 +62,9 @@ export type Notification = {
 type ProjectGroup = {
   key: string;
   projectId: number | null;
+  projectToken?: string | null;
   jobId: number | null;
+  jobToken?: string | null;
   title: string;
   projectStatus: string | null;
   category: string | null;
@@ -451,7 +455,9 @@ export function NotificationInbox({ admin: _isAdmin = false }: { admin?: boolean
       if (existing) {
         existing.notifications.push(item);
         if (!existing.projectId && canonicalProjectId) existing.projectId = canonicalProjectId;
+        if (!existing.projectToken && item.projectToken) existing.projectToken = item.projectToken;
         if (!existing.jobId && canonicalJobId) existing.jobId = canonicalJobId;
+        if (!existing.jobToken && item.jobToken) existing.jobToken = item.jobToken;
         if (!existing.clientName && item.clientName) existing.clientName = item.clientName;
         if (!existing.professionalName && item.professionalName)
           existing.professionalName = item.professionalName;
@@ -470,12 +476,12 @@ export function NotificationInbox({ admin: _isAdmin = false }: { admin?: boolean
         map.set(key, {
           key,
           projectId: canonicalProjectId,
+          projectToken: item.projectToken ?? null,
           jobId: canonicalJobId,
+          jobToken: item.jobToken ?? null,
           title:
             cleanedTitle ||
-            (canonicalProjectId
-              ? `Project #${canonicalProjectId}`
-              : `Job #${canonicalJobId ?? item.id}`),
+            (canonicalProjectId ? "Project Activity" : "Job Activity"),
           projectStatus: item.projectStatus ?? null,
           category: item.category ?? null,
           clientName: item.clientName ?? null,
@@ -878,7 +884,7 @@ export function NotificationInbox({ admin: _isAdmin = false }: { admin?: boolean
                               type="button"
                               onClick={(e) => {
                                 e.stopPropagation();
-                                router.push(`/project/${group.projectId}/tracking?tab=timeline#timeline`);
+                                router.push(`/project/${group.projectToken ?? group.projectId}/tracking?tab=timeline#timeline`);
                               }}
                               className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2 text-xs font-bold shadow-xs hover:shadow-sm transition-all active:scale-95 cursor-pointer"
                               title="Go to project tracking page and open timeline"
@@ -903,7 +909,7 @@ export function NotificationInbox({ admin: _isAdmin = false }: { admin?: boolean
                             type="button"
                             onClick={(e) => {
                               e.stopPropagation();
-                              router.push(`/job/${group.jobId}`);
+                              router.push(`/job/${group.jobToken ?? group.jobId}`);
                             }}
                             className="inline-flex items-center justify-center gap-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white px-3.5 py-2 text-xs font-bold shadow-xs transition-all active:scale-95 cursor-pointer"
                           >
@@ -1173,9 +1179,7 @@ export function NotificationInbox({ admin: _isAdmin = false }: { admin?: boolean
                 <div>
                   <DialogTitle className="text-xl font-bold text-slate-950 dark:text-white">
                     {timeline?.job?.title ??
-                      (timelineTarget?.projectId
-                        ? `Project #${timelineTarget.projectId}`
-                        : `Job #${timelineTarget?.jobId}`)}
+                      (timelineTarget?.projectId ? "Project Activity" : "Job Activity")}
                   </DialogTitle>
                   <DialogDescription className="text-xs text-slate-500 dark:text-slate-400 mt-1">
                     {timeline?.job?.category ?? "Marketplace Activity"} · Timeline &amp; Project Info

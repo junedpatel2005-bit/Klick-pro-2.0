@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { sessionCookie, verifySession } from "@/lib/auth";
+import { resolveRouteEntityId } from "@/lib/secure-link";
 
 async function getSession(request: NextRequest) {
   const token = request.cookies.get(sessionCookie)?.value;
@@ -13,8 +14,7 @@ async function getSession(request: NextRequest) {
 }
 
 function parseProfessionalId(value: string): number | null {
-  const id = Number(value);
-  return Number.isSafeInteger(id) && id > 0 ? id : null;
+  return resolveRouteEntityId(value, "pro", { allowNumeric: true });
 }
 
 export async function POST(

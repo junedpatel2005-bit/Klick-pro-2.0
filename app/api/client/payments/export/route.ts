@@ -190,7 +190,7 @@ export async function POST(request: NextRequest) {
       return {
         id: t.id,
         invoiceNumber: `INV-${new Date(t.createdAt).getFullYear()}-${String(payment?.id || t.id).padStart(6, "0")}`,
-        projectTitle: tracking?.job.title ?? `Project #${t.trackingId}`,
+        projectTitle: tracking?.job.title ?? "Project Payment",
         milestoneTitle: milestone?.title ?? t.description,
         professionalName: proName,
         grossAmount: money(gross),

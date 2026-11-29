@@ -155,7 +155,7 @@ export async function applyRazorpayPayoutWebhook(
               amount: withdrawal.amount,
               type: "REFUND",
               status: "COMPLETED",
-              description: `Refund: Payout reversed by bank rails (Withdrawal #${withdrawal.id})`,
+              description: "Refund: Payout reversed by bank rails",
               idempotencyKey: `reversal-${withdrawal.id}-${eventId}`,
               // Unique reversal reference preserves the original payout debit's providerReference.
               providerReference: `${payoutEntity.id}:reversed:${eventId}`,

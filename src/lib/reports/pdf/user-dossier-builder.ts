@@ -32,12 +32,34 @@ export async function fetchUserDossierData(userId: number): Promise<UserDossierD
 
   if (!user) return null;
 
-  const wallet = await db.wallet
-    .findUnique({
-      where: { userId: user.id },
-      select: { balance: true, pendingBalance: true },
-    })
-    .catch(() => null);
+  const [wallet, withdrawalAgg, proProposals] = await Promise.all([
+    db.wallet
+      .findUnique({
+        where: { userId: user.id },
+        select: { balance: true },
+      })
+      .catch(() => null),
+    user.role === "PROFESSIONAL"
+      ? db.projectWithdrawal
+          .aggregate({
+            _sum: { amount: true },
+            where: { professionalId: user.id, status: "COMPLETED" },
+          })
+          .catch(() => null)
+      : null,
+    user.role === "PROFESSIONAL"
+      ? db.projectRequest
+          .findMany({
+            where: { professionalId: user.id },
+            include: {
+              job: { select: { title: true, category: true } },
+            },
+            orderBy: { createdAt: "desc" },
+            take: 100,
+          })
+          .catch(() => [])
+      : [],
+  ]);
 
   const daysActive = Math.max(
     1,
@@ -53,7 +75,9 @@ export async function fetchUserDossierData(userId: number): Promise<UserDossierD
 
   const state = extractStateOnly(rawLocation, user.professionalState || user.clientJobs[0]?.locationState);
   const category = capitalizeWords(user.industry || user.clientProfiles?.industry || user.professionalCategory || "General Services");
-  const fullName = capitalizeWords(`${user.firstName || ""} ${user.lastName || ""}`.trim()) || "Client";
+  const fullName =
+    capitalizeWords(`${user.firstName || ""} ${user.lastName || ""}`.trim()) ||
+    (user.role === "PROFESSIONAL" ? "Professional" : "Client");
 
   const jobs: UserDossierJob[] = user.clientJobs.map((j) => {
     const budget = j.budgetMax || j.budgetMin || 0;
@@ -70,6 +94,20 @@ export async function fetchUserDossierData(userId: number): Promise<UserDossierD
       }),
     };
   });
+
+  const proposals: UserDossierProposal[] = (proProposals || []).map((p) => ({
+    id: p.id,
+    jobId: p.jobId,
+    jobTitle: capitalizeWords(p.job?.title || "Service Job"),
+    category: capitalizeWords(p.job?.category || "General Services"),
+    bidAmount: p.bidAmount ? `INR ${p.bidAmount.toLocaleString("en-IN")}` : "Negotiable",
+    status: (p.status || "PENDING").toUpperCase(),
+    createdAt: new Date(p.createdAt).toLocaleDateString("en-IN", {
+      day: "2-digit",
+      month: "short",
+      year: "numeric",
+    }),
+  }));
 
   return {
     userId: user.id,
@@ -92,10 +130,10 @@ export async function fetchUserDossierData(userId: number): Promise<UserDossierD
     state,
     category,
     walletBalance: wallet?.balance ?? 0,
-    totalTopUp: wallet?.pendingBalance ?? 0,
-    totalWithdrawals: 0,
+    totalTopUp: 0,
+    totalWithdrawals: withdrawalAgg?._sum?.amount ?? 0,
     jobs,
-    proposals: [],
+    proposals,
     completedProjectsCount: user.clientProjectTrackings.length,
   };
 }

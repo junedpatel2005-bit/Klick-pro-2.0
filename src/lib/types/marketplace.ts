@@ -1,5 +1,6 @@
 export type MarketplaceProfessional = {
   id: string;
+  profileToken?: string;
   name: string;
   title: string;
   avatar: string | null;
@@ -110,6 +111,7 @@ export type MarketplaceJobMilestone = {
 
 export type MarketplaceJob = {
   id: number;
+  jobToken?: string;
   title: string;
   description: string;
   category: string;
@@ -131,6 +133,7 @@ export type MarketplaceJob = {
   proposalCount: number;
   client: {
     id?: number;
+    profileToken?: string;
     name: string;
     avatar: string | null;
     rating: number;
@@ -149,6 +152,7 @@ export type MarketplaceJob = {
 
 export type PublicClientJobItem = {
   id: number;
+  jobToken?: string;
   title: string;
   category: string;
   budgetMin: number | null;
@@ -163,6 +167,7 @@ export type PublicClientJobItem = {
 
 export type PublicClientProfile = {
   id: number;
+  profileToken?: string;
   name: string;
   firstName: string;
   lastName: string;

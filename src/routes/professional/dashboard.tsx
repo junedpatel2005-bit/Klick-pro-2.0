@@ -39,6 +39,7 @@ type DashboardData = {
   }[];
   activeProjects: {
     id: number;
+    projectToken?: string;
     jobTitle: string | null;
     clientName: string | null;
     status: string;
@@ -270,9 +271,9 @@ export default function ProfessionalDashboard() {
       </section>
 
       <section className="grid gap-6 lg:grid-cols-3">
-        <div className="rounded-2xl border border-border bg-card p-6 shadow-soft lg:col-span-2">
+        <div className="rounded-2xl border border-border/75 bg-card p-6 shadow-xs ring-1 ring-black/[0.02] dark:ring-white/[0.04] lg:col-span-2">
           <div className="flex items-center justify-between">
-            <h2 className="text-lg font-semibold">Active work</h2>
+            <h2 className="text-lg font-bold tracking-tight text-foreground">Active work</h2>
             <Link
               href="/professional/running-projects"
               className="text-sm text-primary hover:underline"
@@ -288,7 +289,7 @@ export default function ProfessionalDashboard() {
                 </div>
                 <div className="min-w-0 flex-1">
                   <p className="truncate font-medium">
-                    {project.jobTitle ?? `Project #${project.id}`}
+                    {project.jobTitle ?? "Marketplace Project"}
                   </p>
                   <p className="text-xs text-muted-foreground">
                     {project.clientName ?? "Client"} · Started{" "}
@@ -297,7 +298,7 @@ export default function ProfessionalDashboard() {
                 </div>
                 <Badge variant="secondary">{project.status}</Badge>
                 <Button asChild size="sm">
-                  <Link href={`/project/${project.id}/tracking`}>Open</Link>
+                  <Link href={`/project/${project.projectToken ?? project.id}/tracking`}>Open</Link>
                 </Button>
               </div>
             ))}
@@ -308,9 +309,9 @@ export default function ProfessionalDashboard() {
             )}
           </div>
         </div>
-        <div className="rounded-2xl border border-border bg-card p-6 shadow-soft">
+        <div className="rounded-2xl border border-border/75 bg-card p-6 shadow-xs ring-1 ring-black/[0.02] dark:ring-white/[0.04]">
           <div className="flex items-center justify-between">
-            <h2 className="text-lg font-semibold">Notifications</h2>
+            <h2 className="text-lg font-bold tracking-tight text-foreground">Notifications</h2>
             <Link href="/notifications" className="text-sm text-primary hover:underline">
               All
             </Link>
@@ -337,9 +338,9 @@ export default function ProfessionalDashboard() {
       </section>
 
       <section className="grid gap-6 lg:grid-cols-3">
-        <div className="rounded-2xl border border-border bg-card p-6 shadow-soft lg:col-span-2">
+        <div className="rounded-2xl border border-border/75 bg-card p-6 shadow-xs ring-1 ring-black/[0.02] dark:ring-white/[0.04] lg:col-span-2">
           <div className="flex items-center justify-between">
-            <h2 className="text-lg font-semibold">Incoming client requests</h2>
+            <h2 className="text-lg font-bold tracking-tight text-foreground">Incoming client requests</h2>
             <Link
               href="/professional/my-jobs?tab=proposals"
               className="text-sm text-primary hover:underline"
@@ -372,9 +373,9 @@ export default function ProfessionalDashboard() {
             )}
           </div>
         </div>
-        <div className="rounded-2xl border border-border bg-card p-6 shadow-soft">
+        <div className="rounded-2xl border border-border/75 bg-card p-6 shadow-xs ring-1 ring-black/[0.02] dark:ring-white/[0.04]">
           <div className="flex items-center justify-between">
-            <h2 className="text-lg font-semibold">Professional profile</h2>
+            <h2 className="text-lg font-bold tracking-tight text-foreground">Professional profile</h2>
             <UserRound className="h-5 w-5 text-primary" />
           </div>
           <p className="mt-3 text-sm text-muted-foreground">

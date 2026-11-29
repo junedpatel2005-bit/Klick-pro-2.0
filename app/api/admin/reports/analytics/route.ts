@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { sessionCookie, verifySession } from "@/lib/auth";
 import { capitalizeWords, capitalizeFirst } from "@/lib/utils";
 import { extractStateOnly } from "@/lib/india-locations";
+import { encryptRouteToken } from "@/lib/secure-link";
 
 export const runtime = "nodejs";
 
@@ -475,7 +476,7 @@ export async function GET(request: NextRequest) {
         const jobDocNames: string[] = [];
         c.clientJobs.forEach((j) => {
           j.attachments.forEach((a) => {
-            jobDocNames.push(`${a.fileName || `Attachment #${a.id}`} (Job #${j.id})`);
+            jobDocNames.push(`${a.fileName || "Attachment"} (${capitalizeWords(j.title || "Job")})`);
           });
         });
         const trackingDocNames: string[] = [];
@@ -483,7 +484,7 @@ export async function GET(request: NextRequest) {
           c.role === "PROFESSIONAL" ? c.professionalProjectTrackings : c.clientProjectTrackings;
         relevantTrackings.forEach((t) => {
           t.workUploads.forEach((w) => {
-            trackingDocNames.push(`${w.fileName || `File #${w.id}`} (Project #${t.id})`);
+            trackingDocNames.push(`${w.fileName || "Deliverable"} (Project File)`);
           });
         });
         const allDocNames = [...jobDocNames, ...trackingDocNames];
@@ -735,7 +736,7 @@ export async function GET(request: NextRequest) {
 
         const reporterName = d.reporterRole === "CLIENT" ? clientFullName : proFullName;
         const respondentName = d.reporterRole === "CLIENT" ? proFullName : clientFullName;
-        const jobTitle = tracking?.job?.title || `Project #${d.trackingId}`;
+        const jobTitle = tracking?.job?.title || "Contract Project";
         const jobBudget = tracking?.job?.budgetMax || tracking?.job?.budgetMin || 0;
 
         rows.push({
@@ -773,11 +774,11 @@ export async function GET(request: NextRequest) {
             payoutClaimed: d.payoutAmount ?? 0,
           },
           projectDetails: {
-            jobId: tracking?.job?.id ? `#JOB-${tracking.job.id}` : `#PRJ-${d.trackingId}`,
+            jobId: capitalizeWords(tracking?.job?.category || "Contract"),
             jobTitle: capitalizeWords(jobTitle),
             category: capitalizeWords(tracking?.job?.category || "General Services"),
             budget: jobBudget > 0 ? `₹${jobBudget.toLocaleString("en-IN")}` : "Negotiable",
-            milestoneId: milestone ? `#MLS-${milestone.id}` : "Full Project",
+            milestoneId: milestone?.title ? capitalizeWords(milestone.title) : "Full Project",
             milestoneTitle: milestone?.title ? capitalizeWords(milestone.title) : "General Escrow Milestone",
             milestoneAmount: milestone?.amount ? `₹${milestone.amount.toLocaleString("en-IN")}` : `₹${expAmount.toLocaleString("en-IN")}`,
             milestoneStatus: milestone?.status || "IN_DISPUTE",
@@ -1315,7 +1316,8 @@ export async function GET(request: NextRequest) {
 
         return {
           id: j.id,
-          reference: `JOB-${j.id}`,
+          jobToken: encryptRouteToken("job", j.id),
+          reference: capitalizeWords(j.category || "Job Posting"),
           title: capitalizeWords(j.title || "Project"),
           category: capitalizeWords(j.category || "General"),
           description: j.description ? capitalizeFirst(j.description.slice(0, 150)) : "Scope defined in contract",

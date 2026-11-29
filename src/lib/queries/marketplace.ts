@@ -1,6 +1,7 @@
 import "server-only";
 import { db } from "@/lib/db";
 import { approximateAddress, createDisplayPoint } from "@/lib/geo";
+import { encryptRouteToken } from "@/lib/secure-link";
 import type {
   MarketplaceCategory,
   MarketplaceJob,
@@ -54,6 +55,7 @@ function toProfessional(professional: {
   const locParts = [professional.professionalCity, professional.professionalState].filter(Boolean);
   return {
     id: String(professional.id),
+    profileToken: encryptRouteToken("pro", professional.id),
     name: `${professional.firstName} ${professional.lastName}`.trim(),
     title: professional.professionalCategory ?? "Professional",
     avatar: professional.avatarUrl,
@@ -356,6 +358,7 @@ export async function listOpenJobs(): Promise<MarketplaceJob[]> {
           : null;
       return {
         id: job.id,
+        jobToken: encryptRouteToken("job", job.id),
         title: job.title,
         description: job.description,
         category: job.category,
@@ -683,6 +686,7 @@ export async function getOpenJob(id: number): Promise<MarketplaceJob | null> {
       : null;
   return {
     id: job.id,
+    jobToken: encryptRouteToken("job", job.id),
     title: job.title,
     description: job.description,
     category: job.category,
@@ -704,6 +708,7 @@ export async function getOpenJob(id: number): Promise<MarketplaceJob | null> {
     proposalCount: job._count.favoriteJobs,
     client: {
       id: job.user.id,
+      profileToken: encryptRouteToken("client", job.user.id),
       name: `${job.user.firstName} ${job.user.lastName}`.trim(),
       avatar: job.user.avatarUrl,
       rating: job.user.averageRating,
@@ -857,6 +862,7 @@ export async function getPublicClientProfile(id: number): Promise<PublicClientPr
 
   const openJobs: PublicClientJobItem[] = openJobsRaw.map((job) => ({
     id: job.id,
+    jobToken: encryptRouteToken("job", job.id),
     title: job.title ?? "Untitled Job",
     category: job.category ?? "General",
     budgetMin: job.budgetMin,
@@ -885,6 +891,7 @@ export async function getPublicClientProfile(id: number): Promise<PublicClientPr
 
   return {
     id: user.id,
+    profileToken: encryptRouteToken("client", user.id),
     name: fullName,
     firstName: user.firstName,
     lastName: user.lastName,

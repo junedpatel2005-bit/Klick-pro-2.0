@@ -21,11 +21,11 @@ export function ProCard({
   onToggleSave?: (proId: string | number) => void;
 }) {
   const initial = pro.name.slice(0, 1).toUpperCase();
-  const destination = profileHref ?? `/pro/${pro.id}`;
+  const destination = profileHref ?? `/pro/${pro.profileToken ?? pro.id}`;
   const hireHref = requireLogin ? `/login?next=${encodeURIComponent(destination)}` : destination;
   return (
     <div
-      className={`group relative flex flex-col overflow-hidden rounded-2xl border border-border bg-card p-5 shadow-soft transition-all hover:-translate-y-1 hover:border-primary/30 hover:shadow-elevated ${onCardClick ? "cursor-pointer" : ""}`}
+      className={`group relative flex flex-col overflow-hidden rounded-2xl border border-border/75 bg-card p-6 shadow-xs ring-1 ring-black/[0.02] dark:ring-white/[0.04] transition-all hover:-translate-y-0.5 hover:border-primary/35 hover:shadow-md ${onCardClick ? "cursor-pointer" : ""}`}
       onClick={onCardClick}
       role={onCardClick ? "button" : undefined}
       tabIndex={onCardClick ? 0 : undefined}

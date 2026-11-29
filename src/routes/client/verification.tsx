@@ -40,13 +40,13 @@ export default function ClientVerification() {
           confidence.
         </p>
       </section>
-      <section className="rounded-3xl border border-border bg-card p-6 shadow-soft">
+      <section className="rounded-2xl border border-border/75 bg-card p-6 shadow-xs ring-1 ring-black/[0.02] dark:ring-white/[0.04]">
         <div className="flex items-center gap-3">
           <div className="grid h-11 w-11 place-items-center rounded-2xl bg-success/10 text-success">
             <ShieldCheck className="h-5 w-5" />
           </div>
           <div>
-            <h2 className="font-display text-xl font-semibold">Account verification</h2>
+            <h2 className="font-display text-lg font-bold tracking-tight text-foreground">Account verification</h2>
             <p className="text-sm text-muted-foreground">
               Your verified details are shown securely in your account.
             </p>

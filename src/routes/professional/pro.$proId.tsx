@@ -84,13 +84,14 @@ function ProProfileContent() {
   }, [professional?.reviewsList, reviewPage]);
 
   useEffect(() => {
-    if (!proId) return;
+    const numericId = Number(professional?.id ?? proId);
+    if (!Number.isSafeInteger(numericId) || numericId <= 0) return;
     async function checkSaved() {
       try {
         const res = await fetch("/api/client/saved-professionals");
         if (res.ok) {
           const data = (await res.json()) as { savedIds?: number[] };
-          if (Array.isArray(data.savedIds) && data.savedIds.includes(Number(proId))) {
+          if (Array.isArray(data.savedIds) && data.savedIds.includes(numericId)) {
             setIsSaved(true);
           }
         }
@@ -99,12 +100,11 @@ function ProProfileContent() {
       }
     }
     void checkSaved();
-  }, [proId]);
+  }, [professional?.id, proId]);
 
   const handleToggleSave = async () => {
-    if (!proId) return;
-    const targetId = Number(proId);
-    if (!targetId) return;
+    const targetId = Number(professional?.id ?? proId);
+    if (!Number.isSafeInteger(targetId) || targetId <= 0) return;
 
     const nextSaved = !isSaved;
     setIsSaved(nextSaved);
@@ -223,7 +223,7 @@ function ProProfileContent() {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           jobId: selectedJob.id,
-          professionalId: Number(proId),
+          professionalId: Number(professional?.id ?? proId),
           bidAmount: Math.round(parsedBid),
           duration,
           coverLetter,
@@ -624,7 +624,7 @@ function ProProfileContent() {
                   <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
                   <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
                 </span>
-                {professional.availability.replace("_", " ")}
+                {capitalizeWords(professional.availability.replaceAll("_", " "))}
               </span>
 
               {/* Rate */}
@@ -636,48 +636,58 @@ function ProProfileContent() {
 
               {/* Work Mode */}
               {professional.workMode ? (
-                <span className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-muted/40 px-3 py-1.5 text-xs font-medium text-foreground capitalize">
-                  {professional.workMode.replace("_", " ")}
+                <span className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-muted/40 px-3 py-1.5 text-xs font-medium text-foreground">
+                  {capitalizeWords(professional.workMode.replaceAll("_", " "))}
                 </span>
               ) : null}
             </div>
           </div>
           <section className="mt-8 grid gap-6 sm:grid-cols-2">
-            <div>
-              <h2 className="text-lg font-semibold">About</h2>
-              <p className="mt-3 text-muted-foreground">
-                {professional.bio ?? "This professional has not added an introduction yet."}
+            <div className="rounded-2xl border border-border/75 bg-card p-6 shadow-xs ring-1 ring-black/[0.02] dark:ring-white/[0.04]">
+              <h2 className="text-lg font-bold tracking-tight text-foreground">About</h2>
+              <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
+                {professional.bio
+                  ? capitalizeFirst(professional.bio)
+                  : "This professional has not added an introduction yet."}
               </p>
             </div>
-            <div className="rounded-2xl border border-border bg-muted/40 p-5">
-              <h2 className="text-lg font-semibold">Profile details</h2>
-              <div className="mt-4 space-y-3 text-sm text-muted-foreground">
-                <div>
-                  <p className="font-medium text-foreground">Industry</p>
-                  <p>{professional.industry ?? "Not specified"}</p>
+            <div className="rounded-2xl border border-border/75 bg-card p-6 shadow-xs ring-1 ring-black/[0.02] dark:ring-white/[0.04]">
+              <h2 className="text-lg font-bold tracking-tight text-foreground">Profile details</h2>
+              <div className="mt-4 divide-y divide-border/50 text-sm">
+                <div className="pb-2.5">
+                  <p className="font-semibold text-foreground">Industry</p>
+                  <p className="mt-0.5 text-muted-foreground">
+                    {professional.industry ? capitalizeWords(professional.industry) : "Not specified"}
+                  </p>
                 </div>
-                <div>
-                  <p className="font-medium text-foreground">Work mode</p>
-                  <p>{professional.workMode.replace("_", " ")}</p>
+                <div className="py-2.5">
+                  <p className="font-semibold text-foreground">Work mode</p>
+                  <p className="mt-0.5 text-muted-foreground">
+                    {capitalizeWords(professional.workMode.replaceAll("_", " "))}
+                  </p>
                 </div>
-                <div>
-                  <p className="font-medium text-foreground">Experience</p>
-                  <p>
+                <div className="py-2.5">
+                  <p className="font-semibold text-foreground">Experience</p>
+                  <p className="mt-0.5 text-muted-foreground">
                     {professional.experienceYears != null
                       ? `${professional.experienceYears} years`
                       : "Not specified"}
                   </p>
                 </div>
-                <div>
-                  <p className="font-medium text-foreground">Service area</p>
-                  <p>{professional.serviceArea ?? "Not specified"}</p>
+                <div className="pt-2.5">
+                  <p className="font-semibold text-foreground">Service area</p>
+                  <p className="mt-0.5 text-muted-foreground">
+                    {professional.serviceArea
+                      ? capitalizeWords(professional.serviceArea)
+                      : "Not specified"}
+                  </p>
                 </div>
               </div>
             </div>
           </section>
           {professional.displayPoint && (
-            <section className="mt-8">
-              <h2 className="text-lg font-semibold">Location</h2>
+            <section className="mt-6 rounded-2xl border border-border/75 bg-card p-6 shadow-xs ring-1 ring-black/[0.02] dark:ring-white/[0.04]">
+              <h2 className="text-lg font-bold tracking-tight text-foreground">Location</h2>
               <div className="mt-3">
                 <ProfessionalLocationMap point={professional.displayPoint} />
                 <p className="mt-2 text-xs text-muted-foreground">
@@ -686,13 +696,13 @@ function ProProfileContent() {
               </div>
             </section>
           )}
-          <section className="mt-8">
-            <h2 className="text-lg font-semibold">Skills</h2>
+          <section className="mt-6 rounded-2xl border border-border/75 bg-card p-6 shadow-xs ring-1 ring-black/[0.02] dark:ring-white/[0.04]">
+            <h2 className="text-lg font-bold tracking-tight text-foreground">Skills</h2>
             <div className="mt-3 flex flex-wrap gap-2">
               {professional.skills.length ? (
                 professional.skills.map((skill) => (
-                  <span key={skill} className="rounded-full border border-border px-3 py-1 text-sm">
-                    {skill}
+                  <span key={skill} className="rounded-xl border border-border/70 bg-muted/40 px-3 py-1.5 text-sm font-medium text-foreground">
+                    {capitalizeWords(skill)}
                   </span>
                 ))
               ) : (
@@ -700,30 +710,30 @@ function ProProfileContent() {
               )}
             </div>
           </section>
-          <section className="mt-8 grid gap-4 sm:grid-cols-2">
-            <div className="rounded-2xl border border-border p-5">
-              <p className="text-sm text-muted-foreground">Hourly rate</p>
-              <p className="mt-1 text-2xl font-semibold">
+          <section className="mt-6 grid gap-4 sm:grid-cols-2">
+            <div className="rounded-2xl border border-border/75 bg-card p-6 shadow-xs ring-1 ring-black/[0.02] dark:ring-white/[0.04]">
+              <h2 className="text-lg font-bold tracking-tight text-foreground">Hourly rate</h2>
+              <p className="mt-2 text-2xl font-bold text-foreground">
                 {professional.hourlyRate === null
                   ? "Contact for pricing"
                   : `₹${professional.hourlyRate}/hr`}
               </p>
             </div>
-            <div className="rounded-2xl border border-border p-5">
-              <p className="text-sm text-muted-foreground">Fixed rate</p>
-              <p className="mt-1 text-2xl font-semibold">
+            <div className="rounded-2xl border border-border/75 bg-card p-6 shadow-xs ring-1 ring-black/[0.02] dark:ring-white/[0.04]">
+              <h2 className="text-lg font-bold tracking-tight text-foreground">Fixed rate</h2>
+              <p className="mt-2 text-2xl font-bold text-foreground">
                 {professional.fixedRate === null ? "Not set" : `₹${professional.fixedRate}`}
               </p>
             </div>
           </section>
 
           {/* Client Reviews Section */}
-          <section className="mt-10 rounded-2xl border border-border bg-card p-6 shadow-xs">
+          <section className="mt-6 rounded-2xl border border-border/75 bg-card p-6 shadow-xs ring-1 ring-black/[0.02] dark:ring-white/[0.04]">
             <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-4">
               <div>
-                <h2 className="text-xl font-bold flex items-center gap-2">
+                <h2 className="text-lg font-bold tracking-tight text-foreground flex items-center gap-2">
                   Client Reviews
-                  <span className="text-sm font-normal text-muted-foreground">
+                  <span className="text-sm font-semibold text-muted-foreground">
                     ({professional.reviewsList?.length ?? professional.reviews})
                   </span>
                 </h2>

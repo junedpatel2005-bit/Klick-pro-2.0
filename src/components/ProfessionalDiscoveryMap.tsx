@@ -235,7 +235,7 @@ function ProfessionalTooltipContent({
   professional: ProfessionalDiscoveryResult;
 }) {
   const router = useRouter();
-  const goToProfile = () => router.push(`/pro/${professional.id}`);
+  const goToProfile = () => router.push(`/pro/${professional.profileToken ?? professional.id}`);
   return (
     <div
       role="button"

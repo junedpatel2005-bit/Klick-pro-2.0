@@ -255,10 +255,10 @@ export const EMAIL_TEMPLATE_REGISTRY: Record<string, EmailTemplateDefinition> = 
     description: "Sent to client when an admin settles or closes a dispute.",
     audience: "CLIENT",
     category: "Disputes & Support",
-    defaultSubject: "Dispute Resolved: Case #{{dispute_id}} on {{project_title}}",
+    defaultSubject: "Dispute Resolved on {{project_title}}",
     defaultHeading: "Dispute resolution notice",
     defaultBodyText:
-      'Hello {{client_name}},\n\nThe dispute #{{dispute_id}} regarding "{{project_title}}" has been reviewed and officially resolved.\n\nResolution Decision: {{decision_summary}}\nDetails & Notes: {{resolution_notes}}\n\nAny adjustments to escrow balances or refunds have been applied to your account.',
+      'Hello {{client_name}},\n\nThe dispute regarding "{{project_title}}" has been reviewed and officially resolved.\n\nResolution Decision: {{decision_summary}}\nDetails & Notes: {{resolution_notes}}\n\nAny adjustments to escrow balances or refunds have been applied to your account.',
     defaultActionText: "View Case Summary",
     defaultActionUrl: "/project/{{project_id}}/tracking",
     variables: [

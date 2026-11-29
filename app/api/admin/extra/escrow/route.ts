@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { sessionCookie, verifySession } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { ENABLE_ADMIN_EXTRA_SECTION } from "@/config/extra-features";
+import { encryptRouteToken } from "@/lib/secure-link";
 
 async function verifyAdmin(request: NextRequest) {
   if (!ENABLE_ADMIN_EXTRA_SECTION) return null;
@@ -84,7 +85,9 @@ export async function GET(request: NextRequest) {
       return {
         id: m.id,
         trackingId: m.trackingId,
+        projectToken: encryptRouteToken("project", m.trackingId),
         jobId: m.tracking.job.id,
+        jobToken: encryptRouteToken("job", m.tracking.job.id),
         jobTitle: m.tracking.job.title || `Milestone: ${m.title}`,
         milestoneId: m.id,
         milestoneTitle: m.title,

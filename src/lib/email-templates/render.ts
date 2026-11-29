@@ -83,18 +83,28 @@ export function renderEmailHtml(input: {
     })
     .join("");
 
-  // Clean Info Box (details table)
-  const details = input.details?.filter((d) => d && d.value && String(d.value).trim()) ?? [];
+  // Clean flat metadata rows inside the single outer card (no nested double box border)
+  const seenDetailLabels = new Set<string>();
+  const details = (input.details ?? []).filter((d) => {
+    if (!d || !d.label || !d.value || !String(d.value).trim()) return false;
+    const normLabel = d.label.trim().toLowerCase();
+    if (/(?:\b|^)(?:job|project|user|client|pro|professional|case|dispute|proposal|milestone|withdrawal|ledger)\s*id(?:\b|$)/i.test(normLabel)) {
+      return false;
+    }
+    if (seenDetailLabels.has(normLabel)) return false;
+    seenDetailLabels.add(normLabel);
+    return true;
+  });
   const detailsBox = details.length
-    ? `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin: 24px 0 28px; width: 100%; border: 1px solid #e2e8f0; border-collapse: separate; border-spacing: 0; border-radius: 8px; overflow: hidden; background-color: #ffffff;">
+    ? `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" style="margin: 20px 0 24px; width: 100%; border-top: 1px solid #e2e8f0; border-bottom: 1px solid #e2e8f0; border-collapse: collapse;">
         ${details
           .map(
             (detail, idx) =>
               `<tr>
-                <td class="info-label" style="width: 36%; padding: 12px 16px; border-bottom: ${idx === details.length - 1 ? "none" : "1px solid #f1f5f9"}; background: #f8fafc; vertical-align: top; font-size: 12px; font-weight: 700; color: #64748b; text-transform: uppercase; letter-spacing: 0.4px;">
+                <td class="info-label" style="width: 36%; padding: 10px 4px 10px 0; border-bottom: ${idx === details.length - 1 ? "none" : "1px solid #f1f5f9"}; vertical-align: top; font-size: 12px; font-weight: 700; color: #64748b; text-transform: uppercase; letter-spacing: 0.4px;">
                   ${escapeHtml(detail.label)}
                 </td>
-                <td style="padding: 12px 16px; border-bottom: ${idx === details.length - 1 ? "none" : "1px solid #f1f5f9"}; vertical-align: top; font-size: 14px; color: #0f172a; line-height: 1.5; font-weight: 500; white-space: pre-line;">
+                <td style="padding: 10px 0 10px 12px; border-bottom: ${idx === details.length - 1 ? "none" : "1px solid #f1f5f9"}; vertical-align: top; font-size: 14px; color: #0f172a; line-height: 1.5; font-weight: 600; white-space: pre-line;">
                   ${escapeHtml(String(detail.value))}
                 </td>
               </tr>`,

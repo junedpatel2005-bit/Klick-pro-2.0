@@ -292,7 +292,7 @@ export default function Verification() {
         <>
           <section className="space-y-4">
             <div>
-              <h2 className="font-display text-xl font-semibold">
+              <h2 className="font-display text-lg font-bold tracking-tight text-foreground">
                 Automated Identity & Background Verification
               </h2>
               <p className="mt-1 text-sm text-muted-foreground">
@@ -476,7 +476,7 @@ export default function Verification() {
                   </p>
                   {bgvResult && (
                     <span className="mt-3 inline-block rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-semibold text-indigo-700 border border-indigo-200">
-                      Check ID: {bgvResult.checkId}
+                      Background Verification Active
                     </span>
                   )}
                 </div>
@@ -497,7 +497,7 @@ export default function Verification() {
           <section className="rounded-2xl border border-border bg-card p-5 shadow-soft">
             <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
               <div>
-                <h2 className="font-display text-xl font-semibold">Verification progress</h2>
+                <h2 className="font-display text-lg font-bold tracking-tight text-foreground">Verification progress</h2>
                 <p className="mt-1 text-sm text-muted-foreground">
                   {uploaded} of {items.length} verification items added. Government ID is required.
                 </p>
@@ -527,7 +527,7 @@ export default function Verification() {
                     </div>
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <h2 className="font-semibold">{item.title}</h2>
+                        <h2 className="text-lg font-bold tracking-tight text-foreground">{item.title}</h2>
                         {item.required && (
                           <span className="rounded-full bg-cta/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-cta">
                             Required

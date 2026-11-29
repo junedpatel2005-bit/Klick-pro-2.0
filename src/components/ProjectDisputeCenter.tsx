@@ -621,7 +621,7 @@ export function ProjectDisputeCenter({
                     {isRespondent ? "Action Required" : "Awaiting Other Party"}
                   </Badge>
                   <span className="text-xs text-muted-foreground">
-                    Dispute #{dispute.id} (Round {dispute.disputeRound})
+                    Round {dispute.disputeRound}
                   </span>
                 </div>
                 <h3 className="mt-1.5 text-base font-bold text-foreground">
@@ -907,7 +907,7 @@ export function ProjectDisputeCenter({
                     Under Administrative Review
                   </Badge>
                   <span className="text-xs text-muted-foreground">
-                    Case #{dispute.id} (Round {dispute.disputeRound})
+                    Round {dispute.disputeRound}
                   </span>
                 </div>
                 <h3 className="mt-2 text-base font-bold text-foreground">

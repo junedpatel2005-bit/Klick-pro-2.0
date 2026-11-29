@@ -503,7 +503,7 @@ export function ClientRegistrationsDetailedDocument({
                   {capitalizeWords(r.name)}
                 </Text>
                 <Text style={styles.cardSub}>
-                  ID: #{r.id} · {r.accountType || "Client"} · Registered: {formatReportDate(r.createdAt)}
+                  {r.accountType || "Client"} · Registered: {formatReportDate(r.createdAt)}
                 </Text>
               </View>
               <View style={{ flexDirection: "row", gap: 5, alignItems: "center" }}>
@@ -651,7 +651,7 @@ export function ClientActivityDetailedDocument({
                     {capitalizeWords(r.name)}
                   </Text>
                   <Text style={styles.cardSub}>
-                    ID: #{r.id} · Location: {capitalizeWords(r.location)} · Sector: {capitalizeWords(r.category)} · Registered: {r.createdAt}
+                    Location: {capitalizeWords(r.location)} · Sector: {capitalizeWords(r.category)} · Registered: {r.createdAt}
                   </Text>
                 </View>
                 <View style={{ flexDirection: "row", gap: 5, alignItems: "center" }}>
@@ -957,7 +957,7 @@ export function SupportComplaintsDetailedDocument({
             <View style={styles.cardHeader}>
               <View>
                 <Text style={styles.cardTitle}>
-                  Case #{c.id} · {c.project.title || "Marketplace Project"}
+                  {c.project.title || "Marketplace Project"}
                 </Text>
                 <Text style={styles.cardSub}>
                   Channel: {c.source} · Filed: {formatReportDate(c.createdAt)} · Category: {capitalizeWords(c.project.category)}
@@ -1180,7 +1180,6 @@ export function SystemReliabilityDetailedDocument({
                       <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 3 }}>
                         <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
                           <Text style={[styles.value, { fontSize: 8.5 }]}>{it.target}</Text>
-                          <Text style={[styles.itemTextMuted, { fontSize: 6.5 }]}>#{it.id}</Text>
                         </View>
                         <View style={{ flexDirection: "row", gap: 4 }}>
                           <Text

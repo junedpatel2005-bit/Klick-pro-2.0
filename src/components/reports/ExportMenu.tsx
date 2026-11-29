@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { FileDown, FileSpreadsheet, Loader2 } from "lucide-react";
+import { FileDown, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
@@ -115,25 +115,6 @@ export function ExportMenu({
 
   return (
     <div className={cn("inline-flex items-center gap-2", className)}>
-      {onExportCsv && (
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={() => onExportCsv(effectiveSelectedCount > 0 ? "selected" : "all")}
-          className="gap-1.5 rounded-xl border-border hover:bg-muted text-xs font-semibold"
-          title="Export as CSV spreadsheet"
-        >
-          <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
-          <span>Export CSV</span>
-          {effectiveSelectedCount > 0 ? (
-            <span className="rounded-full bg-emerald-500/15 px-1.5 py-0.2 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
-              {effectiveSelectedCount}
-            </span>
-          ) : null}
-        </Button>
-      )}
-
       {(endpoint || onExportPdf) && (
         <Button
           type="button"

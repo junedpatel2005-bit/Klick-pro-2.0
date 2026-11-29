@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { sessionCookie, verifySession } from "@/lib/auth";
+import { encryptRouteToken } from "@/lib/secure-link";
 
 export async function GET(request: NextRequest) {
   const token = request.cookies.get(sessionCookie)?.value;
@@ -85,6 +86,7 @@ export async function GET(request: NextRequest) {
     );
     const jobsWithStatus = jobs.map((job) => ({
       ...job,
+      jobToken: encryptRouteToken("job", job.id),
       status: runningJobIds.has(job.id) ? "RUNNING" : job.status,
     }));
     return NextResponse.json({
@@ -99,10 +101,12 @@ export async function GET(request: NextRequest) {
       },
       proposals: proposals.map((proposal) => ({
         ...proposal,
+        jobToken: encryptRouteToken("job", proposal.jobId),
         professionalName: professionalNames.get(proposal.professionalId) ?? "Professional",
       })),
       hireRequests: hireRequests.map((hireRequest) => ({
         ...hireRequest,
+        jobToken: encryptRouteToken("job", hireRequest.jobId),
         professionalName: professionalNames.get(hireRequest.professionalId) ?? "Professional",
       })),
       notifications,

@@ -100,7 +100,7 @@ function getUserColumns(isAllClients: boolean, isAllPros: boolean): ReportColumn
           : "User / Identity",
       width: 2.3,
       format: (row) =>
-        `#USR-${row.id} · ${capitalizeWords(`${row.firstName} ${row.lastName}`)}${row.username ? ` (@${row.username})` : ""}${row.phone ? ` · ${row.phone}` : ` · ${row.email}`}`,
+        `${capitalizeWords(`${row.firstName} ${row.lastName}`)}${row.username ? ` (@${row.username})` : ""}${row.phone ? ` · ${row.phone}` : ` · ${row.email}`}`,
     },
     { key: "role", header: "Role", width: 1, format: (row) => capitalizeWords(row.role) },
     {
@@ -136,23 +136,27 @@ function getUserColumns(isAllClients: boolean, isAllPros: boolean): ReportColumn
               ? `${row.jobsCount} jobs`
               : `${row.jobsCount} bids`,
     },
-    {
-      key: "topup",
-      header: "Total Top-Up",
-      width: 1.3,
-      align: "right",
-      format: (row) => `₹${row.totalTopUp.toLocaleString("en-IN")}`,
-    },
+    ...(!isAllPros
+      ? [
+          {
+            key: "topup",
+            header: "Total Top-Up",
+            width: 1.3,
+            align: "right" as const,
+            format: (row: UserRow) => `₹${row.totalTopUp.toLocaleString("en-IN")}`,
+          },
+        ]
+      : []),
     {
       key: "withdrawn",
-      header: "Withdrawals",
+      header: "Total Withdrawals",
       width: 1.3,
       align: "right",
       format: (row) => `₹${row.totalWithdrawals.toLocaleString("en-IN")}`,
     },
     {
       key: "balance",
-      header: "Wallet Bal",
+      header: "Total Wallet",
       width: 1.2,
       align: "right",
       format: (row) => `₹${row.walletBalance.toLocaleString("en-IN")}`,
@@ -185,7 +189,7 @@ const jobColumns: ReportColumn<JobRow>[] = [
     key: "title",
     header: "Project Title",
     width: 2.8,
-    format: (row) => `#JOB-${row.id} · ${capitalizeWords(row.title ?? "Untitled")}`,
+    format: (row) => capitalizeWords(row.title ?? "Untitled"),
   },
   { key: "client", header: "Client", width: 1.8, format: (row) => capitalizeWords(row.clientName) },
   { key: "category", header: "Category", width: 1.4, format: (row) => capitalizeWords(row.category ?? "General") },
@@ -352,8 +356,7 @@ type DisputeRow = {
 };
 
 const disputeColumns: ReportColumn<DisputeRow>[] = [
-  { key: "id", header: "Dispute #", width: 1.1, format: (row) => `#DSP-${row.id}` },
-  { key: "project", header: "Project / Job", width: 2.2, format: (row) => capitalizeWords(row.projectTitle) },
+  { key: "project", header: "Project / Job", width: 2.6, format: (row) => capitalizeWords(row.projectTitle) },
   { key: "issue", header: "Issue Category", width: 1.6, format: (row) => formatReadableLabel(row.issueType) },
   { key: "priority", header: "Priority", width: 1.0, format: (row) => row.priority },
   {
@@ -686,10 +689,10 @@ export async function POST(
         const gross = p.baseAmount || p.amount;
         const commission = p.commissionAmount ?? 0;
         const net = p.professionalPayoutAmount ?? Math.max(0, gross - commission);
-        const jobTitle = p.job?.title ?? (p.milestone?.title ? `Milestone: ${p.milestone.title}` : `Payment #${p.id}`);
+        const jobTitle = p.job?.title ?? (p.milestone?.title ? `Milestone: ${p.milestone.title}` : "Milestone Settlement");
         return {
           id: p.id,
-          referenceNumber: `PAY-${p.id}`,
+          referenceNumber: `INV-${new Date(p.createdAt).getFullYear()}-${String(p.id).padStart(6, "0")}`,
           kind: "Milestone Settlement",
           grossAmount: gross,
           commissionAmount: commission,
@@ -771,7 +774,7 @@ export async function POST(
               : "HELD IN TRUST";
         return {
           id: m.id,
-          projectTitle: m.tracking?.job?.title ?? `Project #${m.trackingId}`,
+          projectTitle: m.tracking?.job?.title ?? "Contract Project",
           milestoneTitle: m.title,
           clientName: m.tracking?.client ? `${m.tracking.client.firstName} ${m.tracking.client.lastName}`.trim() : "Client",
           professionalName: m.tracking?.professional ? `${m.tracking.professional.firstName} ${m.tracking.professional.lastName}`.trim() : "Professional",
@@ -908,11 +911,11 @@ export async function POST(
         where: { id: { in: trackingIds } },
         include: { job: { select: { title: true } } },
       });
-      const trackingMap = new Map(trackings.map((t) => [t.id, t.job?.title ?? `Project #${t.id}`]));
+      const trackingMap = new Map(trackings.map((t) => [t.id, t.job?.title ?? "Contract Project"]));
 
       const rows: DisputeRow[] = disputes.map((d) => {
-        const clientName = nameMap.get(d.clientId) ?? `Client #${d.clientId}`;
-        const proName = nameMap.get(d.professionalId) ?? `Pro #${d.professionalId}`;
+        const clientName = nameMap.get(d.clientId) ?? "Client";
+        const proName = nameMap.get(d.professionalId) ?? "Professional";
         const claimant = d.reporterRole === "CLIENT" ? clientName : proName;
         const respondent = d.reporterRole === "CLIENT" ? proName : clientName;
         const splitInfo =
@@ -922,7 +925,7 @@ export async function POST(
 
         return {
           id: d.id,
-          projectTitle: trackingMap.get(d.trackingId) ?? `Project #${d.trackingId}`,
+          projectTitle: trackingMap.get(d.trackingId) ?? "Contract Project",
           issueType: d.issueType,
           priority: d.priority,
           disputedAmount: (d.refundAmount ?? 0) + (d.payoutAmount ?? 0),
@@ -1374,8 +1377,8 @@ export async function POST(
             j.attachments.forEach((a) => {
               docs.push({
                 id: a.id,
-                fileName: a.fileName || `Attachment #${a.id}`,
-                jobRef: `#JOB-${j.id}`,
+                fileName: a.fileName || "Attachment",
+                jobRef: capitalizeWords(j.title || "Job"),
                 date: a.createdAt ? new Date(a.createdAt).toLocaleDateString("en-IN") : undefined,
               });
             });
@@ -1384,8 +1387,8 @@ export async function POST(
             t.workUploads.forEach((w) => {
               docs.push({
                 id: w.id,
-                fileName: w.fileName || `Deliverable #${w.id}`,
-                jobRef: `#PRJ-${t.id}`,
+                fileName: w.fileName || "Deliverable",
+                jobRef: "Project",
                 date: w.createdAt ? new Date(w.createdAt).toLocaleDateString("en-IN") : undefined,
               });
             });
@@ -1398,7 +1401,7 @@ export async function POST(
             const b = j.budgetMax || j.budgetMin || 0;
             forms.push({
               id: j.id,
-              title: j.title || `Job #${j.id}`,
+              title: j.title || "Untitled Job",
               category: j.category || "General Services",
               status: (j.status || "OPEN").toUpperCase(),
               budget: b > 0 ? `INR ${b.toLocaleString("en-IN")}` : "Unspecified",
@@ -1413,9 +1416,9 @@ export async function POST(
             t.milestones.forEach((m) => {
               tasks.push({
                 id: m.id,
-                title: m.title || `Milestone #${m.id}`,
+                title: m.title || "Milestone Deliverable",
                 amount: m.amount || 0,
-                projectRef: `#PRJ-${t.id}`,
+                projectRef: "Project",
                 status: m.status || "IN_PROGRESS",
               });
             });
@@ -1710,7 +1713,7 @@ export async function POST(
             totalExposure: disputedAmt > 0 ? `₹${disputedAmt.toLocaleString("en-IN")}` : "₹0",
             project: {
               jobId: trk?.job?.id,
-              title: trk?.job?.title || `Project #${d.trackingId}`,
+              title: trk?.job?.title || "Contract Project",
               category: trk?.job?.category || "General Services",
               budget: jobBudget > 0 ? `₹${jobBudget.toLocaleString("en-IN")}` : "Unspecified",
               milestoneTitle: mls?.title || "General Escrow Milestone",
@@ -2178,7 +2181,7 @@ export async function POST(
 
           return {
             id: j.id,
-            reference: `#JOB-${j.id}`,
+            reference: capitalizeWords(cat),
             title: capitalizeWords(j.title || "Project"),
             category: capitalizeWords(cat),
             description: j.description || undefined,

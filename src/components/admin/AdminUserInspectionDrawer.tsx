@@ -36,6 +36,7 @@ type UserInspectionDrawerProps = {
 
 type InspectedUser = {
   id: number;
+  userToken?: string;
   firstName: string;
   lastName: string;
   email: string;
@@ -205,7 +206,7 @@ export function AdminUserInspectionDrawer({
   // Extract all milestones across active contract projects
   const allMilestones: InspectedMilestone[] = [];
   activeContracts.forEach((p) => {
-    const projectTitle = p.title || `Project #${p.id}`;
+    const projectTitle = p.title || "Active Project";
     (p.milestones || []).forEach((m) => {
       allMilestones.push({
         ...m,
@@ -246,8 +247,6 @@ export function AdminUserInspectionDrawer({
                     {user?.role === "PROFESSIONAL" ? "Professional" : "Client"}
                   </span>
                   <span>•</span>
-                  <span>ID #{userId}</span>
-                  <span>•</span>
                   <span>Joined {user?.createdAt ? new Date(user.createdAt).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }) : "—"}</span>
                 </div>
               </div>
@@ -255,7 +254,7 @@ export function AdminUserInspectionDrawer({
 
             <div className="flex items-center gap-2">
               <Link
-                href={`/admin/users/${userId}`}
+                href={`/admin/users/${user?.userToken ?? userId}`}
                 prefetch={false}
                 className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 text-xs font-medium shadow-2xs transition"
                 title="Open full editable user management profile dossier"
@@ -503,23 +502,23 @@ export function AdminUserInspectionDrawer({
                 {/* ------------------------------------------------------------- */}
                 {activeTab === "projects" && (
                   <div className="space-y-6">
-                    {/* Section 1: Active & Awarded Contracts */}
+                    {/* Section 1: Jobs & Projects */}
                     <div className="space-y-3">
                       <div className="flex items-center justify-between">
                         <div className="flex items-center gap-1.5">
                           <Briefcase className="w-4 h-4 text-indigo-600" />
                           <h3 className="text-xs font-bold uppercase tracking-wider text-slate-900 dark:text-white">
-                            Active & Awarded Contracts
+                            Jobs & Projects
                           </h3>
                         </div>
                         <span className="text-xs text-slate-500 font-medium">
-                          {activeContracts.length} contracts
+                          {activeContracts.length} projects
                         </span>
                       </div>
 
                       {activeContracts.length === 0 ? (
                         <div className="p-5 text-center rounded-xl border border-dashed border-slate-200 dark:border-slate-800 text-xs text-slate-400 bg-slate-50/50 dark:bg-slate-800/20">
-                          No awarded contract projects found for this account.
+                          No jobs or projects found for this account.
                         </div>
                       ) : (
                         <div className="space-y-2.5">
@@ -531,11 +530,9 @@ export function AdminUserInspectionDrawer({
                               <div className="flex items-start justify-between gap-3">
                                 <div>
                                   <span className="text-xs font-bold text-slate-900 dark:text-white">
-                                    {capitalizeWords(p.title || `Contract #${p.id}`)}
+                                    {capitalizeWords(p.title || "Marketplace Project")}
                                   </span>
                                   <div className="flex items-center gap-2 mt-0.5 text-[11px] text-slate-400">
-                                    <span>Contract #{p.id}</span>
-                                    <span>•</span>
                                     <span>{capitalizeWords(p.category || "General")}</span>
                                     <span>•</span>
                                     <span>Started {new Date(p.createdAt).toLocaleDateString("en-IN")}</span>
@@ -599,11 +596,9 @@ export function AdminUserInspectionDrawer({
                                 <div className="flex items-start justify-between gap-2">
                                   <div>
                                     <span className="text-xs font-bold text-slate-900 dark:text-white">
-                                      {capitalizeWords(j.title || `Job #${j.id}`)}
+                                      {capitalizeWords(j.title || "Untitled Job")}
                                     </span>
                                     <div className="flex items-center gap-2 mt-0.5 text-[11px] text-slate-400">
-                                      <span>#{j.id}</span>
-                                      <span>•</span>
                                       <span>{capitalizeWords(j.category || "General")}</span>
                                       <span>•</span>
                                       <span>{j.createdAt ? new Date(j.createdAt).toLocaleDateString("en-IN") : "—"}</span>
@@ -648,13 +643,9 @@ export function AdminUserInspectionDrawer({
                               <div className="flex items-start justify-between gap-2">
                                 <div>
                                   <span className="text-xs font-bold text-slate-900 dark:text-white">
-                                    {capitalizeWords(p.job?.title || `Proposal #${p.id}`)}
+                                    {capitalizeWords(p.job?.title || "Submitted Proposal")}
                                   </span>
                                   <div className="flex items-center gap-2 mt-0.5 text-[11px] text-slate-400">
-                                    <span>Bid #{p.id}</span>
-                                    <span>•</span>
-                                    <span>For Job #{p.jobId}</span>
-                                    <span>•</span>
                                     <span>{p.createdAt ? new Date(p.createdAt).toLocaleDateString("en-IN") : "—"}</span>
                                   </div>
                                 </div>
@@ -721,7 +712,7 @@ export function AdminUserInspectionDrawer({
                                   {capitalizeWords(m.title || `Milestone Phase ${idx + 1}`)}
                                 </span>
                                 <p className="text-[11px] text-slate-400 mt-0.5">
-                                  Under: <strong className="text-slate-600 dark:text-slate-300">{capitalizeWords(m.projectTitle)}</strong> (Project #{m.projectId})
+                                  Under: <strong className="text-slate-600 dark:text-slate-300">{capitalizeWords(m.projectTitle)}</strong>
                                 </p>
                               </div>
                               <span
@@ -798,7 +789,7 @@ export function AdminUserInspectionDrawer({
                               <div>
                                 <div className="flex items-center gap-2">
                                   <span className="text-xs font-bold text-slate-900 dark:text-white">
-                                    Dispute #{d.id} · {capitalizeWords(d.issueType || "Contract Grievance")}
+                                    {capitalizeWords(d.issueType || "Contract Grievance")}
                                   </span>
                                   <span
                                     className={`px-1.5 py-0.2 rounded text-[10px] font-bold border uppercase ${

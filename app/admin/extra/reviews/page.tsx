@@ -27,6 +27,7 @@ type ReviewItem = {
   id: number;
   trackingId: number;
   jobId: number | null;
+  jobToken?: string | null;
   jobTitle: string;
   jobCategory?: string | null;
   jobBudget: number;
@@ -307,7 +308,7 @@ export default function ReviewModerationPage() {
                   )}
                   {r.jobId && (
                     <Link
-                      href={`/job/${r.jobId}`}
+                      href={`/job/${r.jobToken ?? r.jobId}`}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="text-indigo-600 hover:text-indigo-700 inline-flex items-center gap-1 text-xs font-semibold bg-white px-2 py-0.5 rounded-md border border-slate-200 shadow-2xs hover:border-indigo-300"

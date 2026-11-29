@@ -312,7 +312,7 @@ export async function POST(request: NextRequest) {
                 select: { title: true, amount: true, dueDate: true },
               })
               .then((milestone) => {
-                if (!milestone) return `Milestone #${fields.milestoneId}`;
+                if (!milestone) return "Project Milestone";
                 let dueStr = "";
                 if (milestone.dueDate) {
                   try {
@@ -326,7 +326,7 @@ export async function POST(request: NextRequest) {
                 }
                 return `${milestone.title} · ₹${milestone.amount.toLocaleString("en-IN")}${dueStr}`;
               })
-              .catch(() => `Milestone #${fields.milestoneId}`)
+              .catch(() => "Project Milestone")
           : null;
 
         const activityDetails = [
@@ -338,7 +338,7 @@ export async function POST(request: NextRequest) {
           session.role === "ADMIN"
             ? [project.clientId, project.professionalId]
             : [project.clientId, project.professionalId].filter((id) => id !== session.userId);
-        const jobTitle = project.job?.title?.trim() || `Project #${project.id}`;
+        const jobTitle = project.job?.title?.trim() || "Project Contract";
         const notificationTitle = title.includes(" · ") ? title : `${jobTitle} · ${title}`;
         const href = fields.milestoneId
           ? `/project/${project.id}/tracking?tab=milestones&milestoneId=${fields.milestoneId}`
@@ -496,7 +496,7 @@ export async function POST(request: NextRequest) {
           },
         });
       }
-      const jobTitle = jobDates?.title?.trim() || `Project #${project.id}`;
+      const jobTitle = jobDates?.title?.trim() || "Project Contract";
       await event(
         "MILESTONE_CREATED",
         `${jobTitle} · New Milestone Added`,
@@ -549,7 +549,7 @@ export async function POST(request: NextRequest) {
       });
       let currentlyActive = activeCount > 0;
       let firstActiveTitle: string | null = null;
-      const jobTitle = jobDates?.title?.trim() || `Project #${project.id}`;
+      const jobTitle = jobDates?.title?.trim() || "Project Contract";
       for (const m of input.milestones) {
         const status = !currentlyActive ? "IN_PROGRESS" : "UPCOMING";
         if (status === "IN_PROGRESS") {
@@ -1141,7 +1141,7 @@ export async function POST(request: NextRequest) {
       });
     }
     if (input.action === "request-client") {
-      const jobTitle = project.job?.title?.trim() || `Project #${project.id}`;
+      const jobTitle = project.job?.title?.trim() || "Project Contract";
       await event("PROFESSIONAL_REQUEST", input.title ?? "Request sent to client", input.note);
       await notifyUsers([project.clientId], {
         type: "PROJECT_REQUEST",
@@ -1409,7 +1409,7 @@ export async function POST(request: NextRequest) {
         { progress: 0, stage: `Reopen Requested (${reasonLabel})` },
       );
 
-      const jobTitle = project.job?.title?.trim() || `Project #${project.id}`;
+      const jobTitle = project.job?.title?.trim() || "Project Contract";
       await notifyUsers([project.professionalId], {
         type: "PROJECT_REOPEN_REQUESTED",
         title: `${jobTitle} · Reopen Request from Client`,
@@ -1447,7 +1447,7 @@ export async function POST(request: NextRequest) {
         });
       }
 
-      const jobTitle = project.job?.title?.trim() || `Project #${project.id}`;
+      const jobTitle = project.job?.title?.trim() || "Project Contract";
 
       if (input.decision === "ACCEPT") {
         const latestNegotiation = project.requestId
@@ -2242,7 +2242,7 @@ export async function POST(request: NextRequest) {
 
         await event(
           "DISPUTE_ACCEPTED",
-          `Dispute #${dispute.id} mutually settled`,
+          "Dispute mutually settled",
           `${respondentName} accepted the dispute claim.${refundAmount > 0 ? ` Refunded: ₹${refundAmount.toLocaleString("en-IN")}.` : payoutAmount > 0 ? ` Released: ₹${payoutAmount.toLocaleString("en-IN")}.` : ""}`,
         );
         const job = await db.clientJob.findUnique({
@@ -2284,7 +2284,7 @@ export async function POST(request: NextRequest) {
         });
         await event(
           "DISPUTE_CONTESTED",
-          `Dispute #${dispute.id} contested - Escalated to Admin Review`,
+          "Dispute contested - Escalated to Admin Review",
           `${respondentName} rejected the dispute claim and submitted counter-response. Case is now under Admin Review.`,
         );
         const job = await db.clientJob.findUnique({
@@ -2354,8 +2354,8 @@ export async function POST(request: NextRequest) {
 
       await event(
         "DISPUTE_RESOLVED",
-        `Dispute #${dispute.id} withdrawn`,
-        `${reporterName} voluntarily withdrew dispute claim #${dispute.id}.${input.reason ? ` Reason: ${input.reason}` : ""}`,
+        "Dispute withdrawn",
+        `${reporterName} voluntarily withdrew the dispute claim.${input.reason ? ` Reason: ${input.reason}` : ""}`,
       );
 
       emitRealtimeProjectUpdate([project.clientId, project.professionalId], {

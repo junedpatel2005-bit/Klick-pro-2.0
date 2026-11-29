@@ -744,7 +744,7 @@ export default function Earnings() {
                       <History className="h-4 w-4" />
                     </div>
                     <div>
-                      <h2 className="font-display text-lg font-semibold text-foreground">
+                      <h2 className="font-display text-lg font-bold tracking-tight text-foreground">
                         Withdrawal History
                       </h2>
                       <p className="text-xs text-muted-foreground">
@@ -1382,7 +1382,7 @@ export default function Earnings() {
           <section className="overflow-hidden rounded-2xl border border-border bg-card shadow-soft">
             <div className="flex items-center justify-between border-b border-border p-5">
               <div>
-                <h2 className="font-display text-xl font-semibold">Payment activity</h2>
+                <h2 className="font-display text-lg font-bold tracking-tight text-foreground">Payment activity</h2>
                 <p className="mt-1 text-sm text-muted-foreground">
                   Approved client milestone payments
                 </p>
@@ -1578,7 +1578,7 @@ export default function Earnings() {
                 <p className="text-xs font-bold uppercase tracking-[.18em] text-primary">
                   Payment details
                 </p>
-                <h2 id="transaction-details-title" className="mt-2 font-display text-2xl font-bold">
+                <h2 id="transaction-details-title" className="mt-2 font-display text-lg font-bold tracking-tight text-foreground">
                   {selectedPayment?.milestone?.title ?? selectedTransaction.description}
                 </h2>
               </div>
@@ -1829,7 +1829,7 @@ function StatDetailsModal({
             <p className="text-xs font-bold uppercase tracking-[.18em] text-primary">
               Earnings summary
             </p>
-            <h2 id="earnings-stat-title" className="mt-2 font-display text-2xl font-bold">
+            <h2 id="earnings-stat-title" className="mt-2 font-display text-lg font-bold tracking-tight text-foreground">
               {detail.title}
             </h2>
           </div>

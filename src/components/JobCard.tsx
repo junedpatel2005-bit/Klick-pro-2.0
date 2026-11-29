@@ -76,13 +76,13 @@ export function JobCard({
       : formatBudgetRange(budgetMin, budgetMax, timingType);
 
   return (
-    <article className="rounded-2xl border border-border bg-card p-5 transition hover:border-primary/70">
+    <article className="rounded-2xl border border-border/75 bg-card p-6 shadow-xs ring-1 ring-black/[0.02] dark:ring-white/[0.04] transition hover:border-primary/40 hover:shadow-sm">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0">
           <p className="text-xs uppercase tracking-[0.32em] text-muted-foreground">
             {capitalizeWords(category ?? "General")}
           </p>
-          <h2 className="mt-2 text-lg font-semibold text-foreground truncate">{capitalizeWords(title)}</h2>
+          <h2 className="mt-2 text-lg font-bold tracking-tight text-foreground truncate">{capitalizeWords(title)}</h2>
           {description ? (
             <p className="mt-2 line-clamp-2 text-sm text-muted-foreground">{capitalizeFirst(description)}</p>
           ) : null}

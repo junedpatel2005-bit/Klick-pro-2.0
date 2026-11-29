@@ -118,7 +118,7 @@ export function WithdrawalDetailModal({
         <DialogHeader>
           <div className="flex items-center justify-between gap-2">
             <span className="font-mono text-xs font-bold text-foreground bg-muted/80 px-2.5 py-1 rounded-lg border border-border">
-              Withdrawal #{withdrawal.id}
+              Withdrawal Request
             </span>
             <span
               className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-bold tracking-wide ${

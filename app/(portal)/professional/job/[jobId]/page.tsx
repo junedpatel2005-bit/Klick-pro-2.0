@@ -2,6 +2,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { sessionCookie, verifySession } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { encryptRouteToken, resolveRouteEntityId } from "@/lib/secure-link";
 import JobDetails from "@/routes/job.$jobId";
 
 export default async function ProfessionalJobPage({
@@ -10,9 +11,9 @@ export default async function ProfessionalJobPage({
   params: Promise<{ jobId: string }>;
 }) {
   const { jobId } = await params;
-  const numJobId = Number(jobId);
+  const numJobId = resolveRouteEntityId(jobId, "job", { allowNumeric: true });
 
-  if (!isNaN(numJobId) && numJobId > 0) {
+  if (numJobId && numJobId > 0) {
     const cookieStore = await cookies();
     const token = cookieStore.get(sessionCookie)?.value;
     if (token) {
@@ -25,7 +26,7 @@ export default async function ProfessionalJobPage({
             select: { id: true },
           });
           if (project) {
-            redirect(`/project/${project.id}/tracking`);
+            redirect(`/project/${encryptRouteToken("project", project.id)}/tracking`);
           }
         }
       } catch (err: unknown) {

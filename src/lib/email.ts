@@ -6,6 +6,7 @@ import {
   renderEmailHtml,
 } from "@/lib/email-templates/engine";
 import { capitalizeWords, capitalizeFirst } from "@/lib/utils";
+import { encryptPathIds } from "@/lib/secure-link";
 
 let emailConfigurationWarningShown = false;
 
@@ -27,6 +28,13 @@ function mailTransporter() {
     maxMessages: 50,
   });
   return globalForMail.__servioMailTransporter;
+}
+
+function sanitizeEmailActionUrl(rawUrl: string | null | undefined, origin: string | null): string | undefined {
+  if (!rawUrl) return undefined;
+  const abs = absoluteAppUrl(rawUrl, origin) || rawUrl;
+  const encrypted = encryptPathIds(abs);
+  return encrypted.replace(/([?&])(userId|proposal|proposalId|requestId|dispute|milestoneId)=[^&#]*/gi, "").replace(/\?&/, "?").replace(/[?&]$/, "");
 }
 
 function klickProSender() {
@@ -380,7 +388,7 @@ export async function sendNotificationEmail(input: {
   const transporter = mailTransporter();
   const origin = publicAppOrigin();
   const websiteUrl = origin ?? undefined;
-  const actionUrl = absoluteAppUrl(input.href, origin);
+  const actionUrl = sanitizeEmailActionUrl(input.href, origin);
 
   const templateKey = input.templateKey || resolveNotificationTemplate(input.type, input.audience);
 
@@ -487,7 +495,10 @@ export async function sendNotificationEmail(input: {
             .trim();
         }
         const resolvedActionUrl = template.actionUrl
-          ? interpolateVariables(template.actionUrl, mergedVariables)
+          ? sanitizeEmailActionUrl(
+              interpolateVariables(template.actionUrl, mergedVariables),
+              origin,
+            )
           : actionUrl;
 
         // Auto-generate Info Box details if not passed explicitly
@@ -508,9 +519,14 @@ export async function sendNotificationEmail(input: {
             "website_url",
             "title",
             "description",
+            "job_id",
+            "project_id",
+            "dispute_id",
+            "proposal_id",
+            "user_id",
           ]);
           effectiveDetails = template.variables
-            .filter((v) => !nonInfoKeys.has(v.key))
+            .filter((v) => !nonInfoKeys.has(v.key) && !v.key.endsWith("_id"))
             .map((v) => {
               const rawVal = mergedVariables[v.key];
               const valStr = rawVal !== undefined && rawVal !== null ? String(rawVal).trim() : "";

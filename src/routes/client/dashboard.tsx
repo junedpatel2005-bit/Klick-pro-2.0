@@ -45,6 +45,7 @@ type DashboardData = {
   projectSummary: { total: number; open: number; running: number; drafts: number };
   jobs: {
     id: number;
+    jobToken?: string;
     title: string;
     category: string;
     status: string;
@@ -56,6 +57,7 @@ type DashboardData = {
   proposals: {
     id: number;
     jobId: number;
+    jobToken?: string;
     professionalId: number;
     professionalName: string;
     bidAmount: number;
@@ -65,6 +67,7 @@ type DashboardData = {
   hireRequests: {
     id: number;
     jobId: number;
+    jobToken?: string;
     professionalId: number;
     professionalName: string;
     bidAmount: number;
@@ -488,7 +491,7 @@ export default function Dashboard() {
                 </div>
                 <div>
                   <div className="flex items-center gap-2">
-                    <h2 className="font-display text-xl font-bold tracking-tight">Your Job Postings</h2>
+                    <h2 className="font-display text-lg font-bold tracking-tight text-foreground">Your Job Postings</h2>
                     <span className="rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-bold text-primary">
                       {data.jobs.length}
                     </span>
@@ -520,7 +523,7 @@ export default function Dashboard() {
                 return (
                   <Link
                     key={job.id}
-                    href={`/job/${job.id}`}
+                    href={`/job/${job.jobToken ?? job.id}`}
                     className="group relative flex flex-col gap-4 rounded-2xl border border-border/70 bg-background/50 p-4.5 transition-all duration-200 hover:border-primary/40 hover:bg-muted/30 hover:shadow-soft sm:flex-row sm:items-center"
                   >
                     <div className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary group-hover:scale-105 transition-transform">
@@ -601,7 +604,7 @@ export default function Dashboard() {
                   <FileText className="h-4 w-4" />
                 </div>
                 <div>
-                  <h2 className="font-display text-base font-bold tracking-tight">
+                  <h2 className="font-display text-lg font-bold tracking-tight text-foreground">
                     {activeTab === "proposals" ? "Recent Proposals" : "Sent Hire Requests"}
                   </h2>
                   <p className="text-[11px] text-muted-foreground">
@@ -664,8 +667,7 @@ export default function Dashboard() {
               {activeTab === "proposals"
                 ? data.proposals.slice(0, 4).map((proposal) => {
                     const name =
-                      proposal.professionalName?.trim() ||
-                      `Professional #${proposal.professionalId}`;
+                      proposal.professionalName?.trim() || "Verified Professional";
                     const proInitials = name
                       .split(" ")
                       .map((p) => p.charAt(0))
@@ -676,7 +678,7 @@ export default function Dashboard() {
                     return (
                       <Link
                         key={proposal.id}
-                        href={`/job/${proposal.jobId}`}
+                        href={`/job/${proposal.jobToken ?? proposal.jobId}`}
                         className="group flex flex-col gap-1.5 rounded-xl border border-border/70 bg-background/50 p-3 transition-all duration-150 hover:border-primary/40 hover:bg-muted/40 hover:shadow-2xs"
                       >
                         <div className="flex items-center justify-between gap-3">
@@ -723,8 +725,7 @@ export default function Dashboard() {
                   })
                 : data.hireRequests.slice(0, 4).map((hireRequest) => {
                     const name =
-                      hireRequest.professionalName?.trim() ||
-                      `Professional #${hireRequest.professionalId}`;
+                      hireRequest.professionalName?.trim() || "Verified Professional";
                     const proInitials = name
                       .split(" ")
                       .map((p) => p.charAt(0))
@@ -735,7 +736,7 @@ export default function Dashboard() {
                     return (
                       <Link
                         key={hireRequest.id}
-                        href={`/job/${hireRequest.jobId}`}
+                        href={`/job/${hireRequest.jobToken ?? hireRequest.jobId}`}
                         className="group flex flex-col gap-1.5 rounded-xl border border-border/70 bg-background/50 p-3 transition-all duration-150 hover:border-primary/40 hover:bg-muted/40 hover:shadow-2xs"
                       >
                         <div className="flex items-center justify-between gap-3">

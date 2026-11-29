@@ -28,6 +28,7 @@ import { capitalizeWords } from "@/lib/utils";
 
 type User = {
   id: number;
+  userToken?: string;
   firstName: string;
   lastName: string;
   email: string;
@@ -127,7 +128,7 @@ function UserGroup({
           paginatedUsers.map((user) => (
             <article
               key={user.id}
-              onClick={() => router.push(`/admin/users/${user.id}`)}
+              onClick={() => router.push(`/admin/users/${user.userToken ?? user.id}`)}
               className="flex cursor-pointer flex-wrap items-center gap-4 px-5 py-4 transition hover:bg-slate-50/80 group"
             >
               {/* User Avatar */}
@@ -218,7 +219,7 @@ function UserGroup({
 
                 <div className="mt-2">
                   <Link
-                    href={`/admin/users/${user.id}`}
+                    href={`/admin/users/${user.userToken ?? user.id}`}
                     onClick={(event) => event.stopPropagation()}
                     className="inline-flex items-center gap-1 text-xs font-semibold text-indigo-600 hover:text-indigo-700 group-hover:underline"
                   >

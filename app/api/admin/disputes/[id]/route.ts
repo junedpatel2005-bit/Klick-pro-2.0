@@ -474,7 +474,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
                 currency: "INR",
                 type: "DISPUTE_PAYOUT",
                 status: "COMPLETED",
-                description: `Dispute #${disputeId} resolved: Payment of ₹${finalPayout.toLocaleString("en-IN")} released to professional${milestone ? ` for milestone "${milestone.title}"` : ""}`,
+                description: `Dispute resolved: Payment of ₹${finalPayout.toLocaleString("en-IN")} released to professional${milestone ? ` for milestone "${milestone.title}"` : ""}`,
               },
             });
           }
@@ -635,7 +635,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
                 currency: "INR",
                 type: "DISPUTE_PAYOUT",
                 status: "COMPLETED",
-                description: `Dispute #${disputeId} partial settlement: ₹${finalPayout.toLocaleString("en-IN")} released to professional${milestone ? ` for milestone "${milestone.title}"` : ""}`,
+                description: `Dispute partial settlement: ₹${finalPayout.toLocaleString("en-IN")} released to professional${milestone ? ` for milestone "${milestone.title}"` : ""}`,
               },
             });
           }

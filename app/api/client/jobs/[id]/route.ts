@@ -4,6 +4,7 @@ import { sessionCookie, verifySession } from "@/lib/auth";
 import { attachLastActorRole } from "@/lib/project-request-actions";
 import { notifyJobPosted } from "@/lib/marketplace-notifications";
 import { emitRealtimeJobPosted } from "@/lib/realtime";
+import { encryptRouteToken, resolveRouteEntityId } from "@/lib/secure-link";
 import { z } from "zod";
 
 const milestoneInput = z.object({
@@ -62,8 +63,7 @@ async function client(request: NextRequest) {
   }
 }
 function idOf(value: string) {
-  const id = Number(value);
-  return Number.isSafeInteger(id) && id > 0 ? id : null;
+  return resolveRouteEntityId(value, "job", { allowNumeric: true });
 }
 function dataOf(d: z.infer<typeof bodySchema>) {
   const isHourly = d.timingType === "HOURLY";
@@ -260,38 +260,61 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     return NextResponse.json({
       job: {
         ...job,
+        jobToken: encryptRouteToken("job", job.id),
         projectId: project?.id ?? null,
+        projectToken: project?.id ? encryptRouteToken("project", project.id) : null,
         projectStatus: project?.status ?? null,
-        previousProfessional: project?.professional ?? null,
+        previousProfessional: project?.professional
+          ? {
+              ...project.professional,
+              profileToken: encryptRouteToken("pro", project.professional.id),
+            }
+          : null,
         mainCategory: category?.parent?.name ?? null,
         categorySegment: category?.segment ?? null,
       },
-      proposals: proposalsWithActor.map((proposal) => ({
-        ...proposal,
-        previous: latestNegotiationByRequest.get(proposal.id)
-          ? {
-              bidAmount: latestNegotiationByRequest.get(proposal.id)!.previousBidAmount,
-              hourlyRate: latestNegotiationByRequest.get(proposal.id)!.previousHourlyRate,
-              totalJobHours: latestNegotiationByRequest.get(proposal.id)!.previousTotalJobHours,
-              duration: latestNegotiationByRequest.get(proposal.id)!.previousDuration,
-              message: latestNegotiationByRequest.get(proposal.id)!.previousMessage,
-            }
-          : null,
-        professional: professionalById.get(proposal.professionalId) ?? null,
-      })),
-      hireRequests: hireRequestsWithActor.map((hireRequest) => ({
-        ...hireRequest,
-        previous: latestNegotiationByRequest.get(hireRequest.id)
-          ? {
-              bidAmount: latestNegotiationByRequest.get(hireRequest.id)!.previousBidAmount,
-              hourlyRate: latestNegotiationByRequest.get(hireRequest.id)!.previousHourlyRate,
-              totalJobHours: latestNegotiationByRequest.get(hireRequest.id)!.previousTotalJobHours,
-              duration: latestNegotiationByRequest.get(hireRequest.id)!.previousDuration,
-              message: latestNegotiationByRequest.get(hireRequest.id)!.previousMessage,
-            }
-          : null,
-        professional: professionalById.get(hireRequest.professionalId) ?? null,
-      })),
+      proposals: proposalsWithActor.map((proposal) => {
+        const pro = professionalById.get(proposal.professionalId);
+        return {
+          ...proposal,
+          previous: latestNegotiationByRequest.get(proposal.id)
+            ? {
+                bidAmount: latestNegotiationByRequest.get(proposal.id)!.previousBidAmount,
+                hourlyRate: latestNegotiationByRequest.get(proposal.id)!.previousHourlyRate,
+                totalJobHours: latestNegotiationByRequest.get(proposal.id)!.previousTotalJobHours,
+                duration: latestNegotiationByRequest.get(proposal.id)!.previousDuration,
+                message: latestNegotiationByRequest.get(proposal.id)!.previousMessage,
+              }
+            : null,
+          professional: pro
+            ? {
+                ...pro,
+                profileToken: encryptRouteToken("pro", pro.id),
+              }
+            : null,
+        };
+      }),
+      hireRequests: hireRequestsWithActor.map((hireRequest) => {
+        const pro = professionalById.get(hireRequest.professionalId);
+        return {
+          ...hireRequest,
+          previous: latestNegotiationByRequest.get(hireRequest.id)
+            ? {
+                bidAmount: latestNegotiationByRequest.get(hireRequest.id)!.previousBidAmount,
+                hourlyRate: latestNegotiationByRequest.get(hireRequest.id)!.previousHourlyRate,
+                totalJobHours: latestNegotiationByRequest.get(hireRequest.id)!.previousTotalJobHours,
+                duration: latestNegotiationByRequest.get(hireRequest.id)!.previousDuration,
+                message: latestNegotiationByRequest.get(hireRequest.id)!.previousMessage,
+              }
+            : null,
+          professional: pro
+            ? {
+                ...pro,
+                profileToken: encryptRouteToken("pro", pro.id),
+              }
+            : null,
+        };
+      }),
     });
   } catch (error) {
     console.error("Failed to load job details:", error);

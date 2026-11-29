@@ -45,7 +45,7 @@ const columns: ReportColumn<JobRow>[] = [
     key: "title",
     header: "Project Title",
     width: 2.8,
-    format: (row) => `#JOB-${row.id} · ${row.title ?? "Untitled job"}`,
+    format: (row) => row.title ?? "Untitled job",
   },
   { key: "category", header: "Category", width: 1.4, format: (row) => row.category ?? "General" },
   { key: "status", header: "Status", width: 1.2, format: (row) => row.status },

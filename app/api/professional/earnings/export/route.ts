@@ -202,8 +202,8 @@ export async function POST(request: NextRequest) {
       return {
         id: item.id,
         kind: "Earning" as const,
-        referenceNumber: `EARN-${item.id}`,
-        projectTitle: tracking?.job.title ?? `Job #${item.trackingId}`,
+        referenceNumber: `INV-${new Date(item.createdAt).getFullYear()}-${String(payment?.id || item.id).padStart(6, "0")}`,
+        projectTitle: tracking?.job.title ?? "Completed Project",
         milestoneTitle: milestone?.title ?? item.description,
         clientOrDestination: clientName,
         grossAmount: money(gross),

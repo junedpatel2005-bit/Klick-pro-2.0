@@ -733,7 +733,7 @@ function OperationsContent() {
       if (!isDateWithinRange(jobDate, timeRange)) return false;
 
       const text = `
-        ${item.job?.title ?? `Project #${item.jobId}`}
+        ${item.job?.title ?? "Project"}
         ${item.job?.category ?? ""}
         ${item.client?.firstName ?? ""} ${item.client?.lastName ?? ""} ${item.client?.email ?? ""} ${item.client?.phone ?? ""}
         ${item.professional?.firstName ?? ""} ${item.professional?.lastName ?? ""} ${item.professional?.email ?? ""} ${item.professional?.phone ?? ""}
@@ -1852,7 +1852,7 @@ function RunningJobRow({
                 <div className="flex items-center gap-2">
                   <Layers className="h-4 w-4 text-indigo-600" />
                   <h4 className="text-xs font-bold uppercase tracking-wider text-slate-700">
-                    Project #{item.id} Milestones Breakdown
+                    Project Milestones Breakdown
                   </h4>
                 </div>
                 <span className="text-xs font-semibold text-slate-500">
@@ -2217,7 +2217,7 @@ function JobDetailsPanel({
                 <Badge value={job.status} />
                 <Badge value={job.urgency} />
                 <span className="text-sm text-slate-500 font-medium">
-                  Job #{job.id} · Updated {date(job.updatedAt)}
+                  Updated {date(job.updatedAt)}
                 </span>
               </div>
               <DetailGrid

@@ -231,7 +231,7 @@ function Header({ data }: { data: ProjectArchiveData }) {
       </View>
       <Text style={styles.title}>Completed project details</Text>
       <Text style={styles.headerMeta}>
-        Project #{data.projectId} - Generated for {data.generatedFor}
+        {data.title ? `${data.title} - ` : ""}Generated for {data.generatedFor}
       </Text>
     </View>
   );

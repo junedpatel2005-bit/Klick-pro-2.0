@@ -8,6 +8,7 @@ import {
   getPlatformCommissionRate,
 } from "@/lib/platform-settings";
 import { maskAccountNumber, maskDestinationString } from "@/lib/account-formatting";
+import { encryptRouteToken } from "@/lib/secure-link";
 
 export async function GET(
   request: NextRequest,
@@ -252,6 +253,7 @@ export async function GET(
 
         return {
           id: u.id,
+          userToken: encryptRouteToken("user", u.id),
           username: u.username ?? null,
           firstName: u.firstName ?? "",
           lastName: u.lastName ?? "",
@@ -947,11 +949,10 @@ export async function GET(
           commissionAmount: proCommission,
           professionalPayoutAmount: proPayout,
           adminNetAmount: proCommission,
-          jobTitle: job?.title ?? (p.jobId ? `Job #${p.jobId}` : "Direct Milestone Project"),
+          jobTitle: job?.title ?? "Project Payment",
           jobCategory: job?.category ?? null,
           milestoneTitle:
-            p.milestone?.title ??
-            (p.milestoneId ? `Milestone #${p.milestoneId}` : "Milestone Payment"),
+            p.milestone?.title ?? "Milestone Payment",
           milestoneStatus: p.milestone?.status ?? p.status,
           milestoneNumber,
           totalMilestonesCount,

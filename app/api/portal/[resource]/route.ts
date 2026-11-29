@@ -13,6 +13,7 @@ import { attachLastActorRole } from "@/lib/project-request-actions";
 import { inferLocationFromAddress } from "@/lib/india-locations";
 import { getPlatformSetting } from "@/lib/platform-settings";
 import { processMilestoneValidityReleases } from "@/lib/milestone-validity";
+import { encryptRouteToken, resolveRouteEntityId } from "@/lib/secure-link";
 
 async function sessionFromRequest(request: NextRequest) {
   const token = request.cookies.get(sessionCookie)?.value;
@@ -81,8 +82,11 @@ export async function GET(
 
       const projectIdFor = (href: string | null) => {
         if (!href) return null;
-        const pathMatch = href.match(/^\/project\/(\d+)/);
-        if (pathMatch) return Number(pathMatch[1]);
+        const pathMatch = href.match(/^\/project\/([^/?#]+)/);
+        if (pathMatch) {
+          const decoded = resolveRouteEntityId(pathMatch[1], "project", { allowNumeric: true });
+          if (decoded) return decoded;
+        }
         const queryMatch = href.match(/[?&]project=(\d+)(?:&|$)/);
         if (queryMatch) return Number(queryMatch[1]);
         const tabProjectMatch = href.match(/[?&]tab=projects&id=(\d+)(?:&|$)/);
@@ -91,8 +95,11 @@ export async function GET(
       };
       const jobIdFor = (href: string | null) => {
         if (!href) return null;
-        const jobPathMatch = href.match(/^\/job\/(\d+)/);
-        if (jobPathMatch) return Number(jobPathMatch[1]);
+        const jobPathMatch = href.match(/^\/job\/([^/?#]+)/);
+        if (jobPathMatch) {
+          const decoded = resolveRouteEntityId(jobPathMatch[1], "job", { allowNumeric: true });
+          if (decoded) return decoded;
+        }
         const queryMatch = href.match(/[?&]job=(\d+)(?:&|$)/);
         if (queryMatch) return Number(queryMatch[1]);
         const tabJobMatch = href.match(/[?&]tab=jobs&id=(\d+)(?:&|$)/);
@@ -316,8 +323,8 @@ export async function GET(
           }
 
           if (!resolvedTitle && isProjectOrJob) {
-            if (projectId) resolvedTitle = `Project #${projectId}`;
-            else if (jobId) resolvedTitle = `Job #${jobId}`;
+            if (projectId) resolvedTitle = "Project Update";
+            else if (jobId) resolvedTitle = "Job Update";
           }
 
           let clientName: string | null = null;
@@ -338,7 +345,9 @@ export async function GET(
           return {
             ...notification,
             projectId,
+            projectToken: projectId ? encryptRouteToken("project", projectId) : null,
             jobId,
+            jobToken: jobId ? encryptRouteToken("job", jobId) : null,
             isProject: isProjectOrJob,
             projectTitle: resolvedTitle,
             projectStatus: matchedProject?.status ?? null,
@@ -434,6 +443,7 @@ export async function GET(
         invoicePaymentId: number | null;
         invoiceNumber?: string;
         projectTitle?: string;
+        projectToken?: string;
         jobId?: number | null;
         clientName?: string;
         professionalName?: string;
@@ -462,7 +472,8 @@ export async function GET(
           ...tx,
           invoicePaymentId: payment?.id ?? null,
           invoiceNumber: `INV-${new Date(tx.createdAt).getFullYear()}-${String(payment?.id || tx.id).padStart(6, "0")}`,
-          projectTitle: tracking?.job.title ?? `Project #${tx.trackingId}`,
+          projectTitle: tracking?.job.title ?? "Contract Project",
+          projectToken: encryptRouteToken("project", tx.trackingId),
           jobId: tracking?.job.id ?? null,
           clientName,
           professionalName,
@@ -618,6 +629,7 @@ export async function GET(
         return {
           id: review.id,
           trackingId: review.trackingId,
+          trackingToken: encryptRouteToken("project", review.trackingId),
           rating,
           comment: comment ?? null,
           professionalResponse: review.professionalResponse ?? null,
@@ -658,6 +670,7 @@ export async function GET(
         return {
           id: review.id,
           trackingId: review.trackingId,
+          trackingToken: encryptRouteToken("project", review.trackingId),
           rating,
           comment: comment ?? null,
           professionalResponse: review.professionalResponse ?? null,
@@ -686,8 +699,9 @@ export async function GET(
         const otherUser = isClient ? project.professional : project.client;
         return {
           trackingId: project.id,
+          trackingToken: encryptRouteToken("project", project.id),
           projectId: project.job?.id ?? null,
-          projectTitle: project.job?.title ?? `Project #${project.id}`,
+          projectTitle: project.job?.title ?? "Completed Project",
           projectCategory: project.job?.category ?? null,
           otherPartyName: otherUser
             ? `${otherUser.firstName} ${otherUser.lastName}`.trim()
@@ -1096,7 +1110,8 @@ export async function GET(
           return {
             id: request.id,
             jobId: request.jobId,
-            jobTitle: job?.title ?? `Job #${request.jobId}`,
+            jobToken: encryptRouteToken("job", request.jobId),
+            jobTitle: job?.title ?? "Job Application",
             clientName: clientMap.get(request.clientId) ?? "Client",
             bidAmount: request.bidAmount,
             hourlyRate: request.hourlyRate,
@@ -1106,6 +1121,9 @@ export async function GET(
             status: request.status,
             lastActorRole: request.lastActorRole,
             projectId: request.tracking?.id ?? null,
+            projectToken: request.tracking?.id
+              ? encryptRouteToken("project", request.tracking.id)
+              : null,
             createdAt: request.createdAt.toISOString(),
           };
         }),
@@ -1114,7 +1132,8 @@ export async function GET(
           return {
             id: request.id,
             jobId: request.jobId,
-            jobTitle: job?.title ?? `Job #${request.jobId}`,
+            jobToken: encryptRouteToken("job", request.jobId),
+            jobTitle: job?.title ?? "Hire Offer",
             clientName: clientMap.get(request.clientId) ?? "Client",
             bidAmount: request.bidAmount,
             hourlyRate: request.hourlyRate,
@@ -1124,13 +1143,18 @@ export async function GET(
             status: request.status,
             lastActorRole: request.lastActorRole,
             projectId: request.tracking?.id ?? null,
+            projectToken: request.tracking?.id
+              ? encryptRouteToken("project", request.tracking.id)
+              : null,
             createdAt: request.createdAt.toISOString(),
           };
         }),
         activeProjects: activeProjects.map((project) => ({
           id: project.id,
+          projectToken: encryptRouteToken("project", project.id),
           jobId: project.jobId,
-          jobTitle: jobMap.get(project.jobId)?.title ?? `Job #${project.jobId}`,
+          jobToken: encryptRouteToken("job", project.jobId),
+          jobTitle: jobMap.get(project.jobId)?.title ?? "Active Project",
           clientName: clientMap.get(project.clientId) ?? "Client",
           status: project.status,
           acceptedAt: project.acceptedAt.toISOString(),
@@ -1194,8 +1218,10 @@ export async function GET(
         })),
         completedProjects: completedProjects.map((project) => ({
           id: project.id,
+          projectToken: encryptRouteToken("project", project.id),
           jobId: project.jobId,
-          jobTitle: jobMap.get(project.jobId)?.title ?? `Job #${project.jobId}`,
+          jobToken: encryptRouteToken("job", project.jobId),
+          jobTitle: jobMap.get(project.jobId)?.title ?? "Completed Project",
           clientName: clientMap.get(project.clientId) ?? "Client",
           completedAt: project.completedAt?.toISOString() ?? project.updatedAt.toISOString(),
           amount: earningsByProject.get(project.id) ?? 0,
@@ -1203,8 +1229,10 @@ export async function GET(
         })),
         closedProjects: closedProjects.map((project) => ({
           id: project.id,
+          projectToken: encryptRouteToken("project", project.id),
           jobId: project.jobId,
-          jobTitle: jobMap.get(project.jobId)?.title ?? `Job #${project.jobId}`,
+          jobToken: encryptRouteToken("job", project.jobId),
+          jobTitle: jobMap.get(project.jobId)?.title ?? "Closed Project",
           clientName: clientMap.get(project.clientId) ?? "Client",
           closedAt: project.updatedAt.toISOString(),
           status: project.status,
@@ -1212,24 +1240,24 @@ export async function GET(
       });
     }
     if (resource === "project") {
-      const id = z.coerce
-        .number()
-        .int()
-        .positive()
-        .safeParse(request.nextUrl.searchParams.get("id"));
-      const jobId = z.coerce
-        .number()
-        .int()
-        .positive()
-        .safeParse(request.nextUrl.searchParams.get("jobId"));
-      if (!id.success && !jobId.success)
+      const resolvedId = resolveRouteEntityId(
+        request.nextUrl.searchParams.get("id"),
+        "project",
+        { allowNumeric: true },
+      );
+      const resolvedJobId = resolveRouteEntityId(
+        request.nextUrl.searchParams.get("jobId"),
+        "job",
+        { allowNumeric: true },
+      );
+      if (!resolvedId && !resolvedJobId)
         return NextResponse.json(
-          { error: "A valid project or job id is required." },
+          { error: "A valid project or job reference is required." },
           { status: 400 },
         );
       let project = null;
-      if (id.success) {
-        project = await db.projectTracking.findUnique({ where: { id: id.data } });
+      if (resolvedId) {
+        project = await db.projectTracking.findUnique({ where: { id: resolvedId } });
         if (session.role !== "ADMIN" && project) {
           const isDirect =
             project.clientId === session.userId || project.professionalId === session.userId;
@@ -1245,23 +1273,23 @@ export async function GET(
             project = null;
           }
         }
-      } else {
+      } else if (resolvedJobId) {
         project = await db.projectTracking.findFirst({
           where: {
-            jobId: jobId.data,
+            jobId: resolvedJobId,
             ...(session.role === "ADMIN"
               ? {}
               : { OR: [{ clientId: session.userId }, { professionalId: session.userId }] }),
           },
         });
-        if (!project && session.role === "CLIENT" && jobId.data) {
+        if (!project && session.role === "CLIENT") {
           const job = await db.clientJob.findFirst({
-            where: { id: jobId.data, userId: session.userId },
+            where: { id: resolvedJobId, userId: session.userId },
             select: { id: true },
           });
           if (job) {
             project = await db.projectTracking.findFirst({
-              where: { jobId: jobId.data },
+              where: { jobId: resolvedJobId },
               orderBy: { createdAt: "desc" },
             });
           }

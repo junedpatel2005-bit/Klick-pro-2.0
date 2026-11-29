@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { sessionCookie, verifySession } from "@/lib/auth";
+import { encryptRouteToken } from "@/lib/secure-link";
 import { capitalizeWords, capitalizeFirst } from "@/lib/utils";
 
 const TYPO_MAP: Record<string, string> = {
@@ -182,12 +183,14 @@ export async function GET(request: NextRequest) {
     normalizedQuery,
     jobs: jobs.map((j) => ({
       ...j,
+      jobToken: encryptRouteToken("job", j.id),
       title: capitalizeFirst(j.title || "Job Posting"),
       category: capitalizeWords(j.category || "General"),
       locationLabel: j.locationLabel ? capitalizeWords(j.locationLabel) : "Remote",
     })),
     professionals: professionals.map((p) => ({
       id: p.id,
+      profileToken: encryptRouteToken("pro", p.id),
       name: capitalizeWords(`${p.firstName} ${p.lastName}`.trim() || "Professional"),
       title: capitalizeWords(p.professionalCategory || "Verified Professional"),
       category: capitalizeWords(p.professionalCategory || "Services"),

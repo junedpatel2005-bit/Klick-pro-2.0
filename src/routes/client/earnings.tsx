@@ -1139,7 +1139,7 @@ export default function ClientEarnings() {
                                     ? "bg-rose-500/20 text-rose-700 dark:text-rose-400"
                                     : "text-primary font-medium"
                                 }`}>
-                                  {m.hasDispute ? `Dispute #${m.disputeId ?? "Active"}` : "Active Review"}
+                                  {m.hasDispute ? "Active Dispute" : "Active Review"}
                                 </span>
                               </div>
                             </div>
@@ -1213,7 +1213,7 @@ export default function ClientEarnings() {
                 <div className="inline-flex items-center gap-2 rounded-full bg-primary/10 px-3 py-1.5 text-xs font-bold text-primary">
                   <Sparkles className="h-3.5 w-3.5" /> Add funds instantly
                 </div>
-                <h2 className="mt-4 font-display text-2xl font-semibold">Top up your wallet</h2>
+                <h2 className="mt-4 font-display text-lg font-bold tracking-tight text-foreground">Top up your wallet</h2>
                 <p className="mt-1 max-w-md text-sm leading-6 text-muted-foreground">
                   Your balance is used for milestone approvals. Payments are processed securely by
                   Razorpay.
@@ -1312,7 +1312,7 @@ export default function ClientEarnings() {
                       <History className="h-4 w-4" />
                     </div>
                     <div>
-                      <h2 className="font-display text-lg font-semibold text-foreground">
+                      <h2 className="font-display text-lg font-bold tracking-tight text-foreground">
                         Withdrawal History
                       </h2>
                       <p className="text-xs text-muted-foreground">
@@ -1508,7 +1508,7 @@ export default function ClientEarnings() {
                   </div>
                 </div>
 
-                <h2 className="mt-3 font-display text-2xl font-semibold text-foreground">
+                <h2 className="mt-3 font-display text-lg font-bold tracking-tight text-foreground">
                   Get your money back
                 </h2>
                 <p className="mt-1 text-xs sm:text-sm text-muted-foreground">
@@ -1929,7 +1929,7 @@ export default function ClientEarnings() {
                   <ShieldCheck className="h-5 w-5" />
                 </div>
                 <div>
-                  <h2 className="font-display text-base sm:text-lg font-semibold text-foreground">
+                  <h2 className="font-display text-lg font-bold tracking-tight text-foreground">
                     How Payment &amp; Escrow Works
                   </h2>
                   <p className="text-xs text-muted-foreground">
@@ -2020,7 +2020,7 @@ export default function ClientEarnings() {
           >
               <div className="flex items-center justify-between border-b border-border p-5">
                 <div>
-                  <h2 className="font-display text-xl font-semibold">Payment history</h2>
+                  <h2 className="font-display text-lg font-bold tracking-tight text-foreground">Payment history</h2>
                   <p className="mt-1 text-sm text-muted-foreground">
                     Client-funded milestones are released after admin payout approval.
                   </p>
@@ -2398,7 +2398,7 @@ export default function ClientEarnings() {
                 <p className="text-xs font-bold uppercase tracking-[.18em] text-primary">
                   Payment details
                 </p>
-                <h2 className="mt-2 font-display text-2xl font-bold">
+                <h2 className="mt-2 font-display text-lg font-bold tracking-tight text-foreground">
                   {selectedTransaction.kind === "payment"
                     ? (selectedTransaction.detail?.milestone?.title ?? "Milestone payment")
                     : "Wallet top-up"}

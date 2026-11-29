@@ -1066,7 +1066,7 @@ export default function PostJob() {
       <section className="mt-7 rounded-2xl border bg-card p-5 shadow-sm sm:p-7">
         {step === 0 && (
           <div className="space-y-5">
-            <h2 className="text-xl font-semibold">Tell us about the job</h2>
+            <h2 className="text-lg font-bold tracking-tight text-foreground">Tell us about the job</h2>
             <Field label="Job title" error={errors.title}>
               <Input
                 value={form.title}
@@ -1144,7 +1144,7 @@ export default function PostJob() {
         )}
         {step === 1 && (
           <div className="space-y-5">
-            <h2 className="text-xl font-semibold">Budget & schedule</h2>
+            <h2 className="text-lg font-bold tracking-tight text-foreground">Budget & schedule</h2>
             <div className="flex gap-4">
               <Choice
                 checked={form.timingType === "FIXED"}
@@ -1332,7 +1332,7 @@ export default function PostJob() {
           <div className="space-y-6">
             <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
               <div>
-                <h2 className="text-xl font-semibold">Project Milestones</h2>
+                <h2 className="text-lg font-bold tracking-tight text-foreground">Project Milestones</h2>
                 <p className="text-sm text-muted-foreground">
                   Divide your project into payment milestones, or skip to use a single 100%
                   completion milestone.
@@ -1628,7 +1628,7 @@ export default function PostJob() {
         )}
         {step === 3 && (
           <div className="space-y-5">
-            <h2 className="text-xl font-semibold">What type of job is this?</h2>
+            <h2 className="text-lg font-bold tracking-tight text-foreground">What type of job is this?</h2>
             <div className="grid gap-3 sm:grid-cols-3">
               <Mode
                 checked={form.workMode === "ON_SITE"}
@@ -1653,7 +1653,7 @@ export default function PostJob() {
         )}
         {step === 4 && (
           <div className="space-y-5">
-            <h2 className="text-xl font-semibold">Where will the job take place?</h2>
+            <h2 className="text-lg font-bold tracking-tight text-foreground">Where will the job take place?</h2>
             {form.workMode === "REMOTE" ? (
               <p className="rounded-lg bg-muted p-4 text-sm">
                 This job is remote and does not need a physical location.
@@ -1812,7 +1812,7 @@ export default function PostJob() {
         )}
         {step === 5 && (
           <div className="space-y-5">
-            <h2 className="text-xl font-semibold">Review your job</h2>
+            <h2 className="text-lg font-bold tracking-tight text-foreground">Review your job</h2>
             <Review label="Title" value={capitalizeWords(form.title) || "Not set"} onEdit={() => setStep(0)} />
             <Review
               label="Service Type"

@@ -21,18 +21,12 @@ import {
   RotateCcw,
   ShieldCheck,
   Percent,
-  FileSpreadsheet,
   Wallet,
   Loader2,
 } from "lucide-react";
 import { toast } from "sonner";
 import { ExportMenu } from "@/components/reports/ExportMenu";
 import { SelectableReportTable, type ReportTableColumn } from "@/components/reports/SelectableReportTable";
-import {
-  downloadCsvFile,
-  exportProjectDossierCsv,
-  exportPaymentReceiptCsv,
-} from "@/lib/reports/csv/export-csv";
 import {
   DateRangeFilter,
   type DatePreset,
@@ -55,6 +49,7 @@ import {
 // ---------------------------------------------------------------------------
 type RunningProject = {
   id: number;
+  projectToken?: string;
   jobId?: number;
   jobTitle: string | null;
   clientName: string | null;
@@ -214,7 +209,6 @@ export default function ProfessionalReports() {
   const [walletData, setWalletData] = useState<WalletData | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadingPdfId, setLoadingPdfId] = useState<string | null>(null);
-  const [loadingCsvId, setLoadingCsvId] = useState<string | null>(null);
 
   // Filters
   const [search, setSearch] = useState("");
@@ -249,6 +243,7 @@ export default function ProfessionalReports() {
             ? (
                 jobsData.completedProjects as Array<{
                   id: number;
+                  projectToken?: string;
                   jobId?: number;
                   jobTitle?: string | null;
                   clientName?: string | null;
@@ -257,8 +252,9 @@ export default function ProfessionalReports() {
                 }>
               ).map((cp) => ({
                 id: cp.id,
+                projectToken: cp.projectToken,
                 jobId: cp.jobId,
-                jobTitle: cp.jobTitle ?? `Job #${cp.jobId}`,
+                jobTitle: cp.jobTitle ?? "Completed Project",
                 clientName: cp.clientName ?? "Client",
                 status: "COMPLETED",
                 acceptedAt: cp.completedAt || new Date().toISOString(),
@@ -272,6 +268,7 @@ export default function ProfessionalReports() {
             ? (
                 jobsData.closedProjects as Array<{
                   id: number;
+                  projectToken?: string;
                   jobId?: number;
                   jobTitle?: string | null;
                   clientName?: string | null;
@@ -279,8 +276,9 @@ export default function ProfessionalReports() {
                 }>
               ).map((cl) => ({
                 id: cl.id,
+                projectToken: cl.projectToken,
                 jobId: cl.jobId,
-                jobTitle: cl.jobTitle ?? `Job #${cl.jobId}`,
+                jobTitle: cl.jobTitle ?? "Closed Project",
                 clientName: cl.clientName ?? "Client",
                 status: "CLOSED",
                 acceptedAt: cl.updatedAt || new Date().toISOString(),
@@ -481,140 +479,20 @@ export default function ProfessionalReports() {
     }
   };
 
-  const exportSingleProjectCsv = async (p: RunningProject) => {
-    const rowKey = `proj-${p.id}`;
-    try {
-      setLoadingCsvId(rowKey);
-      let projectDetails: ProjectApiRecord | null = null;
-      try {
-        const res = await fetch(`/api/portal/project?id=${p.id}`);
-        if (res.ok) {
-          projectDetails = (await res.json()) as ProjectApiRecord;
-        }
-      } catch {
-        // Fall back gracefully
-      }
-
-      if (projectDetails?.project) {
-        const proj = projectDetails.project;
-        const client = projectDetails.client;
-        const pro = projectDetails.professional;
-        const milestones = projectDetails.milestones;
-        const agreedVal = projectDetails.agreedAmount ?? p.budget;
-
-        exportProjectDossierCsv({
-          projectId: proj.id || p.id,
-          projectTitle: projectDetails.job?.title || p.jobTitle || `Project #${p.id}`,
-          category: projectDetails.job?.category,
-          status: proj.status || p.status,
-          agreedAmount: agreedVal,
-          budgetMin: projectDetails.job?.budgetMin,
-          budgetMax: projectDetails.job?.budgetMax,
-          workMode: projectDetails.job?.workMode,
-          locationAddress: projectDetails.job?.locationAddress,
-          deadline: projectDetails.job?.deadline || p.deadline,
-          createdAt: proj.createdAt || p.acceptedAt,
-          client: client
-            ? {
-                name: `${client.firstName || ""} ${client.lastName || ""}`.trim(),
-                email: client.email,
-                phone: client.phone,
-                address: client.address,
-              }
-            : { name: p.clientName },
-          professional: pro
-            ? {
-                name: `${pro.firstName || ""} ${pro.lastName || ""}`.trim(),
-                email: pro.email,
-                phone: pro.phone,
-                city: pro.city,
-              }
-            : null,
-          milestones: Array.isArray(milestones)
-            ? milestones.map((m: ProjectMilestoneApiRecord) => ({
-                id: m.id,
-                title: m.title,
-                percentage: m.percentage,
-                amount: m.amount,
-                validityDays: m.validityDays,
-                status: m.status,
-                paymentStatus: m.payment?.status,
-              }))
-            : null,
-        });
-      } else {
-        exportProjectDossierCsv({
-          projectId: p.id,
-          projectTitle: p.jobTitle || `Project #${p.id}`,
-          status: p.status,
-          agreedAmount: p.budget,
-          deadline: p.deadline,
-          createdAt: p.acceptedAt,
-          client: { name: p.clientName },
-        });
-      }
-      toast.success("CSV contract statement downloaded successfully.");
-    } catch (err) {
-      console.error("Failed to export project CSV:", err);
-      toast.error("Failed to export CSV. Please try again.");
-    } finally {
-      setLoadingCsvId(null);
-    }
-  };
-
-  const exportSingleEarningCsv = async (item: EarningsItem) => {
-    const rowKey = `earn-${item.id}`;
-    try {
-      setLoadingCsvId(rowKey);
-      exportPaymentReceiptCsv({
-        paymentId: item.invoicePaymentId || item.id,
-        invoiceNumber: item.invoiceNumber,
-        createdAt: item.createdAt,
-        status: item.status,
-        description: item.description,
-        projectTitle: item.projectTitle,
-        milestoneTitle: item.milestoneTitle,
-        amount: item.amount,
-        baseAmount: item.baseAmount,
-        feeAmount: item.feeAmount,
-        netAmount: item.netAmount,
-        paymentMethod: item.paymentMethod,
-        razorpayPaymentId: item.razorpayPaymentId,
-        clientName: item.clientName,
-        professionalName: "Registered Professional",
-      });
-      toast.success("CSV payout receipt downloaded successfully.");
-    } catch (err) {
-      console.error("Failed to export earning CSV:", err);
-      toast.error("Failed to export CSV. Please try again.");
-    } finally {
-      setLoadingCsvId(null);
-    }
-  };
-
   // ---------------------------------------------------------------------------
   // PROJECT TABLE COLUMNS
   // ---------------------------------------------------------------------------
   const projectColumns: ReportTableColumn<RunningProject>[] = [
-    {
-      key: "id",
-      header: "Ref #",
-      render: (p) => (
-        <span className="font-mono text-xs font-semibold text-primary whitespace-nowrap">
-          #PRJ-{p.id}
-        </span>
-      ),
-    },
     {
       key: "jobTitle",
       header: "Job Scope / Contract",
       render: (p) => (
         <div className="space-y-0.5 max-w-[240px]">
           <Link
-            href={`/project/${p.id}/tracking`}
+            href={`/project/${p.projectToken ?? p.id}/tracking`}
             className="font-semibold text-foreground hover:text-primary transition line-clamp-1 block text-xs"
           >
-            {capitalizeWords(p.jobTitle || `Project #${p.id}`)}
+            {capitalizeWords(p.jobTitle || "Project Contract")}
           </Link>
           <span className="text-[11px] text-muted-foreground block truncate">
             Client: {capitalizeWords(p.clientName || "Verified Client")}
@@ -673,18 +551,16 @@ export default function ProfessionalReports() {
       render: (p) => {
         const rowKey = `proj-${p.id}`;
         const isPdfLoading = loadingPdfId === rowKey;
-        const isCsvLoading = loadingCsvId === rowKey;
-        const isBusy = isPdfLoading || isCsvLoading;
         const pdfUrl = `/api/portal/projects/${p.id}/export`;
-        const pdfFilename = formatProjectPdfFilename(p.jobTitle, `project-${p.id}`);
+        const pdfFilename = formatProjectPdfFilename(p.jobTitle, "project-report");
 
         return (
           <div className="flex items-center justify-end gap-1.5 whitespace-nowrap">
             <button
               type="button"
-              disabled={isBusy}
+              disabled={isPdfLoading}
               onClick={() => void downloadPdfWithFeedback(pdfUrl, pdfFilename, rowKey)}
-              className="inline-flex items-center gap-1 rounded-lg border border-border bg-background px-2 py-1 text-[11px] font-semibold text-foreground hover:bg-muted transition cursor-pointer disabled:opacity-50"
+              className="inline-flex items-center gap-1 rounded-lg border border-border bg-background px-2.5 py-1 text-[11px] font-semibold text-foreground hover:bg-muted transition cursor-pointer disabled:opacity-50"
               title="Download PDF report"
             >
               {isPdfLoading ? (
@@ -693,20 +569,6 @@ export default function ProfessionalReports() {
                 <FileDown className="h-3 w-3 text-primary" />
               )}
               <span>PDF</span>
-            </button>
-            <button
-              type="button"
-              disabled={isBusy}
-              onClick={() => void exportSingleProjectCsv(p)}
-              className="inline-flex items-center gap-1 rounded-lg border border-border bg-background px-2 py-1 text-[11px] font-semibold text-foreground hover:bg-muted transition cursor-pointer disabled:opacity-50"
-              title="Export single project CSV"
-            >
-              {isCsvLoading ? (
-                <Loader2 className="h-3 w-3 animate-spin text-emerald-600 dark:text-emerald-400" />
-              ) : (
-                <FileSpreadsheet className="h-3 w-3 text-emerald-600 dark:text-emerald-400" />
-              )}
-              <span>CSV</span>
             </button>
           </div>
         );
@@ -720,10 +582,10 @@ export default function ProfessionalReports() {
   const transactionColumns: ReportTableColumn<EarningsItem>[] = [
     {
       key: "invoiceNumber",
-      header: "Ref / Voucher",
+      header: "Voucher / Invoice",
       render: (item) => (
         <span className="font-mono text-xs font-semibold text-primary whitespace-nowrap">
-          {item.invoiceNumber || `#EARN-${item.id}`}
+          {item.invoiceNumber || "Settlement"}
         </span>
       ),
     },
@@ -745,7 +607,7 @@ export default function ProfessionalReports() {
             {capitalizeFirst(item.description || item.milestoneTitle || "Milestone Settlement")}
           </div>
           <div className="text-[11px] text-muted-foreground truncate">
-            {capitalizeWords(item.projectTitle || `Project #${item.trackingId ?? item.id}`)}
+            {capitalizeWords(item.projectTitle || "Contract Milestone")}
           </div>
         </div>
       ),
@@ -814,18 +676,16 @@ export default function ProfessionalReports() {
       render: (item) => {
         const rowKey = `earn-${item.id}`;
         const isPdfLoading = loadingPdfId === rowKey;
-        const isCsvLoading = loadingCsvId === rowKey;
-        const isBusy = isPdfLoading || isCsvLoading;
         const pdfUrl = `/api/portal/invoices/${item.invoicePaymentId || item.id}`;
-        const pdfFilename = `klick-pro-payout-${item.invoiceNumber || item.id}.pdf`;
+        const pdfFilename = `klick-pro-payout-${item.invoiceNumber || "receipt"}.pdf`;
 
         return (
           <div className="flex items-center justify-end gap-1.5 whitespace-nowrap">
             <button
               type="button"
-              disabled={isBusy}
+              disabled={isPdfLoading}
               onClick={() => void downloadPdfWithFeedback(pdfUrl, pdfFilename, rowKey)}
-              className="inline-flex items-center gap-1 rounded-lg border border-border bg-background px-2 py-1 text-[11px] font-semibold text-foreground hover:bg-muted transition cursor-pointer disabled:opacity-50"
+              className="inline-flex items-center gap-1 rounded-lg border border-border bg-background px-2.5 py-1 text-[11px] font-semibold text-foreground hover:bg-muted transition cursor-pointer disabled:opacity-50"
               title="Download official Payout Receipt PDF"
             >
               {isPdfLoading ? (
@@ -834,20 +694,6 @@ export default function ProfessionalReports() {
                 <FileDown className="h-3 w-3 text-primary" />
               )}
               <span>PDF</span>
-            </button>
-            <button
-              type="button"
-              disabled={isBusy}
-              onClick={() => void exportSingleEarningCsv(item)}
-              className="inline-flex items-center gap-1 rounded-lg border border-border bg-background px-2 py-1 text-[11px] font-semibold text-foreground hover:bg-muted transition cursor-pointer disabled:opacity-50"
-              title="Export single earning CSV"
-            >
-              {isCsvLoading ? (
-                <Loader2 className="h-3 w-3 animate-spin text-emerald-600 dark:text-emerald-400" />
-              ) : (
-                <FileSpreadsheet className="h-3 w-3 text-emerald-600 dark:text-emerald-400" />
-              )}
-              <span>CSV</span>
             </button>
           </div>
         );
@@ -1082,32 +928,6 @@ export default function ProfessionalReports() {
                 totalCount={filteredProjects.length}
                 fileBaseName="professional-projects"
                 buttonLabel="Export PDF"
-                onExportCsv={() => {
-                  downloadCsvFile({
-                    filename: "professional-projects-statement",
-                    title: "Professional Contracts Statement",
-                    headers: [
-                      "Project Ref",
-                      "Job Scope",
-                      "Client Name",
-                      "Status",
-                      "Contract Amount (INR)",
-                      "Progress %",
-                      "Target Deadline",
-                      "Accepted Date",
-                    ],
-                    rows: filteredProjects.map((p) => [
-                      `#PRJ-${p.id}`,
-                      capitalizeWords(p.jobTitle || `Project #${p.id}`),
-                      capitalizeWords(p.clientName || "Direct Client"),
-                      displayStatus(p.status),
-                      p.budget ?? "—",
-                      `${p.progress}%`,
-                      p.deadline ? formatDateSafely(p.deadline) : "Flexible",
-                      formatDateSafely(p.acceptedAt),
-                    ]),
-                  });
-                }}
               />
             </div>
           </div>
@@ -1138,7 +958,7 @@ export default function ProfessionalReports() {
               ) : (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   {paginatedProjects.map((project) => {
-                    const trackingHref = `/project/${project.id}/tracking`;
+                    const trackingHref = `/project/${project.projectToken ?? project.id}/tracking`;
                     return (
                       <article
                         key={project.id}
@@ -1146,8 +966,8 @@ export default function ProfessionalReports() {
                       >
                         <div>
                           <div className="flex items-center justify-between gap-2">
-                            <span className="font-mono text-xs font-semibold text-muted-foreground bg-muted/60 px-2 py-0.5 rounded">
-                              #PRJ-{project.id}
+                            <span className="text-xs font-medium text-muted-foreground">
+                              Contract Record
                             </span>
                             <span
                               className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${statusBadgeClass(
@@ -1161,7 +981,7 @@ export default function ProfessionalReports() {
 
                           <h3 className="mt-3 text-base font-semibold leading-snug text-foreground">
                             <Link href={trackingHref} className="hover:text-primary transition-colors">
-                              {capitalizeWords(project.jobTitle) || `Project #${project.id}`}
+                              {capitalizeWords(project.jobTitle) || "Project Contract"}
                             </Link>
                           </h3>
 
@@ -1209,42 +1029,24 @@ export default function ProfessionalReports() {
                             {(() => {
                               const rowKey = `proj-card-${project.id}`;
                               const isPdfLoading = loadingPdfId === rowKey;
-                              const isCsvLoading = loadingCsvId === rowKey;
-                              const isBusy = isPdfLoading || isCsvLoading;
                               const pdfUrl = `/api/portal/projects/${project.id}/export`;
-                              const pdfFilename = formatProjectPdfFilename(project.jobTitle, `project-${project.id}`);
+                              const pdfFilename = formatProjectPdfFilename(project.jobTitle, "project-report");
 
                               return (
-                                <>
-                                  <button
-                                    type="button"
-                                    disabled={isBusy}
-                                    onClick={() => void downloadPdfWithFeedback(pdfUrl, pdfFilename, rowKey)}
-                                    className="inline-flex items-center gap-1 rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs font-semibold text-foreground shadow-xs hover:bg-muted cursor-pointer disabled:opacity-50"
-                                    title="Download PDF report"
-                                  >
-                                    {isPdfLoading ? (
-                                      <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />
-                                    ) : (
-                                      <FileDown className="h-3.5 w-3.5 text-primary" />
-                                    )}
-                                    <span>PDF</span>
-                                  </button>
-                                  <button
-                                    type="button"
-                                    disabled={isBusy}
-                                    onClick={() => void exportSingleProjectCsv(project)}
-                                    className="inline-flex items-center gap-1 rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs font-semibold text-foreground shadow-xs hover:bg-muted cursor-pointer disabled:opacity-50"
-                                    title="Export single project CSV"
-                                  >
-                                    {isCsvLoading ? (
-                                      <Loader2 className="h-3.5 w-3.5 animate-spin text-emerald-600 dark:text-emerald-400" />
-                                    ) : (
-                                      <FileSpreadsheet className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400" />
-                                    )}
-                                    <span>CSV</span>
-                                  </button>
-                                </>
+                                <button
+                                  type="button"
+                                  disabled={isPdfLoading}
+                                  onClick={() => void downloadPdfWithFeedback(pdfUrl, pdfFilename, rowKey)}
+                                  className="inline-flex items-center gap-1 rounded-lg border border-border bg-background px-2.5 py-1.5 text-xs font-semibold text-foreground shadow-xs hover:bg-muted cursor-pointer disabled:opacity-50"
+                                  title="Download PDF report"
+                                >
+                                  {isPdfLoading ? (
+                                    <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />
+                                  ) : (
+                                    <FileDown className="h-3.5 w-3.5 text-primary" />
+                                  )}
+                                  <span>PDF</span>
+                                </button>
                               );
                             })()}
                           </div>
@@ -1430,58 +1232,6 @@ export default function ProfessionalReports() {
                 totalCount={filteredEarnings.length}
                 fileBaseName="professional-transactions"
                 buttonLabel="Export PDF"
-                onExportCsv={() => {
-                  downloadCsvFile({
-                    filename: "professional-transactions-earnings-statement",
-                    title: "Transactions & Earnings Statement",
-                    headers: isCommissionOn
-                      ? [
-                          "Voucher #",
-                          "Date",
-                          "Milestone / Description",
-                          "Project Title",
-                          "Client Name",
-                          "Gross Amount (INR)",
-                          "Commission (INR)",
-                          "Net Credited (INR)",
-                          "Status",
-                        ]
-                      : [
-                          "Voucher #",
-                          "Date",
-                          "Milestone / Description",
-                          "Project Title",
-                          "Client Name",
-                          "Gross Amount (INR)",
-                          "Net Credited (INR)",
-                          "Status",
-                        ],
-                    rows: filteredEarnings.map((e) =>
-                      isCommissionOn
-                        ? [
-                            e.invoiceNumber || `#EARN-${e.id}`,
-                            formatDateSafely(e.createdAt),
-                            capitalizeFirst(e.description || e.milestoneTitle || "Milestone Settlement"),
-                            capitalizeWords(e.projectTitle || `Project #${e.trackingId ?? e.id}`),
-                            capitalizeWords(e.clientName || "Direct Client"),
-                            e.baseAmount ?? e.amount,
-                            e.feeAmount ?? 0,
-                            e.netAmount ?? e.amount,
-                            capitalizeWords(e.status),
-                          ]
-                        : [
-                            e.invoiceNumber || `#EARN-${e.id}`,
-                            formatDateSafely(e.createdAt),
-                            capitalizeFirst(e.description || e.milestoneTitle || "Milestone Settlement"),
-                            capitalizeWords(e.projectTitle || `Project #${e.trackingId ?? e.id}`),
-                            capitalizeWords(e.clientName || "Direct Client"),
-                            e.baseAmount ?? e.amount,
-                            e.netAmount ?? e.amount,
-                            capitalizeWords(e.status),
-                          ],
-                    ),
-                  });
-                }}
               />
             </div>
           </div>

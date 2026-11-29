@@ -23,9 +23,12 @@ import { AdminPagination } from "@/components/admin/AdminPagination";
 type EscrowRecord = {
   id: number;
   trackingId: number;
+  projectToken?: string;
   jobId: number | null;
+  jobToken?: string;
   jobTitle: string;
   milestoneId: number;
+  milestoneTitle?: string;
   amount: number;
   status: string;
   clientName: string;
@@ -274,7 +277,7 @@ export default function AdminEscrowLedgerPage() {
                     <td className="py-3.5 px-4">
                       <div>
                         <p className="font-semibold text-slate-900 line-clamp-1">{r.jobTitle}</p>
-                        <p className="text-[10px] text-slate-400">Milestone #{r.milestoneId}</p>
+                        <p className="text-[10px] text-slate-400">{r.milestoneTitle || "Escrow Milestone"}</p>
                       </div>
                     </td>
 
@@ -330,7 +333,7 @@ export default function AdminEscrowLedgerPage() {
                       <div className="flex items-center justify-end gap-2">
                         {r.jobId && (
                           <Link
-                            href={`/project/${r.trackingId}/tracking`}
+                            href={`/project/${r.projectToken ?? r.trackingId}/tracking`}
                             target="_blank"
                             rel="noopener noreferrer"
                             className="inline-flex items-center gap-1 text-[11px] font-semibold text-indigo-600 hover:text-indigo-700 bg-indigo-50 hover:bg-indigo-100 px-2.5 py-1 rounded-md transition"

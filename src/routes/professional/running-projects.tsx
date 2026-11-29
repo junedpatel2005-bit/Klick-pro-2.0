@@ -25,6 +25,7 @@ import { capitalizeWords, capitalizeFirst } from "@/lib/utils";
 
 type RunningProject = {
   id: number;
+  projectToken?: string;
   jobTitle: string | null;
   clientName: string | null;
   status: string;
@@ -44,6 +45,7 @@ type RunningProject = {
 
 type CompletedProject = {
   id: number;
+  projectToken?: string;
   jobTitle: string | null;
   clientName: string | null;
   completedAt: string;
@@ -53,6 +55,7 @@ type CompletedProject = {
 
 type ClosedProject = {
   id: number;
+  projectToken?: string;
   jobTitle: string | null;
   clientName: string | null;
   closedAt: string;
@@ -449,7 +452,7 @@ export default function RunningProjectsPage() {
             paginatedProjects.map((project) => (
               <article
                 key={project.id}
-                onClick={() => router.push(`/project/${project.id}/tracking`)}
+                onClick={() => router.push(`/project/${project.projectToken ?? project.id}/tracking`)}
                 className="group cursor-pointer overflow-hidden rounded-2xl border border-border bg-card shadow-soft transition-all hover:border-primary/25 hover:shadow-card"
               >
                 <div className="p-5 sm:p-6">
@@ -461,7 +464,7 @@ export default function RunningProjectsPage() {
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
                           <h3 className="truncate text-lg font-semibold">
-                            {capitalizeWords(project.jobTitle ?? `Project #${project.id}`)}
+                            {capitalizeWords(project.jobTitle ?? "Active Project")}
                           </h3>
                           <span
                             className={`rounded-full border px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.13em] ${
@@ -500,7 +503,7 @@ export default function RunningProjectsPage() {
                       <div className="flex items-center gap-2">
                         <Button asChild>
                           <Link
-                            href={`/project/${project.id}/tracking`}
+                            href={`/project/${project.projectToken ?? project.id}/tracking`}
                             onClick={(event) => event.stopPropagation()}
                           >
                             {project.status === "AWAITING_PROFESSIONAL_CONFIRMATION" ? (
@@ -707,7 +710,7 @@ export default function RunningProjectsPage() {
             paginatedCompletedProjects.map((project) => (
               <article
                 key={project.id}
-                onClick={() => router.push(`/project/${project.id}/tracking`)}
+                onClick={() => router.push(`/project/${project.projectToken ?? project.id}/tracking`)}
                 className="group cursor-pointer overflow-hidden rounded-2xl border border-emerald-200 bg-card shadow-soft transition-all hover:border-emerald-400 hover:shadow-card"
               >
                 <div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
@@ -718,7 +721,7 @@ export default function RunningProjectsPage() {
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
                         <h3 className="truncate text-lg font-semibold">
-                          {capitalizeWords(project.jobTitle ?? `Project #${project.id}`)}
+                          {capitalizeWords(project.jobTitle ?? "Completed Project")}
                         </h3>
                         <span className="rounded-full bg-emerald-500/10 px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.13em] text-emerald-700">
                           Completed
@@ -743,7 +746,7 @@ export default function RunningProjectsPage() {
                     </Button>
                     <Button asChild>
                       <Link
-                        href={`/project/${project.id}/tracking`}
+                        href={`/project/${project.projectToken ?? project.id}/tracking`}
                         onClick={(event) => event.stopPropagation()}
                       >
                         View project <ArrowRight className="ml-2 h-4 w-4" />
@@ -757,7 +760,7 @@ export default function RunningProjectsPage() {
             paginatedClosedProjects.map((project) => (
               <article
                 key={project.id}
-                onClick={() => router.push(`/project/${project.id}/tracking`)}
+                onClick={() => router.push(`/project/${project.projectToken ?? project.id}/tracking`)}
                 className="group cursor-pointer overflow-hidden rounded-2xl border border-border bg-card shadow-soft transition-all hover:border-muted-foreground/40 hover:shadow-card"
               >
                 <div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
@@ -768,7 +771,7 @@ export default function RunningProjectsPage() {
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
                         <h3 className="truncate text-lg font-semibold text-muted-foreground">
-                          {capitalizeWords(project.jobTitle ?? `Project #${project.id}`)}
+                          {capitalizeWords(project.jobTitle ?? "Closed Project")}
                         </h3>
                         <span className="rounded-full bg-slate-500/10 px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.13em] text-slate-600 dark:text-slate-400">
                           Closed
@@ -782,7 +785,7 @@ export default function RunningProjectsPage() {
                   </div>
                   <Button variant="outline" asChild>
                     <Link
-                      href={`/project/${project.id}/tracking`}
+                      href={`/project/${project.projectToken ?? project.id}/tracking`}
                       onClick={(event) => event.stopPropagation()}
                     >
                       View details <ArrowRight className="ml-2 h-4 w-4" />

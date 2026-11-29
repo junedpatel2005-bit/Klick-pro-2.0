@@ -504,7 +504,11 @@ export default function SharedProjectTrackingPage() {
     });
 
     const onProjectUpdated = (payload?: { projectId?: number | string }) => {
-      if (!payload?.projectId || String(payload.projectId) === String(projectId)) {
+      if (
+        !payload?.projectId ||
+        String(payload.projectId) === String(projectId) ||
+        (data?.project?.id != null && String(payload.projectId) === String(data.project.id))
+      ) {
         void refresh().catch(() => undefined);
       }
     };
@@ -1635,7 +1639,7 @@ export default function SharedProjectTrackingPage() {
                 <Sparkles className="h-3.5 w-3.5" /> Project tracking
               </p>
               <h1 className="mt-3 truncate font-display text-2xl font-bold tracking-tight sm:text-3xl">
-                {data.job?.title ?? `Project #${data.project.id}`}
+                {data.job?.title ?? "Project Workspace"}
               </h1>
               <p className="mt-2 text-sm text-white/75">
                 {isAdmin
@@ -2600,7 +2604,7 @@ export default function SharedProjectTrackingPage() {
                         {isClient ? "Rate & Review Professional" : "Rate & Review Client"}
                       </DialogTitle>
                       <DialogDescription className="text-xs sm:text-sm text-muted-foreground">
-                        {data.job?.title ?? `Project #${data.project.id}`} ·{" "}
+                        {data.job?.title ?? "Project Workspace"} ·{" "}
                         {isClient ? "Professional" : "Client"}: {reviewRecipient}
                       </DialogDescription>
                     </DialogHeader>
@@ -2753,7 +2757,7 @@ export default function SharedProjectTrackingPage() {
                         Respond to Client Review
                       </DialogTitle>
                       <DialogDescription className="text-xs sm:text-sm text-muted-foreground">
-                        {data.job?.title ?? `Project #${data.project.id}`} · Client:{" "}
+                        {data.job?.title ?? "Project Workspace"} · Client:{" "}
                         {reviewRecipient}
                       </DialogDescription>
                     </DialogHeader>

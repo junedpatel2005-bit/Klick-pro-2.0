@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { sessionCookie, verifySession } from "@/lib/auth";
+import { encryptRouteToken, resolveRouteEntityId } from "@/lib/secure-link";
 
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const token = request.cookies.get(sessionCookie)?.value;
@@ -13,8 +14,8 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     const rawBody = await request.json().catch(() => null);
     const body = z.object({ isActive: z.boolean() }).safeParse(rawBody);
     const { id } = await params;
-    const targetUserId = Number(id);
-    if (!body.success || !Number.isInteger(targetUserId) || targetUserId <= 0)
+    const targetUserId = resolveRouteEntityId(id, "user", { allowNumeric: true });
+    if (!body.success || !targetUserId)
       return NextResponse.json({ error: "Invalid account update." }, { status: 400 });
     if (targetUserId === adminSession.userId && !body.data.isActive) {
       return NextResponse.json(
@@ -66,8 +67,8 @@ export async function DELETE(
     if (adminSession.role !== "ADMIN")
       return NextResponse.json({ error: "Admin access required." }, { status: 403 });
     const { id } = await params;
-    const userId = Number(id);
-    if (!Number.isInteger(userId) || userId <= 0)
+    const userId = resolveRouteEntityId(id, "user", { allowNumeric: true });
+    if (!userId)
       return NextResponse.json({ error: "Invalid user." }, { status: 400 });
     if (userId === adminSession.userId) {
       return NextResponse.json(
@@ -105,8 +106,8 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     if ((await verifySession(token)).role !== "ADMIN")
       return NextResponse.json({ error: "Admin access required." }, { status: 403 });
     const { id } = await params;
-    const userId = Number(id);
-    if (!Number.isInteger(userId))
+    const userId = resolveRouteEntityId(id, "user", { allowNumeric: true });
+    if (!userId)
       return NextResponse.json({ error: "Invalid user." }, { status: 400 });
     const user = await db.user.findUnique({
       where: { id: userId },
@@ -294,6 +295,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
 
     const enrichedUser = {
       ...user,
+      userToken: encryptRouteToken("user", user.id),
       accountState,
       accountStateLabel,
       isOnline,
@@ -327,7 +329,9 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       trackings: allProjects,
       projects: allProjects.map((p) => ({
         id: p.id,
+        projectToken: encryptRouteToken("project", p.id),
         jobId: p.job.id,
+        jobToken: encryptRouteToken("job", p.job.id),
         title: p.job.title,
         category: p.job.category,
         status: p.status,
@@ -343,7 +347,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
         return {
           id: d.id,
           trackingId: d.trackingId,
-          projectTitle: trackingObj?.job?.title || (d.trackingId ? `Project #${d.trackingId}` : "Contract Issue"),
+          projectTitle: trackingObj?.job?.title || "Contract Issue",
           reporterRole: d.reporterRole,
           issueType: d.issueType,
           priority: d.priority || "MEDIUM",

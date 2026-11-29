@@ -7,6 +7,7 @@ import {
   type ProjectArchiveData,
 } from "@/lib/reports/pdf/ProjectArchiveDocument";
 import { pdfResponse, renderReportPdf } from "@/lib/reports/pdf/render";
+import { resolveRouteEntityId } from "@/lib/secure-link";
 import { formatProjectPdfFilename } from "@/lib/utils";
 
 export const runtime = "nodejs";
@@ -86,9 +87,9 @@ export async function GET(
     return NextResponse.json({ error: "Sign-in required." }, { status: 401 });
   }
 
-  const projectId = Number((await params).projectId);
-  if (!Number.isInteger(projectId) || projectId < 1)
-    return NextResponse.json({ error: "Invalid project ID." }, { status: 400 });
+  const projectId = resolveRouteEntityId((await params).projectId, "project", { allowNumeric: true });
+  if (!projectId)
+    return NextResponse.json({ error: "Invalid project." }, { status: 400 });
 
   const project = await db.projectTracking.findUnique({
     where: { id: projectId },
@@ -239,13 +240,11 @@ export async function GET(
 
   const archive: ProjectArchiveData = {
     projectId: project.id,
-    title: project.job.title?.trim() || `Project #${project.id}`,
+    title: project.job.title?.trim() || "Marketplace Project",
     status: formatStatus(project.status),
     generatedFor: viewerName,
     completedAt: formatDate(project.completedAt),
     overview: [
-      { label: "Project ID", value: String(project.id) },
-      { label: "Job ID", value: String(project.jobId) },
       { label: "Category", value: project.job.category ?? "Not provided" },
       { label: "Work mode", value: formatStatus(project.job.workMode) },
       { label: "Payment method", value: formatStatus(project.job.paymentMethod) },
@@ -334,7 +333,9 @@ export async function GET(
         { label: "Status", value: formatStatus(item.status) },
         {
           label: "Milestone",
-          value: item.milestoneId ? `Milestone #${item.milestoneId}` : "Final/general upload",
+          value: item.milestoneId
+            ? (project.milestones.find((m) => m.id === item.milestoneId)?.title ?? "Linked Milestone")
+            : "Final/general upload",
         },
       ],
       body: item.note ?? "No note provided.",
@@ -386,7 +387,8 @@ export async function GET(
                 },
               ];
       return {
-        title: `Payment #${item.id}`,
+        title:
+          project.milestones.find((m) => m.id === item.milestoneId)?.title ?? "Milestone Payment",
         meta: formatDate(item.createdAt),
         details: [
           { label: "Status", value: formatStatus(item.status) },
@@ -410,7 +412,9 @@ export async function GET(
         { label: "Amount", value: formatMoney(item.amount, item.currency) },
         {
           label: "Milestone",
-          value: item.milestoneId ? `Milestone #${item.milestoneId}` : "Not linked",
+          value: item.milestoneId
+            ? (project.milestones.find((m) => m.id === item.milestoneId)?.title ?? "Linked Milestone")
+            : "Not linked",
         },
       ],
     })),

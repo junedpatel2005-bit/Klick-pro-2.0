@@ -241,12 +241,6 @@ export default function AdminUserDetailPage() {
         >
           <ArrowLeft className="h-4 w-4" /> Back to User Management
         </Link>
-        <div className="flex items-center gap-2">
-          <span className="text-xs text-slate-400">User ID:</span>
-          <span className="rounded-md bg-slate-100 px-2 py-0.5 text-xs font-mono font-bold text-slate-700">
-            #{user.id}
-          </span>
-        </div>
       </div>
 
       {/* Action Notification Banner */}

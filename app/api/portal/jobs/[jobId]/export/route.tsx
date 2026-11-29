@@ -10,8 +10,7 @@ import {
   type DossierPayment,
 } from "@/lib/reports/pdf/JobDossierDocument";
 import { pdfResponse, renderReportPdf } from "@/lib/reports/pdf/render";
-import { generateCsvContent } from "@/lib/reports/csv/export-csv";
-import { generateJobDossierCsv } from "@/lib/reports/pdf/job-dossier-builder";
+import { resolveRouteEntityId } from "@/lib/secure-link";
 import { formatProjectPdfFilename } from "@/lib/utils";
 
 export const runtime = "nodejs";
@@ -48,9 +47,9 @@ export async function GET(
   }
 
   const { jobId: rawId } = await params;
-  const jobId = Number(rawId);
-  if (!Number.isInteger(jobId) || jobId < 1) {
-    return NextResponse.json({ error: "Invalid job ID." }, { status: 400 });
+  const jobId = resolveRouteEntityId(rawId, "job", { allowNumeric: true });
+  if (!jobId) {
+    return NextResponse.json({ error: "Invalid job." }, { status: 400 });
   }
 
   const job = await db.clientJob.findUnique({
@@ -226,7 +225,7 @@ export async function GET(
 
   const dossierData: JobDossierData = {
     jobId: job.id,
-    title: job.title || `Job #${job.id}`,
+    title: job.title || "Service Job Posting",
     status: job.status,
     category: job.category || "General",
     workMode: job.workMode,
@@ -277,23 +276,10 @@ export async function GET(
     reviews: reviewsData,
   };
 
-  const formatParam = request.nextUrl.searchParams.get("format")?.toLowerCase();
-
-  if (formatParam === "csv") {
-    const csvContent = generateJobDossierCsv(dossierData);
-    return new NextResponse("\uFEFF" + csvContent, {
-      status: 200,
-      headers: {
-        "Content-Type": "text/csv; charset=utf-8",
-        "Content-Disposition": `attachment; filename="klick-pro-job-${job.id}-dossier.csv"`,
-      },
-    });
-  }
-
   // PDF generation
   try {
     const buffer = await renderReportPdf(<JobDossierDocument data={dossierData} />);
-    return pdfResponse(buffer, formatProjectPdfFilename(job.title, `job-${job.id}`));
+    return pdfResponse(buffer, formatProjectPdfFilename(job.title, "job-dossier"));
   } catch (err) {
     console.error("Failed to render JobDossierDocument PDF:", err);
     return NextResponse.json({ error: "Failed to render PDF dossier." }, { status: 500 });

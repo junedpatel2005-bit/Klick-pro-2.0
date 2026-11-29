@@ -408,25 +408,19 @@ export function UserDossierDocument({ data }: { data: UserDossierData }) {
           </View>
         </View>
 
-        {/* Financial Overview (Balance, Top-up, Withdrawals) - Removed for Clients */}
+        {/* Financial Overview for Professionals ONLY: Total Wallet Amount & Total Withdrawals */}
         {!isClient && (
           <View style={styles.section} wrap={false}>
-            <Text style={styles.sectionTitle}>Wallet & Financial Ledger Overview</Text>
+            <Text style={styles.sectionTitle}>Wallet & Withdrawal Overview</Text>
             <View style={styles.financeRow}>
               <View style={styles.financeBox}>
-                <Text style={styles.financeLabel}>Current Wallet Balance</Text>
+                <Text style={styles.financeLabel}>Total Wallet Amount</Text>
                 <Text style={styles.financeAmount}>
                   INR {data.walletBalance.toLocaleString("en-IN")}
                 </Text>
               </View>
               <View style={styles.financeBox}>
-                <Text style={styles.financeLabel}>Total Wallet Top-Ups</Text>
-                <Text style={[styles.financeAmount, { color: "#16a34a" }]}>
-                  INR {data.totalTopUp.toLocaleString("en-IN")}
-                </Text>
-              </View>
-              <View style={styles.financeBox}>
-                <Text style={styles.financeLabel}>Total Withdrawals / Payouts</Text>
+                <Text style={styles.financeLabel}>Total Withdrawals</Text>
                 <Text style={[styles.financeAmount, { color: "#d97706" }]}>
                   INR {data.totalWithdrawals.toLocaleString("en-IN")}
                 </Text>
@@ -449,8 +443,8 @@ export function UserDossierDocument({ data }: { data: UserDossierData }) {
             ) : (
               <View style={styles.table}>
                 <View style={styles.tableRowHeader}>
-                  <Text style={[styles.tableHeaderCell, { width: "15%" }]}>Job #</Text>
-                  <Text style={[styles.tableHeaderCell, { width: "40%" }]}>Project Title</Text>
+                  <Text style={[styles.tableHeaderCell, { width: "8%" }]}>#</Text>
+                  <Text style={[styles.tableHeaderCell, { width: "47%" }]}>Project Title</Text>
                   <Text style={[styles.tableHeaderCell, { width: "18%" }]}>Category</Text>
                   <Text style={[styles.tableHeaderCell, { width: "15%", textAlign: "right" }]}>
                     Budget
@@ -464,10 +458,10 @@ export function UserDossierDocument({ data }: { data: UserDossierData }) {
                     key={job.id}
                     style={idx % 2 === 1 ? [styles.tableRow, styles.tableRowAlt] : styles.tableRow}
                   >
-                    <Text style={[styles.tableCell, { width: "15%", fontFamily: "Helvetica-Bold" }]}>
-                      #JOB-{job.id}
+                    <Text style={[styles.tableCell, { width: "8%", fontFamily: "Helvetica-Bold" }]}>
+                      {idx + 1}
                     </Text>
-                    <Text style={[styles.tableCell, { width: "40%" }]}>{job.title}</Text>
+                    <Text style={[styles.tableCell, { width: "47%" }]}>{job.title}</Text>
                     <Text style={[styles.tableCell, { width: "18%" }]}>{job.category}</Text>
                     <Text style={[styles.tableCell, { width: "15%", textAlign: "right" }]}>
                       {job.budget}
@@ -493,8 +487,8 @@ export function UserDossierDocument({ data }: { data: UserDossierData }) {
             ) : (
               <View style={styles.table}>
                 <View style={styles.tableRowHeader}>
-                  <Text style={[styles.tableHeaderCell, { width: "15%" }]}>Bid #</Text>
-                  <Text style={[styles.tableHeaderCell, { width: "40%" }]}>Job Title</Text>
+                  <Text style={[styles.tableHeaderCell, { width: "8%" }]}>#</Text>
+                  <Text style={[styles.tableHeaderCell, { width: "47%" }]}>Job Title</Text>
                   <Text style={[styles.tableHeaderCell, { width: "18%" }]}>Category</Text>
                   <Text style={[styles.tableHeaderCell, { width: "15%", textAlign: "right" }]}>
                     Bid Amount
@@ -508,10 +502,10 @@ export function UserDossierDocument({ data }: { data: UserDossierData }) {
                     key={prop.id}
                     style={idx % 2 === 1 ? [styles.tableRow, styles.tableRowAlt] : styles.tableRow}
                   >
-                    <Text style={[styles.tableCell, { width: "15%", fontFamily: "Helvetica-Bold" }]}>
-                      #BID-{prop.id}
+                    <Text style={[styles.tableCell, { width: "8%", fontFamily: "Helvetica-Bold" }]}>
+                      {idx + 1}
                     </Text>
-                    <Text style={[styles.tableCell, { width: "40%" }]}>{prop.jobTitle}</Text>
+                    <Text style={[styles.tableCell, { width: "47%" }]}>{prop.jobTitle}</Text>
                     <Text style={[styles.tableCell, { width: "18%" }]}>{prop.category}</Text>
                     <Text style={[styles.tableCell, { width: "15%", textAlign: "right" }]}>
                       {prop.bidAmount}

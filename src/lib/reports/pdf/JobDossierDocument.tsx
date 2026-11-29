@@ -263,7 +263,7 @@ export function JobDossierPage({ data }: { data: JobDossierData }) {
         </View>
         <Text style={styles.headerTitle}>Job Specification & Execution Statement</Text>
         <Text style={styles.headerMeta}>
-          Listing #{data.jobId} · Generated for {capitalizeWords(data.generatedFor)} ({data.viewerRole}) ·{" "}
+          Generated for {capitalizeWords(data.generatedFor)} ({data.viewerRole}) ·{" "}
           {new Date().toLocaleDateString("en-IN")}
         </Text>
       </View>
@@ -285,10 +285,6 @@ export function JobDossierPage({ data }: { data: JobDossierData }) {
       <View style={styles.section} wrap={false}>
         <Text style={styles.sectionTitle}>Job Overview & Specifications</Text>
         <View style={styles.grid}>
-          <View style={styles.gridCellThird}>
-            <Text style={styles.label}>Job ID</Text>
-            <Text style={styles.value}>#{data.jobId}</Text>
-          </View>
           <View style={styles.gridCellThird}>
             <Text style={styles.label}>Category</Text>
             <Text style={styles.value}>{capitalizeWords(data.category)}</Text>
@@ -583,7 +579,7 @@ export function JobDossierPage({ data }: { data: JobDossierData }) {
 
 export function JobDossierDocument({ data }: { data: JobDossierData }) {
   return (
-    <Document title={`Job Dossier #${data.jobId} - ${capitalizeWords(data.title)}`} author="Klick-Pro">
+    <Document title={`Job Dossier - ${capitalizeWords(data.title)}`} author="Klick-Pro">
       <JobDossierPage data={data} />
     </Document>
   );
