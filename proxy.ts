@@ -161,25 +161,11 @@ export async function proxy(request: NextRequest) {
     );
   }
 
-  // Canonical rewrite for /api/v1/* calls to existing /api/* handlers
-  // (except routes that physically exist under app/api/v1)
-  if (pathname.startsWith("/api/v1/")) {
-    const isDedicatedV1 =
-      pathname.startsWith("/api/v1/linked-accounts") ||
-      pathname.startsWith("/api/v1/messages") ||
-      pathname.startsWith("/api/v1/professionals");
-
-    if (!isDedicatedV1) {
-      const rewrittenPath = pathname.replace(/^\/api\/v1\//, "/api/");
-      const rewrittenUrl = new URL(rewrittenPath + request.nextUrl.search, request.url);
-      requestHeaders.set("x-pathname", rewrittenPath);
-      const rewriteResponse = NextResponse.rewrite(rewrittenUrl, {
-        request: { headers: requestHeaders },
-      });
-      rewriteResponse.headers.set("x-request-id", requestId);
-      return rewriteResponse;
-    }
-  }
+  // /api/v1/* is mapped to /api/* by the internal rewrite in next.config.ts
+  // (routes that physically exist under app/api/v1 take priority). Do not rewrite
+  // here with an absolute URL built from request.url: behind a reverse proxy the
+  // host differs from the browser's, Next treats it as an external target and
+  // re-sends the request without the Origin header, which fails the check above.
 
   const response = NextResponse.next({ request: { headers: requestHeaders } });
   response.headers.set("x-request-id", requestId);
