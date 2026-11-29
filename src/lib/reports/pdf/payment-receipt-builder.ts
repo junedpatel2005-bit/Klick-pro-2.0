@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { getPlatformCommissionRate, isCommissionEnabled } from "@/lib/platform-settings";
 import type { InvoiceParty } from "./InvoiceDocument";
 
 export type PaymentReceiptData = {
@@ -161,8 +162,12 @@ export async function fetchPaymentReceiptData(
     const proName = `${tracking.professional.firstName} ${tracking.professional.lastName}`.trim();
 
     const gross = transaction.amount;
-    const fee = Math.round(gross * 0.1);
-    const net = isPro ? gross - fee : gross;
+    const [commissionEnabled, commissionRate] = await Promise.all([
+      isCommissionEnabled(),
+      getPlatformCommissionRate(),
+    ]);
+    const fee = commissionEnabled ? Math.round(gross * commissionRate) : 0;
+    const net = isPro ? Math.max(0, gross - fee) : gross;
 
     return {
       invoiceNumber: `INV-${new Date(transaction.createdAt).getFullYear()}-${String(transaction.id).padStart(6, "0")}`,
@@ -188,7 +193,7 @@ export async function fetchPaymentReceiptData(
         address: tracking.professional.professionalCity,
       },
       grossAmount: gross,
-      commissionAmount: isClient ? 0 : fee,
+      commissionAmount: isClient || !commissionEnabled ? 0 : fee,
       netAmount: net,
       grossLabel: isClient ? "Total Charged" : "Client Milestone Payment",
       feeLabel: isClient ? "Client Fee" : "Platform Commission",
@@ -199,7 +204,7 @@ export async function fetchPaymentReceiptData(
       paymentReference: `#TXN-${transaction.id}`,
       jobTitle: tracking.job.title ?? "Job Record",
       milestoneTitle: milestone?.title,
-      showCommission: !isClient && fee > 0,
+      showCommission: commissionEnabled && !isClient && fee > 0,
     };
   }
 
@@ -216,15 +221,22 @@ export async function fetchPaymentReceiptData(
 
   const isClientView = session.userId === payment.clientId;
   const isProfessionalView = session.userId === payment.professionalId;
+  const commissionEnabled = await isCommissionEnabled();
 
   const clientName = `${payment.client?.firstName ?? ""} ${payment.client?.lastName ?? ""}`.trim();
   const proName =
     `${payment.professional?.firstName ?? ""} ${payment.professional?.lastName ?? ""}`.trim();
 
+  const proCommission = commissionEnabled ? payment.commissionAmount : 0;
+  const adminCommission = commissionEnabled ? payment.adminNetAmount : 0;
+  const proNetAmount = commissionEnabled
+    ? payment.professionalPayoutAmount
+    : Math.max(payment.professionalPayoutAmount, payment.baseAmount);
+
   const visibleAmounts = isClientView
     ? {
         gross: payment.amount,
-        fee: payment.clientFeeAmount,
+        fee: 0,
         net: payment.baseAmount,
         grossLabel: payment.clientFeeAmount > 0 ? "Total Charged" : "Milestone Payment",
         feeLabel: "Client Service Fee",
@@ -239,30 +251,32 @@ export async function fetchPaymentReceiptData(
     : isProfessionalView
       ? {
           gross: payment.baseAmount,
-          fee: payment.commissionAmount,
-          net: payment.professionalPayoutAmount,
-          grossLabel: payment.commissionAmount > 0 ? "Client Milestone Payment" : "Milestone Payment",
+          fee: proCommission,
+          net: proNetAmount,
+          grossLabel: proCommission > 0 ? "Client Milestone Payment" : "Milestone Payment",
           feeLabel: "Platform Commission",
-          netLabel: payment.commissionAmount > 0 ? "Net Earnings Credited" : "Total Earnings Credited",
+          netLabel: proCommission > 0 ? "Net Earnings Credited" : "Total Earnings Credited",
           lineDescription: payment.milestone?.title
             ? `Milestone: ${payment.milestone.title}`
             : "Agreed milestone earnings approved by client",
           note:
-            payment.commissionAmount > 0
+            proCommission > 0
               ? "This professional payout voucher confirms the milestone earnings credited after settlement."
               : "This professional payout voucher confirms the milestone earnings credited after settlement with zero platform deductions.",
         }
       : {
           gross: payment.amount,
-          fee: payment.adminNetAmount,
-          net: payment.professionalPayoutAmount,
+          fee: adminCommission,
+          net: proNetAmount,
           grossLabel: "Total Client Charge",
-          feeLabel: "Retained Platform Margin",
+          feeLabel: commissionEnabled ? "Retained Platform Margin" : "Platform Settlement",
           netLabel: "Professional Net Payout",
           lineDescription: payment.milestone?.title
             ? `Milestone: ${payment.milestone.title}`
             : "Full platform settlement record",
-          note: "Administrative settlement record detailing gross intake, platform margin, and professional payout.",
+          note: commissionEnabled
+            ? "Administrative settlement record detailing gross intake, platform margin, and professional payout."
+            : "Administrative settlement record detailing gross client payment and 100% professional payout.",
         };
 
   return {
@@ -301,6 +315,6 @@ export async function fetchPaymentReceiptData(
       payment.razorpayPaymentId || payment.providerReference || `#PAY-${payment.id}`,
     jobTitle: payment.job?.title ?? undefined,
     milestoneTitle: payment.milestone?.title ?? undefined,
-    showCommission: !isClientView && (visibleAmounts.fee ?? 0) > 0,
+    showCommission: commissionEnabled && !isClientView && (visibleAmounts.fee ?? 0) > 0,
   };
 }

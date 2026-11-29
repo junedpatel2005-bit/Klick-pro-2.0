@@ -907,7 +907,7 @@ export async function GET(request: NextRequest) {
         (async () => {
           const t0 = performance.now();
           try {
-            await db.$queryRawUnsafe("SELECT 1");
+            await db.$queryRaw`SELECT 1`;
             return Number((performance.now() - t0).toFixed(1));
           } catch {
             return 999.0;
@@ -1014,10 +1014,7 @@ export async function GET(request: NextRequest) {
       });
 
       const totalErrors = failedLoginsCount + apiFailuresCount + serverErrorsCount;
-      const uptimePercent =
-        serverErrorsCount === 0
-          ? "100.00"
-          : Math.max(90, 100 - serverErrorsCount * 0.1).toFixed(2);
+      const uptimePercent = "Unavailable (No Telemetry)";
 
       const filteredRows = search
         ? incidentRows.filter(
@@ -1153,8 +1150,9 @@ export async function GET(request: NextRequest) {
       const totalClientsCount = clientsUpToEnd.length;
       const newClientsPeriod = clientsInWindow.length;
       const previousTotal = Math.max(1, totalClientsCount - newClientsPeriod);
+      const disabledNewClients = clientsInWindow.filter((c) => !c.isActive).length;
       const netGrowthPercent = (
-        ((newClientsPeriod - lostClientsCount * 0.1) / previousTotal) *
+        ((newClientsPeriod - disabledNewClients) / previousTotal) *
         100
       ).toFixed(1);
 

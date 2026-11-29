@@ -32,7 +32,7 @@ export class SpringVerifyAdapter {
       apiKey: customConfig?.apiKey ?? process.env.SPRINGVERIFY_API_KEY?.trim() ?? "",
       webhookSecret:
         customConfig?.webhookSecret ?? process.env.SPRINGVERIFY_WEBHOOK_SECRET?.trim() ?? "",
-      isDevelopment: process.env.NODE_ENV !== "production",
+      isDevelopment: customConfig?.isDevelopment ?? process.env.NODE_ENV !== "production",
     };
   }
 
@@ -41,7 +41,9 @@ export class SpringVerifyAdapter {
   }
 
   public isConfigured(): boolean {
-    return this.config.enabled && Boolean(this.config.apiKey);
+    if (!this.config.enabled || !this.config.apiKey) return false;
+    if (!this.config.isDevelopment && this.config.apiKey.startsWith("test_")) return false;
+    return true;
   }
 
   public async initiateBgvCheck(user: VerificationUser): Promise<BgvCheckSession> {
@@ -94,8 +96,8 @@ export class SpringVerifyAdapter {
       }
     }
 
-    // Development / Sandbox simulation mode
-    if (this.config.isDevelopment || this.config.enabled) {
+    // Development / Sandbox simulation mode (strictly disabled in production)
+    if (this.config.isDevelopment) {
       return {
         checkId,
         status: "pending",
@@ -104,13 +106,17 @@ export class SpringVerifyAdapter {
       };
     }
 
-    throw new Error("SpringVerify background verification is not enabled.");
+    throw new Error(
+      this.config.enabled
+        ? "SpringVerify production credentials are missing or invalid."
+        : "SpringVerify background verification is not enabled.",
+    );
   }
 
   public async getBgvCheckStatus(
     checkId: string,
   ): Promise<{ checkId: string; status: string } | null> {
-    if (!this.isConfigured()) return null;
+    if (!this.isConfigured() || this.config.apiKey.startsWith("test_")) return null;
 
     try {
       const response = await fetch(
@@ -146,7 +152,7 @@ export class SpringVerifyAdapter {
   }
 
   public verifyWebhookSignature(rawBody: string, signatureHeader: string | null): boolean {
-    if (!this.config.webhookSecret || !signatureHeader) {
+    if (!this.config.enabled || !this.config.webhookSecret || !signatureHeader) {
       return false;
     }
 

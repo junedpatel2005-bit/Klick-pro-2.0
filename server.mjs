@@ -53,6 +53,33 @@ function cookieValue(cookieHeader, name) {
     .find(([key]) => key === name)?.[1];
 }
 
+async function isAdminSessionRequest(request) {
+  const token = cookieValue(request.headers.cookie, "servio_session");
+  if (!token || !process.env.AUTH_SECRET) return false;
+  try {
+    const { payload } = await jwtVerify(token, secret);
+    const userId = Number(payload.userId);
+    if (!Number.isSafeInteger(userId) || userId < 1 || payload.role !== "ADMIN") return false;
+    if (dbPool) {
+      if (typeof payload.sessionId !== "string") return false;
+      const { rows } = await dbPool.query(SOCKET_SESSION_QUERY, [payload.sessionId]);
+      const sessionRow = rows[0];
+      if (
+        !sessionRow ||
+        sessionRow.revoked_at ||
+        new Date(sessionRow.expires_at) <= new Date() ||
+        !(sessionRow.isActive ?? sessionRow.is_active) ||
+        sessionRow.role !== "ADMIN"
+      ) {
+        return false;
+      }
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 await app.prepare();
 const httpServer = createServer(async (request, response) => {
   const parsedUrl = parse(request.url, true);
@@ -61,6 +88,11 @@ const httpServer = createServer(async (request, response) => {
   // Dedicated Backend Handling when running on Port 5000 (Backend Mode)
   if (isBackendMode) {
     if (pathname === "/api/backend-status") {
+      if (!dev && !(await isAdminSessionRequest(request))) {
+        response.writeHead(403, { "Content-Type": "application/json" });
+        response.end(JSON.stringify({ error: "Admin access required." }));
+        return;
+      }
       let dbConnected = false;
       let latencyMs = null;
       if (dbPool) {
@@ -91,6 +123,11 @@ const httpServer = createServer(async (request, response) => {
     }
 
     if (pathname === "/" || pathname === "/backend") {
+      if (!dev && !(await isAdminSessionRequest(request))) {
+        response.writeHead(307, { Location: "/admin/login" });
+        response.end();
+        return;
+      }
       try {
         const html = await getBackendDashboardHtml(request, { port, dbPool });
         response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
@@ -130,7 +167,9 @@ io.use(async (socket, nextSocket) => {
     const userId = Number(payload.userId);
     if (!Number.isSafeInteger(userId) || userId < 1) throw new Error("Invalid session");
 
-    if (dbPool && typeof payload.sessionId === "string") {
+    let effectiveRole = payload.role;
+    if (dbPool) {
+      if (typeof payload.sessionId !== "string") throw new Error("Missing session ID");
       const { rows } = await dbPool.query(SOCKET_SESSION_QUERY, [payload.sessionId]);
       const sessionRow = rows[0];
       if (
@@ -141,10 +180,13 @@ io.use(async (socket, nextSocket) => {
       ) {
         throw new Error("Revoked or inactive session");
       }
+      if (sessionRow.role) {
+        effectiveRole = sessionRow.role;
+      }
     }
 
     socket.data.userId = userId;
-    socket.data.role = payload.role;
+    socket.data.role = effectiveRole;
     nextSocket();
   } catch (err) {
     if (dev) {

@@ -227,9 +227,6 @@ export async function POST(request: NextRequest) {
     }, { status: 201 });
   } catch (error) {
     console.error("POST /api/v1/linked-accounts error:", error);
-    return NextResponse.json(
-      { error: error instanceof Error ? error.message : "Failed to link account." },
-      { status: 500 },
-    );
+    return NextResponse.json({ error: "Failed to link account." }, { status: 500 });
   }
 }

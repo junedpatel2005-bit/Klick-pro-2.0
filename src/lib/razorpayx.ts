@@ -23,7 +23,7 @@ function config() {
   const accountNumber = (
     process.env.RAZORPAYX_ACCOUNT_NUMBER ||
     process.env.RAZORPAY_ACCOUNT_NUMBER ||
-    "2323230041381234"
+    ""
   ).trim();
   const enabled = process.env.RAZORPAY_ENABLED !== "false";
   return { keyId, keySecret, accountNumber, enabled };
@@ -31,7 +31,7 @@ function config() {
 
 export function isRazorpayXConfigured() {
   const current = config();
-  return current.enabled && Boolean(current.keyId && current.keySecret);
+  return current.enabled && Boolean(current.keyId && current.keySecret && current.accountNumber);
 }
 
 function authHeader() {
@@ -627,19 +627,11 @@ export async function createRazorpayXPayout(input: {
     throw new Error("Payout amount must be provided.");
   }
 
-  // If Razorpay is not configured or in test mode without live banking:
-  if (!enabled || !keyId) {
-    const mockUtr = `${input.mode}${Date.now().toString().slice(-10)}`;
-    return {
-      id: `pout_sim_${Date.now().toString(36)}`,
-      status: "processed",
-      mode: input.mode,
-      amount: amountRupees,
-      amountPaise,
-      utr: mockUtr,
-      failureReason: null,
-      simulated: true,
-    };
+  // Fail closed when RazorpayX payout credentials are missing — never fabricate simulated UTRs.
+  if (!enabled || !keyId || !accountNumber) {
+    throw new Error(
+      "RazorpayX payout credentials are not configured. Withdrawal must remain pending for admin settlement.",
+    );
   }
 
   const payload = {
@@ -659,74 +651,40 @@ export async function createRazorpayXPayout(input: {
     },
   };
 
-  try {
-    const response = await fetch("https://api.razorpay.com/v1/payouts", {
-      method: "POST",
-      headers: {
-        Authorization: authHeader(),
-        "Content-Type": "application/json",
-        "X-Payout-Idempotency": input.referenceId,
-      },
-      body: JSON.stringify(payload),
-      cache: "no-store",
-    });
+  const response = await fetch("https://api.razorpay.com/v1/payouts", {
+    method: "POST",
+    headers: {
+      Authorization: authHeader(),
+      "Content-Type": "application/json",
+      "X-Payout-Idempotency": input.referenceId,
+    },
+    body: JSON.stringify(payload),
+    cache: "no-store",
+  });
 
-    const body = (await response.json().catch(() => null)) as {
-      id?: string;
-      status?: "processed" | "processing" | "queued" | "failed";
-      utr?: string;
-      error?: { description?: string; code?: string };
-    } | null;
+  const body = (await response.json().catch(() => null)) as {
+    id?: string;
+    status?: "processed" | "processing" | "queued" | "failed";
+    utr?: string;
+    error?: { description?: string; code?: string };
+  } | null;
 
-    if (response.ok && body?.id) {
-      const status = body.status ?? "processed";
-      return {
-        id: body.id,
-        status: status === "failed" ? "failed" : status,
-        mode: input.mode,
-        amount: amountRupees,
-        amountPaise,
-        utr: body.utr ?? null,
-        failureReason: status === "failed" ? (body.error?.description ?? "Payout failed") : null,
-      };
-    }
-
-    // In test mode: if test gateway keys don't have RazorpayX activated or account_number differs,
-    // simulate instant IMPS/UPI transfer so development and demo testing succeed realistically!
-    if (isTestKey(keyId)) {
-      console.warn("RazorpayX Payout API in test mode:", body?.error?.description);
-      const testUtr = `${input.mode}${Date.now().toString().slice(-10)}`;
-      return {
-        id: `pout_test_${Date.now().toString(36)}`,
-        status: "processed",
-        mode: input.mode,
-        amount: amountRupees,
-        amountPaise,
-        utr: testUtr,
-        failureReason: null,
-        simulated: true,
-      };
-    }
-
-    throw new Error(
-      body?.error?.description ?? `RazorpayX payout failed with status ${response.status}.`,
-    );
-  } catch (error) {
-    if (isTestKey(keyId)) {
-      const testUtr = `${input.mode}${Date.now().toString().slice(-10)}`;
-      return {
-        id: `pout_test_${Date.now().toString(36)}`,
-        status: "processed",
-        mode: input.mode,
-        amount: amountRupees,
-        amountPaise,
-        utr: testUtr,
-        failureReason: null,
-        simulated: true,
-      };
-    }
-    throw error;
+  if (response.ok && body?.id) {
+    const status = body.status ?? "processed";
+    return {
+      id: body.id,
+      status: status === "failed" ? "failed" : status,
+      mode: input.mode,
+      amount: amountRupees,
+      amountPaise,
+      utr: body.utr ?? null,
+      failureReason: status === "failed" ? (body.error?.description ?? "Payout failed") : null,
+    };
   }
+
+  throw new Error(
+    body?.error?.description ?? `RazorpayX payout failed with status ${response.status}.`,
+  );
 }
 
 /**

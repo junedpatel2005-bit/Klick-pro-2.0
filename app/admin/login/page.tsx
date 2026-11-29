@@ -21,6 +21,8 @@ import {
 } from "lucide-react";
 import { FullPageLogoLoader } from "@/components/FullPageLogoLoader";
 
+const IS_DEV = process.env.NODE_ENV !== "production";
+
 export default function AdminLogin() {
   const router = useRouter();
   const [username, setUsername] = useState("");
@@ -54,8 +56,9 @@ export default function AdminLogin() {
   }
 
   const fillDemo = () => {
-    setUsername("seed-admin");
-    setPassword("ServioSeed#2026");
+    if (!IS_DEV) return;
+    setUsername(process.env.NEXT_PUBLIC_DEV_ADMIN_USER || "");
+    setPassword(process.env.NEXT_PUBLIC_DEV_ADMIN_PASS || "");
     setError("");
   };
 
@@ -240,18 +243,20 @@ export default function AdminLogin() {
                   </div>
                 </div>
 
-                {/* Demo Credentials Quick Fill */}
-                <div className="flex items-center justify-between pt-1">
-                  <button
-                    type="button"
-                    disabled={pending}
-                    onClick={fillDemo}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50/80 px-3 py-1.5 text-xs font-bold text-indigo-700 hover:bg-indigo-100 transition disabled:opacity-50 shadow-2xs"
-                  >
-                    <Sparkles className="h-3.5 w-3.5 text-indigo-600" />
-                    Auto-fill demo credentials
-                  </button>
-                </div>
+                {/* Demo Credentials Quick Fill (Development only) */}
+                {IS_DEV && (
+                  <div className="flex items-center justify-between pt-1">
+                    <button
+                      type="button"
+                      disabled={pending}
+                      onClick={fillDemo}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-indigo-200 bg-indigo-50/80 px-3 py-1.5 text-xs font-bold text-indigo-700 hover:bg-indigo-100 transition disabled:opacity-50 shadow-2xs"
+                    >
+                      <Sparkles className="h-3.5 w-3.5 text-indigo-600" />
+                      Auto-fill demo credentials
+                    </button>
+                  </div>
+                )}
 
                 {/* Error Message */}
                 {error && (

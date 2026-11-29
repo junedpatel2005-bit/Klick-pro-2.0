@@ -335,7 +335,7 @@ export default function ProfessionalReports() {
   };
 
   const isCommissionOn = walletData?.commissionEnabled ?? false;
-  const commissionRate = walletData?.commissionRate ?? 0.1;
+  const commissionRate = isCommissionOn ? (walletData?.commissionRate ?? 0) : 0;
 
   // ---------------------------------------------------------------------------
   // FILTERED PROJECTS

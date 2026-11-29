@@ -133,9 +133,8 @@ export async function PATCH(request: NextRequest) {
 export async function DELETE(request: NextRequest) {
   if (!(await isAdmin(request)))
     return NextResponse.json({ error: "Admin access required." }, { status: 403 });
-  const id = Number(request.nextUrl.searchParams.get("id"));
-  if (!Number.isInteger(id))
-    return NextResponse.json({ error: "Invalid service." }, { status: 400 });
-  await db.serviceCategory.delete({ where: { id } }).catch(() => null);
-  return NextResponse.json({ ok: true });
+  return NextResponse.json(
+    { error: "Service categories are preserved and cannot be deleted." },
+    { status: 403 },
+  );
 }

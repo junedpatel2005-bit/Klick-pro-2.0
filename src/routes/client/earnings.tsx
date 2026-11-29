@@ -1066,7 +1066,7 @@ export default function ClientEarnings() {
                       </button>
 
                       {/* Hover Mini Popup */}
-                      <div className="pointer-events-none group-hover:pointer-events-auto opacity-0 group-hover:opacity-100 transition-all duration-200 absolute left-0 sm:left-auto sm:right-0 top-full mt-2 z-50 w-72 sm:w-80 rounded-2xl border border-border bg-popover/95 p-3.5 shadow-xl backdrop-blur-md text-popover-foreground">
+                      <div className="pointer-events-none group-hover:pointer-events-auto opacity-0 group-hover:opacity-100 transition-all duration-200 absolute left-0 sm:left-auto sm:right-0 top-full mt-2 z-50 w-[min(18rem,calc(100vw-2rem))] sm:w-80 rounded-2xl border border-border bg-popover/95 p-3.5 shadow-xl backdrop-blur-md text-popover-foreground">
                         <div className="flex items-center justify-between border-b border-border/70 pb-2 mb-2.5">
                           <div className={`flex items-center gap-1.5 font-semibold text-xs ${
                             (wallet?.disputedFrozenAmount ?? 0) > 0

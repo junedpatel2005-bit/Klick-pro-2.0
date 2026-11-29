@@ -613,10 +613,11 @@ export default function AdminVerificationsPage() {
                 <X className="h-5 w-5" />
               </button>
             </div>
-            {document.value.startsWith("/") ? (
+            {document.value.startsWith("/api/") && !document.value.startsWith("//") ? (
               document.value.toLowerCase().endsWith(".pdf") ? (
                 <iframe
                   src={document.value}
+                  sandbox="allow-same-origin"
                   className="mt-6 h-[65vh] w-full rounded-2xl bg-white border border-slate-200"
                   title={document.label}
                 />

@@ -59,12 +59,31 @@ export async function GET() {
   }
 }
 
+function isSafeBannerLink(value: string) {
+  const trimmed = value.trim();
+  if (!trimmed) return true;
+  if (trimmed.startsWith("/") && !trimmed.startsWith("//") && !trimmed.includes("\\")) {
+    return true;
+  }
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === "https:" || parsed.protocol === "http:";
+  } catch {
+    return false;
+  }
+}
+
 const announcementSchema = z.object({
   enabled: z.boolean(),
   message: z.string().max(300),
   type: z.enum(["INFO", "WARNING", "CRITICAL", "SUCCESS"]),
   target: z.enum(["ALL", "CLIENT", "PROFESSIONAL"]),
-  link: z.string().max(200).optional().default(""),
+  link: z
+    .string()
+    .max(200)
+    .optional()
+    .default("")
+    .refine(isSafeBannerLink, "Banner link must be a relative path or HTTP(S) URL."),
   dismissible: z.boolean().default(true),
 });
 
@@ -78,7 +97,7 @@ export async function POST(request: NextRequest) {
   const parsed = announcementSchema.safeParse(body);
   if (!parsed.success) {
     return NextResponse.json(
-      { error: "Invalid banner configuration", details: parsed.error },
+      { error: parsed.error.issues[0]?.message || "Invalid banner configuration" },
       { status: 400 },
     );
   }

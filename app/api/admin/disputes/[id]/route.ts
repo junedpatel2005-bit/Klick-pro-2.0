@@ -99,10 +99,16 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       }
 
       const milestone = targetMilestoneId
-        ? await db.projectMilestone.findUnique({
-            where: { id: targetMilestoneId },
+        ? await db.projectMilestone.findFirst({
+            where: { id: targetMilestoneId, trackingId: dispute.trackingId },
           })
         : null;
+      if (targetMilestoneId && !milestone) {
+        return NextResponse.json(
+          { error: "Target milestone does not belong to this project." },
+          { status: 400 },
+        );
+      }
 
       const payment = targetMilestoneId
         ? await db.payment.findFirst({
@@ -141,6 +147,14 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       }
 
       const updatedDispute = await db.$transaction(async (tx) => {
+        const claimedDispute = await tx.projectDispute.updateMany({
+          where: { id: disputeId, status: { not: "RESOLVED" } },
+          data: { status: "RESOLVED" },
+        });
+        if (claimedDispute.count !== 1) {
+          throw new Error("DISPUTE_ALREADY_RESOLVED");
+        }
+
         // Reset any paused milestone validity holds as the dispute is being decided
         await tx.projectMilestone.updateMany({
           where: {
@@ -165,8 +179,8 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
 
           if (isRevision && targetMilestoneId) {
             // Client won work dispute: professional is instructed to revise and deliver updated work
-            await tx.projectMilestone.update({
-              where: { id: targetMilestoneId },
+            await tx.projectMilestone.updateMany({
+              where: { id: targetMilestoneId, trackingId: dispute.trackingId },
               data: { status: "REVISION_REQUESTED" },
             });
             await tx.projectTracking.update({
@@ -196,6 +210,13 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
               : 0;
 
             if (finalRefund > 0) {
+              if (payment && isFunded) {
+                const claimedEscrow = await tx.payment.updateMany({
+                  where: { id: payment.id, status: "FUNDED" },
+                  data: { status: "REFUNDED" },
+                });
+                if (claimedEscrow.count !== 1) throw new Error("DISPUTE_ESCROW_ALREADY_SETTLED");
+              }
               await refundDisputeToClient(tx, {
                 disputeId,
                 paymentId: payment?.id,
@@ -213,8 +234,8 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
             }
 
             if (targetMilestoneId) {
-              await tx.projectMilestone.update({
-                where: { id: targetMilestoneId },
+              await tx.projectMilestone.updateMany({
+                where: { id: targetMilestoneId, trackingId: dispute.trackingId },
                 data: { status: "CANCELLED" },
               });
 
@@ -283,6 +304,13 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
           let milestoneFullyPaid = isFunded && finalPayout > 0;
 
           if (finalPayout > 0 && isFunded) {
+            if (payment) {
+              const claimedEscrow = await tx.payment.updateMany({
+                where: { id: payment.id, status: "FUNDED" },
+                data: { status: "COMPLETED" },
+              });
+              if (claimedEscrow.count !== 1) throw new Error("DISPUTE_ESCROW_ALREADY_SETTLED");
+            }
             await releaseDisputeToProfessional(tx, {
               disputeId,
               paymentId: payment?.id,
@@ -385,8 +413,8 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
           if (targetMilestoneId) {
             if (milestoneFullyPaid) {
               // Only mark approved and advance if payment was actually completed
-              await tx.projectMilestone.update({
-                where: { id: targetMilestoneId },
+              await tx.projectMilestone.updateMany({
+                where: { id: targetMilestoneId, trackingId: dispute.trackingId },
                 data: { status: "APPROVED", approvedAt: new Date() },
               });
 
@@ -487,6 +515,14 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
           const finalRefund = refundAmount ?? 0;
           const finalPayout = payoutAmount ?? 0;
 
+          if (payment && isFunded) {
+            const claimedEscrow = await tx.payment.updateMany({
+              where: { id: payment.id, status: "FUNDED" },
+              data: { status: "COMPLETED" },
+            });
+            if (claimedEscrow.count !== 1) throw new Error("DISPUTE_ESCROW_ALREADY_SETTLED");
+          }
+
           await settlePartialDispute(tx, {
             disputeId,
             paymentId: payment?.id,
@@ -550,8 +586,8 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
           }
 
           if (targetMilestoneId) {
-            await tx.projectMilestone.update({
-              where: { id: targetMilestoneId },
+            await tx.projectMilestone.updateMany({
+              where: { id: targetMilestoneId, trackingId: dispute.trackingId },
               data: { status: "APPROVED", approvedAt: new Date() },
             });
 
@@ -685,6 +721,16 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     }
     return NextResponse.json({ dispute: updated });
   } catch (error) {
+    if (
+      error instanceof Error &&
+      (error.message === "DISPUTE_ALREADY_RESOLVED" ||
+        error.message === "DISPUTE_ESCROW_ALREADY_SETTLED")
+    ) {
+      return NextResponse.json(
+        { error: "This dispute has already been resolved or settled." },
+        { status: 409 },
+      );
+    }
     console.error("admin.dispute.adjudicate.failed", error);
     return NextResponse.json({ error: "Unable to update dispute." }, { status: 500 });
   }

@@ -40,11 +40,12 @@ export async function GET(
     const safeName = file.fileName.replace(/[\\\r\n"]/g, "_");
     const body = new Uint8Array(bytes.byteLength);
     body.set(bytes);
+    const disposition = file.mimeType === "application/pdf" ? "attachment" : "inline";
     return new NextResponse(body.buffer, {
       headers: {
         "Content-Type": file.mimeType,
         "Content-Length": String(file.sizeBytes),
-        "Content-Disposition": `inline; filename="${safeName}"`,
+        "Content-Disposition": `${disposition}; filename="${safeName}"`,
         "Cache-Control": "private, no-store",
         "X-Content-Type-Options": "nosniff",
       },

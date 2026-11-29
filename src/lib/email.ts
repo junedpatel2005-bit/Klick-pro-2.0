@@ -813,7 +813,7 @@ function renderContactInquiryHtml(data: {
                     <table role="presentation" cellspacing="0" cellpadding="0" border="0">
                       <tr>
                         <td style="padding: 6px 8px;" class="button-stack">
-                          <a href="${mailtoReply}" target="_blank" style="display: inline-block; background-color: #1748b5; color: #ffffff; font-size: 14px; font-weight: 700; padding: 13px 22px; border-radius: 8px; text-decoration: none; box-shadow: 0 4px 6px -1px rgba(23, 72, 181, 0.3);">
+                          <a href="${mailtoReply}" target="_blank" rel="noopener noreferrer" style="display: inline-block; background-color: #1748b5; color: #ffffff; font-size: 14px; font-weight: 700; padding: 13px 22px; border-radius: 8px; text-decoration: none; box-shadow: 0 4px 6px -1px rgba(23, 72, 181, 0.3);">
                             ✉️ Reply to ${safeName.split(" ")[0]}
                           </a>
                         </td>
@@ -828,7 +828,7 @@ function renderContactInquiryHtml(data: {
                             : ""
                         }
                         <td style="padding: 6px 8px;" class="button-stack">
-                          <a href="${supportUrl}" target="_blank" style="display: inline-block; background-color: #f8fafc; color: #334155; border: 1px solid #cbd5e1; font-size: 14px; font-weight: 600; padding: 13px 18px; border-radius: 8px; text-decoration: none;">
+                          <a href="${supportUrl}" target="_blank" rel="noopener noreferrer" style="display: inline-block; background-color: #f8fafc; color: #334155; border: 1px solid #cbd5e1; font-size: 14px; font-weight: 600; padding: 13px 18px; border-radius: 8px; text-decoration: none;">
                             Support Dashboard &rarr;
                           </a>
                         </td>

@@ -132,14 +132,16 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     const message = error instanceof Error ? error.message : "Razorpay transfer failed.";
     await db.$transaction(async (tx) => {
-      await tx.wallet.update({
-        where: { userId: withdrawal.professionalId },
-        data: { balance: { increment: withdrawal.amount } },
-      });
-      await tx.projectWithdrawal.update({
-        where: { id: withdrawal.id },
+      const failed = await tx.projectWithdrawal.updateMany({
+        where: { id: withdrawal.id, status: "PROCESSING" },
         data: { status: "FAILED", failureReason: message },
       });
+      if (failed.count === 1) {
+        await tx.wallet.update({
+          where: { userId: withdrawal.professionalId },
+          data: { balance: { increment: withdrawal.amount } },
+        });
+      }
     });
     void notifyWithdrawalReceipt({
       userId: withdrawal.professionalId,

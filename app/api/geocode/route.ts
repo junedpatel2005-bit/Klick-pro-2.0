@@ -1,8 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { rateLimit } from "@/lib/rate-limit";
-
-const userKey = (request: NextRequest) =>
-  request.headers.get("x-forwarded-for")?.split(",")[0] ?? "local";
+import { buildRateLimitKey, rateLimit } from "@/lib/rate-limit";
 
 type GoogleGeocodingResult = {
   formatted_address: string;
@@ -46,7 +43,7 @@ function mapGoogleResult(result: GoogleGeocodingResult): GeocodeResult {
 }
 
 export async function GET(request: NextRequest) {
-  if (!rateLimit(`geocode:${userKey(request)}`, 20, 60_000))
+  if (!rateLimit(buildRateLimitKey("geocode", request), 20, 60_000))
     return NextResponse.json({ error: "Please wait before searching again." }, { status: 429 });
   const query = request.nextUrl.searchParams.get("q")?.trim();
   const lat = request.nextUrl.searchParams.get("lat");

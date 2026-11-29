@@ -117,6 +117,7 @@ export function renderEmailHtml(input: {
     <div style="margin: 32px 0 28px; text-align: center;">
       <a href="${escapeHtml(safeActionUrl)}"
          target="_blank"
+         rel="noopener noreferrer"
          style="display: inline-block; background-color: #2454d6; color: #ffffff; font-size: 15px; font-weight: 600; padding: 14px 28px; border-radius: 8px; text-decoration: none; box-shadow: 0 2px 4px rgba(36, 84, 214, 0.2);">
         ${escapeHtml(input.actionText)}
       </a>

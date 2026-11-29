@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { sessionCookie, verifySession, createSession } from "@/lib/auth";
+import { sessionCookie, verifySession, createSession, revokeSession } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { ENABLE_ADMIN_EXTRA_SECTION } from "@/config/extra-features";
 
@@ -26,6 +26,13 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Only admins can impersonate users" }, { status: 403 });
     }
 
+    if (request.cookies.get(IMPERSONATOR_COOKIE)?.value) {
+      return NextResponse.json(
+        { error: "Exit current impersonation before starting another." },
+        { status: 400 },
+      );
+    }
+
     const body = await request.json().catch(() => null);
     const parsed = impersonateSchema.safeParse(body);
     if (!parsed.success) {
@@ -47,6 +54,13 @@ export async function POST(request: NextRequest) {
 
     if (!targetUser) {
       return NextResponse.json({ error: "User not found" }, { status: 404 });
+    }
+
+    if (targetUser.role === "ADMIN") {
+      return NextResponse.json(
+        { error: "Cannot impersonate administrator accounts" },
+        { status: 403 },
+      );
     }
 
     if (!targetUser.isActive) {
@@ -129,6 +143,25 @@ export async function DELETE(request: NextRequest) {
       return NextResponse.json({ error: "Invalid admin token" }, { status: 403 });
     }
 
+    const impersonatedToken = request.cookies.get(sessionCookie)?.value;
+    let impersonatedSessionId: number | null = null;
+    if (impersonatedToken && impersonatedToken !== originalAdminToken) {
+      const active = await verifySession(impersonatedToken).catch(() => null);
+      impersonatedSessionId = active?.userId ?? null;
+      await revokeSession(impersonatedToken).catch(() => {});
+    }
+
+    await db.auditLog
+      .create({
+        data: {
+          actorId: adminSession.userId,
+          action: "IMPERSONATE_EXIT",
+          entityType: "User",
+          entityId: impersonatedSessionId ? String(impersonatedSessionId) : "unknown",
+        },
+      })
+      .catch(() => {});
+
     const response = NextResponse.json({
       success: true,
       redirectUrl: "/admin/users",
@@ -155,6 +188,14 @@ export async function DELETE(request: NextRequest) {
 
 // Check impersonation status
 export async function GET(request: NextRequest) {
-  const isImpersonating = Boolean(request.cookies.get(IMPERSONATOR_COOKIE)?.value);
-  return NextResponse.json({ isImpersonating });
+  const originalAdminToken = request.cookies.get(IMPERSONATOR_COOKIE)?.value;
+  if (!originalAdminToken) {
+    return NextResponse.json({ isImpersonating: false });
+  }
+  try {
+    const adminSession = await verifySession(originalAdminToken);
+    return NextResponse.json({ isImpersonating: adminSession.role === "ADMIN" });
+  } catch {
+    return NextResponse.json({ isImpersonating: false });
+  }
 }

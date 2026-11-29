@@ -7,6 +7,7 @@ import { InvoiceDocument } from "@/lib/reports/pdf/InvoiceDocument";
 import { fetchPaymentReceiptData } from "@/lib/reports/pdf/payment-receipt-builder";
 import { renderReportPdf, pdfResponse } from "@/lib/reports/pdf/render";
 import { parseReportRequest } from "@/lib/reports/pdf/request";
+import { maskDestinationString } from "@/lib/account-formatting";
 import { logServerError } from "@/lib/server-logger";
 import type { ReportColumn } from "@/lib/reports/pdf/types";
 
@@ -218,8 +219,12 @@ export async function POST(request: NextRequest) {
       kind: "Payout" as const,
       referenceNumber: `WDR-${item.id}`,
       projectTitle: "Bank Withdrawal",
-      milestoneTitle: item.destinationLabel ?? "Direct Bank Transfer",
-      clientOrDestination: item.destinationLabel ?? "Bank Account",
+      milestoneTitle: item.destinationLabel
+        ? maskDestinationString(item.destinationLabel)
+        : "Direct Bank Transfer",
+      clientOrDestination: item.destinationLabel
+        ? maskDestinationString(item.destinationLabel)
+        : "Bank Account",
       grossAmount: money(item.amount),
       commissionAmount: "INR 0",
       netAmount: money(item.amount),

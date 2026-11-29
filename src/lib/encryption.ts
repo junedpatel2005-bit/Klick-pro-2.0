@@ -1,16 +1,29 @@
 import crypto from "crypto";
 
+const DEV_FALLBACK_KEY = "klick-pro-bank-secure-encryption-key-fallback-32b";
+
 /**
  * Derives a consistent 32-byte key for AES-256-GCM encryption.
- * Reads BANK_ENCRYPTION_KEY if provided, or derives from JWT_SECRET / APP_SECRET.
+ * Reads BANK_ENCRYPTION_KEY if provided, or derives from AUTH_SECRET.
  */
 function getEncryptionKey(): Buffer {
   const secret =
-    process.env.BANK_ENCRYPTION_KEY ||
-    process.env.JWT_SECRET ||
-    process.env.NEXTAUTH_SECRET ||
-    "klick-pro-bank-secure-encryption-key-fallback-32b";
+    process.env.BANK_ENCRYPTION_KEY?.trim() ||
+    process.env.AUTH_SECRET?.trim() ||
+    process.env.JWT_SECRET?.trim() ||
+    process.env.NEXTAUTH_SECRET?.trim() ||
+    (process.env.NODE_ENV !== "production" ? DEV_FALLBACK_KEY : "");
+  if (!secret) {
+    throw new Error("BANK_ENCRYPTION_KEY (or AUTH_SECRET) must be configured in production.");
+  }
   return crypto.createHash("sha256").update(secret).digest();
+}
+
+function getLegacyFallbackKey(): Buffer | null {
+  if (process.env.NODE_ENV === "production" && process.env.ALLOW_LEGACY_ENCRYPTION_FALLBACK !== "true") {
+    return null;
+  }
+  return crypto.createHash("sha256").update(DEV_FALLBACK_KEY).digest();
 }
 
 /**
@@ -77,12 +90,25 @@ export function decryptAccountNumber(data: string | null | undefined): string {
 
     const iv = Buffer.from(ivHex, "hex");
     const authTag = Buffer.from(authTagHex, "hex");
-    const decipher = crypto.createDecipheriv("aes-256-gcm", getEncryptionKey(), iv);
-    decipher.setAuthTag(authTag);
+    const keysToTry = [getEncryptionKey()];
+    const legacyKey = getLegacyFallbackKey();
+    if (legacyKey && !legacyKey.equals(keysToTry[0]!)) {
+      keysToTry.push(legacyKey);
+    }
 
-    let decrypted = decipher.update(cipherHex, "hex", "utf8");
-    decrypted += decipher.final("utf8");
-    return decrypted;
+    for (const key of keysToTry) {
+      try {
+        const decipher = crypto.createDecipheriv("aes-256-gcm", key, iv);
+        decipher.setAuthTag(authTag);
+
+        let decrypted = decipher.update(cipherHex, "hex", "utf8");
+        decrypted += decipher.final("utf8");
+        return decrypted;
+      } catch {
+        // Try next candidate key when migrating legacy records
+      }
+    }
+    return "";
   } catch (error) {
     console.error("Failed to decrypt bank account number:", error);
     return "";

@@ -3,22 +3,23 @@ import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { createSession, sessionCookie, sessionOptions } from "@/lib/auth";
-import { clearRateLimit, rateLimit } from "@/lib/rate-limit";
+import { buildRateLimitKey, clearRateLimit, rateLimit } from "@/lib/rate-limit";
 
 const credentials = z.object({
   username: z.string().trim().min(1).max(64),
   password: z.string().min(1).max(256),
 });
 
-function clientKey(request: NextRequest) {
-  return request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "unknown";
+function clientKey(request: NextRequest, username: string) {
+  return buildRateLimitKey("admin-login", request, username);
 }
 
-async function createBootstrapAdmin() {
+async function createBootstrapAdmin(submittedUsername: string) {
   const username = process.env.ADMIN_BOOTSTRAP_USERNAME?.trim().toLowerCase();
   const password = process.env.ADMIN_BOOTSTRAP_PASSWORD;
   const email = process.env.ADMIN_EMAIL?.trim().toLowerCase();
-  if (!username || !email || !password || password.length < 12) return null;
+  if (!username || submittedUsername.trim().toLowerCase() !== username) return null;
+  if (!email || !password || password.length < 12) return null;
   const validEmail = z.string().email().safeParse(email);
   if (!validEmail.success) return null;
 
@@ -50,7 +51,7 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const key = `admin-login:${clientKey(request)}:${parsed.data.username}`;
+  const key = clientKey(request, parsed.data.username.toLowerCase());
   if (!rateLimit(key, 5, 15 * 60 * 1000)) {
     return NextResponse.json(
       { error: "Too many sign-in attempts. Please try again later." },
@@ -61,7 +62,7 @@ export async function POST(request: NextRequest) {
   const adminCount = await db.user.count({ where: { role: "ADMIN" } });
   const user =
     adminCount === 0
-      ? await createBootstrapAdmin()
+      ? await createBootstrapAdmin(parsed.data.username)
       : await db.user.findFirst({ where: { username: parsed.data.username, role: "ADMIN" } });
 
   if (

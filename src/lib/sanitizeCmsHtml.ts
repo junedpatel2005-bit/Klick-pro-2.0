@@ -1,4 +1,6 @@
-const allowedTags = new Set([
+import sanitizeHtml from "sanitize-html";
+
+const ALLOWED_TAGS = [
   "a",
   "blockquote",
   "br",
@@ -21,36 +23,76 @@ const allowedTags = new Set([
   "thead",
   "tr",
   "ul",
-]);
+];
 
-const allowedAttributes = new Set(["href", "target", "rel", "colspan", "rowspan"]);
+const ALLOWED_SCHEMES = new Set(["http:", "https:", "mailto:", "tel:"]);
+
+function isSafeHref(rawHref: string): boolean {
+  // Strip ASCII control/whitespace tricks before checking scheme or relative path
+  const cleaned = [...rawHref]
+    .filter((ch) => {
+      const code = ch.charCodeAt(0);
+      return code > 0x20 && code !== 0x7f;
+    })
+    .join("");
+  if (!cleaned || cleaned.includes("\\")) {
+    return false;
+  }
+
+  if (cleaned.startsWith("#")) {
+    return true;
+  }
+
+  if (cleaned.startsWith("/")) {
+    // Disallow protocol-relative (//host) URLs
+    return !cleaned.startsWith("//");
+  }
+
+  try {
+    const parsed = new URL(cleaned);
+    return ALLOWED_SCHEMES.has(parsed.protocol.toLowerCase());
+  } catch {
+    return false;
+  }
+}
 
 export function sanitizeCmsHtml(value: string): string {
-  return value
-    .replace(/<!--[\s\S]*?-->/g, "")
-    .replace(/<\/?([a-z0-9-]+)([^>]*)>/gi, (full, rawTag: string, rawAttributes: string) => {
-      const tag = rawTag.toLowerCase();
-      if (!allowedTags.has(tag)) return "";
-      if (full.startsWith("</")) return `</${tag}>`;
-      const attributes = rawAttributes.replace(
-        /([a-z][a-z0-9-]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi,
-        (
-          attribute: string,
-          rawName: string,
-          doubleValue?: string,
-          singleValue?: string,
-          bareValue?: string,
-        ) => {
-          const name = rawName.toLowerCase();
-          if (!allowedAttributes.has(name)) return "";
-          const value = doubleValue ?? singleValue ?? bareValue ?? "";
-          if (name === "href" && !/^(https?:|mailto:|tel:|\/|#)/i.test(value)) return "";
-          if (name === "target" && !["_blank", "_self"].includes(value)) return "";
-          return ` ${name}="${value.replace(/&/g, "&amp;").replace(/"/g, "&quot;")}"`;
-        },
-      );
-      return `<${tag}${attributes}>`;
-    })
-    .replace(/\son\w+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, "")
-    .replace(/javascript\s*:/gi, "");
+  if (!value) return "";
+
+  return sanitizeHtml(value, {
+    allowedTags: ALLOWED_TAGS,
+    allowedAttributes: {
+      a: ["href", "target", "rel"],
+      td: ["colspan", "rowspan"],
+      th: ["colspan", "rowspan"],
+    },
+    allowedSchemes: ["http", "https", "mailto", "tel"],
+    allowedSchemesByTag: {
+      a: ["http", "https", "mailto", "tel"],
+    },
+    allowProtocolRelative: false,
+    disallowedTagsMode: "discard",
+    nonTextTags: ["script", "style", "textarea", "option", "noscript", "iframe", "object", "embed", "svg", "math"],
+    transformTags: {
+      a: (tagName, attribs) => {
+        const nextAttribs: Record<string, string> = {};
+
+        if (typeof attribs.href === "string" && isSafeHref(attribs.href)) {
+          nextAttribs.href = attribs.href.trim();
+        }
+
+        if (attribs.target === "_blank") {
+          nextAttribs.target = "_blank";
+          nextAttribs.rel = "noopener noreferrer";
+        } else if (attribs.target === "_self") {
+          nextAttribs.target = "_self";
+        }
+
+        return {
+          tagName,
+          attribs: nextAttribs,
+        };
+      },
+    },
+  });
 }

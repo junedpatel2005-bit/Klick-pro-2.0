@@ -2,10 +2,18 @@
 
 import Link from "next/link";
 import { useEffect, useState, type ElementType } from "react";
-import { Menu } from "lucide-react";
+import { Menu, MoreHorizontal, PlusCircle, Briefcase } from "lucide-react";
 import { Logo } from "@/components/Logo";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+  SheetTrigger,
+} from "@/components/ui/sheet";
 import { capitalizeWords } from "@/lib/utils";
 
 export type NavigationItem = { to: string; icon: ElementType; label: string };
@@ -285,17 +293,27 @@ export function AppSidebar({
 
 export function AppMobileNavigation({
   items,
+  allItems,
   pathname,
+  user,
 }: {
   items: NavigationItem[];
+  allItems?: NavigationItem[];
   pathname: string;
+  user?: NavigationUser;
 }) {
   const unreadMessages = useUnreadMessages(pathname);
   const unreadNotifications = useUnreadNotifications(pathname);
+  const [drawerOpen, setDrawerOpen] = useState(false);
+
+  const primaryItems = items.slice(0, 4);
+  const drawerItems = allItems && allItems.length > 0 ? allItems : items;
+  const isPro = user?.role === "PROFESSIONAL";
+
   return (
     <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-surface/95 backdrop-blur-md lg:hidden">
-      <div className="flex items-center justify-around w-full px-1 py-1.5 overflow-x-auto no-scrollbar">
-        {items.map((item) => {
+      <div className="flex items-center justify-around w-full px-1 py-1">
+        {primaryItems.map((item) => {
           const itemPath = item.to.split("?")[0];
           const active = pathname === itemPath || pathname.startsWith(`${itemPath}/`);
           const isMessages = item.label === "Messages" || item.to.includes("/messages");
@@ -314,7 +332,7 @@ export function AppMobileNavigation({
               key={item.label}
               href={item.to}
               prefetch={false}
-              className={`group flex flex-1 min-w-0 flex-col items-center justify-center gap-1 py-1 px-0.5 text-center transition-colors ${
+              className={`group flex flex-1 min-w-0 min-h-[44px] flex-col items-center justify-center gap-1 py-1 px-0.5 text-center transition-colors ${
                 active
                   ? "text-primary font-semibold"
                   : "text-muted-foreground hover:text-foreground"
@@ -328,12 +346,93 @@ export function AppMobileNavigation({
                   </span>
                 )}
               </div>
-              <span className="w-full truncate text-[9.5px] sm:text-[10px] leading-tight tracking-tight text-center">
+              <span className="w-full truncate text-[10px] leading-tight tracking-tight text-center">
                 {item.label}
               </span>
             </Link>
           );
         })}
+
+        <Sheet open={drawerOpen} onOpenChange={setDrawerOpen}>
+          <SheetTrigger asChild>
+            <button
+              type="button"
+              aria-label="More navigation options"
+              className="group flex flex-1 min-w-0 min-h-[44px] flex-col items-center justify-center gap-1 py-1 px-0.5 text-center text-muted-foreground transition-colors hover:text-foreground cursor-pointer"
+            >
+              <div className="relative grid place-items-center">
+                <MoreHorizontal className="h-5 w-5 shrink-0" />
+                {unreadNotifications > 0 && (
+                  <span className="absolute -top-1 -right-2 grid h-3.5 min-w-3.5 place-items-center rounded-full bg-cta px-0.5 text-[8px] font-bold text-cta-foreground leading-none shadow-xs">
+                    {unreadNotifications > 99 ? "99+" : unreadNotifications}
+                  </span>
+                )}
+              </div>
+              <span className="w-full truncate text-[10px] leading-tight tracking-tight text-center">
+                More
+              </span>
+            </button>
+          </SheetTrigger>
+          <SheetContent side="right" className="w-[min(20rem,calc(100vw-2rem))] p-0 flex flex-col">
+            <SheetHeader className="border-b border-border px-5 py-4 text-left">
+              <SheetTitle className="text-base font-bold">Workspace Menu</SheetTitle>
+              <SheetDescription className="text-xs">
+                {user?.firstName
+                  ? `${capitalizeWords(`${user.firstName} ${user.lastName}`)} (${capitalizeWords(user.role)})`
+                  : "Quick access to all portal tools"}
+              </SheetDescription>
+            </SheetHeader>
+
+            <div className="px-4 pt-3 pb-2">
+              <Link
+                href={isPro ? "/professional/my-jobs" : "/post-job"}
+                onClick={() => setDrawerOpen(false)}
+                className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-cta px-4 py-2.5 text-sm font-semibold text-cta-foreground shadow-sm transition hover:bg-cta/90"
+              >
+                {isPro ? <Briefcase className="h-4 w-4" /> : <PlusCircle className="h-4 w-4" />}
+                {isPro ? "Browse Open Jobs" : "Post a New Job"}
+              </Link>
+            </div>
+
+            <div className="flex-1 overflow-y-auto px-3 py-2 space-y-1">
+              {drawerItems.map((item) => {
+                const itemPath = item.to.split("?")[0];
+                const active = pathname === itemPath || pathname.startsWith(`${itemPath}/`);
+                const isMessages = item.label === "Messages" || item.to.includes("/messages");
+                const isNotifications =
+                  item.label === "Notifications" ||
+                  item.label === "Alerts" ||
+                  item.to.includes("/notifications");
+                const badgeCount = isMessages
+                  ? unreadMessages
+                  : isNotifications
+                    ? unreadNotifications
+                    : 0;
+                return (
+                  <Link
+                    key={item.to}
+                    href={item.to}
+                    prefetch={false}
+                    onClick={() => setDrawerOpen(false)}
+                    className={`flex min-h-[44px] items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium transition-colors ${
+                      active
+                        ? "bg-primary text-primary-foreground shadow-soft"
+                        : "text-foreground hover:bg-muted"
+                    }`}
+                  >
+                    <item.icon className="h-4.5 w-4.5 shrink-0" />
+                    <span className="truncate">{item.label}</span>
+                    {badgeCount > 0 && !active && (
+                      <span className="ml-auto grid h-5 min-w-5 place-items-center rounded-full bg-cta px-1.5 text-[10px] font-bold text-cta-foreground">
+                        {badgeCount > 99 ? "99+" : badgeCount}
+                      </span>
+                    )}
+                  </Link>
+                );
+              })}
+            </div>
+          </SheetContent>
+        </Sheet>
       </div>
     </nav>
   );

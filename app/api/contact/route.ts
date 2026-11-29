@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { db } from "@/lib/db";
-import { rateLimit } from "@/lib/rate-limit";
+import { getClientIp, rateLimit } from "@/lib/rate-limit";
 import { sendContactInquiryNotification } from "@/lib/email";
 import { capitalizeFirst, capitalizeWords } from "@/lib/utils";
 
@@ -16,7 +16,7 @@ const schema = z.object({
 });
 
 export async function POST(request: NextRequest) {
-  const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
+  const ip = getClientIp(request);
   if (!rateLimit(`contact:${ip}`, 5, 60_000)) {
     return NextResponse.json(
       { error: "Too many messages sent. Please wait a moment before trying again." },

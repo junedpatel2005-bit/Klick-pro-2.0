@@ -34,7 +34,7 @@ export class AuthBridgeAdapter {
       clientId: customConfig?.clientId ?? process.env.AUTHBRIDGE_CLIENT_ID?.trim() ?? "",
       webhookSecret:
         customConfig?.webhookSecret ?? process.env.AUTHBRIDGE_WEBHOOK_SECRET?.trim() ?? "",
-      isDevelopment: process.env.NODE_ENV !== "production",
+      isDevelopment: customConfig?.isDevelopment ?? process.env.NODE_ENV !== "production",
     };
   }
 
@@ -43,7 +43,9 @@ export class AuthBridgeAdapter {
   }
 
   public isConfigured(): boolean {
-    return this.config.enabled && Boolean(this.config.apiKey);
+    if (!this.config.enabled || !this.config.apiKey) return false;
+    if (!this.config.isDevelopment && this.config.apiKey.startsWith("test_")) return false;
+    return true;
   }
 
   public maskPan(pan: string): string {
@@ -119,8 +121,8 @@ export class AuthBridgeAdapter {
       }
     }
 
-    // Development / Sandbox simulation mode
-    if (this.config.isDevelopment || this.config.enabled) {
+    // Development / Sandbox simulation mode (strictly disabled in production)
+    if (this.config.isDevelopment) {
       const simulatedInquiryId = `ab_pan_${user.id}_${crypto.randomUUID().slice(0, 8)}`;
       const registeredName = `${user.firstName.toUpperCase()} ${user.lastName.toUpperCase()}`;
 
@@ -193,8 +195,8 @@ export class AuthBridgeAdapter {
       }
     }
 
-    // Development / Sandbox simulation mode
-    if (this.config.isDevelopment || this.config.enabled) {
+    // Development / Sandbox simulation mode (strictly disabled in production)
+    if (this.config.isDevelopment) {
       const simulatedInquiryId = `ab_adh_${user.id}_${crypto.randomUUID().slice(0, 8)}`;
       return {
         inquiryId: simulatedInquiryId,
@@ -253,17 +255,25 @@ export class AuthBridgeAdapter {
       }
     }
 
-    // Development simulation
-    return {
-      inquiryId,
-      status: "pending",
-      redirectionUrl: `/verification?authbridge=simulated&inquiryId=${inquiryId}`,
-    };
+    // Development / Sandbox simulation mode (strictly disabled in production)
+    if (this.config.isDevelopment) {
+      return {
+        inquiryId,
+        status: "pending",
+        redirectionUrl: `/verification?authbridge=simulated&inquiryId=${inquiryId}`,
+      };
+    }
+
+    throw new Error(
+      this.config.enabled
+        ? "AuthBridge production credentials are missing or invalid."
+        : "AuthBridge Indian identity verification is not enabled.",
+    );
   }
 
   public verifyWebhookSignature(rawBody: string, signatureHeader: string | null): boolean {
-    if (!this.config.webhookSecret || !signatureHeader) {
-      // In dev mode without configured secret, reject unsigned
+    if (!this.config.enabled || !this.config.webhookSecret || !signatureHeader) {
+      // Reject webhooks when disabled, unconfigured, or unsigned
       return false;
     }
 

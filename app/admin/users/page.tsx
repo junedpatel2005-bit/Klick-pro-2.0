@@ -142,7 +142,7 @@ function UserGroup({
               </span>
 
               {/* Main Information Box */}
-              <div className="min-w-64 flex-1">
+              <div className="min-w-0 flex-1 sm:min-w-64">
                 <div className="flex flex-wrap items-center gap-2">
                   <p className="font-bold text-slate-900 text-sm group-hover:text-indigo-600 transition">
                     {capitalizeWords(`${user.firstName} ${user.lastName}`)}

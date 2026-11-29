@@ -2,11 +2,8 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { isRazorpayWebhookConfigured, verifyRazorpayWebhookSignature } from "@/lib/razorpay";
-import {
-  formatWithdrawalDestinationLabel,
-  notifyWalletTopupReceipt,
-  notifyWithdrawalReceipt,
-} from "@/lib/marketplace-notifications";
+import { applyRazorpayPayoutWebhook } from "@/lib/razorpay-webhook";
+import { notifyWalletTopupReceipt } from "@/lib/marketplace-notifications";
 
 export const runtime = "nodejs";
 
@@ -198,138 +195,12 @@ export async function POST(request: Request) {
 
       const payoutEntity = payload.payload?.payout?.entity;
       if (payoutEntity?.id) {
-        const withdrawal = await tx.projectWithdrawal.findFirst({
-          where: {
-            OR: [
-              { providerTransferId: payoutEntity.id },
-              ...(payoutEntity.reference_id
-                ? [{ providerTransferId: payoutEntity.reference_id }]
-                : []),
-            ],
-          },
+        const payoutTasks = await applyRazorpayPayoutWebhook(tx, {
+          eventId: payload.id,
+          eventName: payload.event,
+          payoutEntity,
         });
-
-        if (withdrawal) {
-          if (payload.event === "payout.processed") {
-            const finalUtr = payoutEntity.utr ?? withdrawal.utr;
-            await tx.projectWithdrawal.update({
-              where: { id: withdrawal.id },
-              data: {
-                status: "COMPLETED",
-                utr: finalUtr,
-                payoutMode: payoutEntity.mode ?? withdrawal.payoutMode,
-                processedAt: new Date(),
-                failureReason: null,
-              },
-            });
-            await tx.walletTransaction.updateMany({
-              where: { idempotencyKey: `payout-${withdrawal.id}`, status: { in: ["PENDING", "PROCESSING"] } },
-              data: { status: "COMPLETED", providerReference: payoutEntity.id },
-            });
-            postCommitTasks.push(() =>
-              notifyWithdrawalReceipt({
-                userId: withdrawal.professionalId,
-                withdrawalId: withdrawal.id,
-                status: "COMPLETED",
-                amount: withdrawal.amount,
-                destination: formatWithdrawalDestinationLabel(
-                  withdrawal.destinationType,
-                  withdrawal.destinationLabel,
-                ),
-                utr: finalUtr,
-              }),
-            );
-          } else if (payload.event === "payout.failed") {
-            const failReason =
-              payoutEntity.failure_reason ??
-              payoutEntity.error_description ??
-              "Payout failed on banking rails.";
-            // If funds were deducted while processing, restore balance
-            if (withdrawal.status === "PROCESSING") {
-              await tx.wallet.update({
-                where: { userId: withdrawal.professionalId },
-                data: { balance: { increment: withdrawal.amount } },
-              });
-            }
-            await tx.projectWithdrawal.update({
-              where: { id: withdrawal.id },
-              data: {
-                status: "FAILED",
-                failureReason: failReason,
-              },
-            });
-            await tx.walletTransaction.updateMany({
-              where: { idempotencyKey: `payout-${withdrawal.id}` },
-              data: { status: "FAILED" },
-            });
-            postCommitTasks.push(() =>
-              notifyWithdrawalReceipt({
-                userId: withdrawal.professionalId,
-                withdrawalId: withdrawal.id,
-                status: "FAILED",
-                amount: withdrawal.amount,
-                destination: formatWithdrawalDestinationLabel(
-                  withdrawal.destinationType,
-                  withdrawal.destinationLabel,
-                ),
-                failureReason: failReason,
-              }),
-            );
-          } else if (payload.event === "payout.reversed") {
-            const failReason =
-              payoutEntity.failure_reason ??
-              payoutEntity.error_description ??
-              "Payout reversed by beneficiary bank / NPCI.";
-            // If the withdrawal was completed earlier, refund balance to user
-            if (withdrawal.status === "COMPLETED") {
-              await tx.wallet.update({
-                where: { userId: withdrawal.professionalId },
-                data: { balance: { increment: withdrawal.amount } },
-              });
-              const userWallet = await tx.wallet.findUnique({
-                where: { userId: withdrawal.professionalId },
-              });
-              if (userWallet) {
-                await tx.walletTransaction.create({
-                  data: {
-                    walletId: userWallet.id,
-                    amount: withdrawal.amount,
-                    type: "REFUND",
-                    status: "COMPLETED",
-                    description: `Refund: Payout reversed by bank rails (Withdrawal #${withdrawal.id})`,
-                    idempotencyKey: `reversal-${withdrawal.id}-${payload.id}`,
-                    providerReference: payoutEntity.id,
-                    metadataJson: JSON.stringify({
-                      payoutId: payoutEntity.id,
-                      reason: failReason,
-                      reversedAt: new Date().toISOString(),
-                    }),
-                  },
-                });
-              }
-            }
-            await tx.projectWithdrawal.update({
-              where: { id: withdrawal.id },
-              data: {
-                status: "REVERSED",
-                failureReason: failReason,
-              },
-            });
-            postCommitTasks.push(() =>
-              notifyWithdrawalReceipt({
-                userId: withdrawal.professionalId,
-                withdrawalId: withdrawal.id,
-                status: "FAILED",
-                amount: withdrawal.amount,
-                destination: formatWithdrawalDestinationLabel(
-                  withdrawal.destinationType,
-                  withdrawal.destinationLabel,
-                ),
-                failureReason: failReason,
-              }),
-            );
-          }
-        }
+        postCommitTasks.push(...payoutTasks);
       }
 
       await tx.razorpayWebhookEvent.update({

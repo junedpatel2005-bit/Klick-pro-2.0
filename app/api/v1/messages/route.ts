@@ -361,15 +361,14 @@ export async function GET(request: NextRequest) {
         conversationKey: `project_${p.id}`,
         name:
           `${partner.firstName} ${partner.lastName}`.trim() ||
-          partner.email ||
           `User #${partner.id}`,
         firstName: partner.firstName,
         lastName: partner.lastName,
         avatarUrl: partner.avatarUrl,
         role: partner.role,
         isAdminTeam: false,
-        email: partner.email,
-        phone: partner.phone,
+        email: null,
+        phone: null,
         conversationId: conversation?.id ?? null,
         lastMessage: (conversation?.messages[0] as { body: string; createdAt: string } | undefined) ?? null,
         unreadCount: unreadCounts.get(partner.id) ?? 0,
@@ -395,15 +394,14 @@ export async function GET(request: NextRequest) {
           name: isContactAdmin
             ? "KLICK-PRO Official Support"
             : `${contact.firstName} ${contact.lastName}`.trim() ||
-              contact.email ||
               `User #${contact.id}`,
           firstName: contact.firstName,
           lastName: contact.lastName,
           avatarUrl: contact.avatarUrl,
           role: contact.role,
           isAdminTeam: isContactAdmin,
-          email: contact.email,
-          phone: contact.phone,
+          email: null,
+          phone: null,
           conversationId: conversation?.id ?? null,
           lastMessage: (conversation?.messages[0] as { body: string; createdAt: string } | undefined) ?? null,
           unreadCount: unreadCounts.get(contact.id) ?? 0,

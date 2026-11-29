@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { sanitizeCell } from "@/lib/reports/csv/export-csv";
 import { capitalizeWords } from "@/lib/utils";
 import { extractStateOnly } from "@/lib/india-locations";
 import type { UserDossierData, UserDossierJob, UserDossierProposal } from "./UserDossierDocument";
@@ -97,13 +98,6 @@ export async function fetchUserDossierData(userId: number): Promise<UserDossierD
     proposals: [],
     completedProjectsCount: user.clientProjectTrackings.length,
   };
-}
-
-function sanitizeCell(value: unknown): string {
-  if (value === null || value === undefined) return '""';
-  const str = String(value).replace(/\r\n/g, " ").replace(/[\r\n]/g, " ").trim();
-  const escaped = str.replace(/"/g, '""');
-  return `"${escaped}"`;
 }
 
 export function generateUserDossierCsv(data: UserDossierData): string {
@@ -739,7 +733,7 @@ export function generateSystemReliabilityDossierCsv(incidents: Array<{
 
   // Table 1: Platform Telemetry & Availability Overview
   const headers1 = [
-    "Platform Availability SLA",
+    "Platform Availability Telemetry",
     "Core Engine Status",
     "Database Pool Status",
     "Total Tracked Incidents",
@@ -755,7 +749,7 @@ export function generateSystemReliabilityDossierCsv(incidents: Array<{
   const slowPages = incidents.filter((i) => i.eventType === "SLOW_PAGE").length;
 
   const row1 = [
-    "99.98% SLA",
+    "Telemetry Unavailable",
     "All Systems Operational",
     "Healthy Connection Pool",
     incidents.length,

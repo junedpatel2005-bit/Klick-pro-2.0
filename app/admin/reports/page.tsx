@@ -1379,20 +1379,20 @@ function AdminReportsContent() {
           <>
             <ReportKpiCard
               title="System Uptime"
-              value={summaryData.uptime || "99.96%"}
+              value={summaryData.uptime || "Unavailable"}
               subtitle={
-                <div className="text-xs text-emerald-600 dark:text-emerald-400 mt-1 flex items-center gap-1 font-medium">
-                  <Check className="w-3.5 h-3.5" /> High availability
+                <div className="text-xs text-slate-500 mt-1 flex items-center gap-1 font-medium">
+                  <Check className="w-3.5 h-3.5" /> Process health telemetry
                 </div>
               }
               icon={Cpu}
               iconBgColor="bg-emerald-500/10 text-emerald-600"
-              definition="This metric measures the percentage of total time the production application, APIs, and database services remained fully operational without unplanned downtime during the monitoring window."
+              definition="This metric displays uptime telemetry when an external availability probe or health recorder is configured."
             />
 
             <ReportKpiCard
               title="Database Ping & Latency"
-              value={summaryData.dbPingMs !== undefined ? `${summaryData.dbPingMs} ms` : "1.2 ms"}
+              value={summaryData.dbPingMs !== undefined ? `${summaryData.dbPingMs} ms` : "—"}
               subtitle={
                 <div className="text-xs text-indigo-600 dark:text-indigo-400 mt-1 flex items-center gap-1 font-medium">
                   <Database className="w-3.5 h-3.5" /> PostgreSQL Pool {summaryData.dbStatus || "Operational"}

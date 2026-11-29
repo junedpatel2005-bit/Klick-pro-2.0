@@ -17,7 +17,8 @@ import {
   phoneProofCookieOptions,
 } from "@/lib/dev-phone-otp";
 import { requestPhoneOtp, verifyPhoneOtp } from "@/lib/phone-otp-provider";
-import { clearRateLimit, rateLimit } from "@/lib/rate-limit";
+import { clearRateLimit, getClientIp, buildRateLimitKey, rateLimit } from "@/lib/rate-limit";
+import { signGoogleOAuthCookie, verifyGoogleOAuthCookie } from "@/lib/oauth-state";
 import { sendAuthEmail } from "@/lib/email";
 import { enqueueBackgroundJob } from "@/lib/background-jobs";
 import { logServerError } from "@/lib/server-logger";
@@ -40,22 +41,31 @@ const registerSchema = z.object({
 });
 const credentials = z.object({ email: z.string().email(), password: z.string().min(1) });
 const tokenHash = (value: string) => createHash("sha256").update(value).digest("hex");
-const clientKey = (request: NextRequest) =>
-  request.headers.get("x-forwarded-for")?.split(",")[0] ?? "local";
+const clientKey = (request: NextRequest) => getClientIp(request);
 const safe = (message: string, status = 400) => NextResponse.json({ error: message }, { status });
 function publicAppOrigin(request: NextRequest) {
-  // If an explicit public APP_URL is configured, that is the primary origin
   const configured = process.env.APP_URL?.trim();
+  const isProd = process.env.NODE_ENV === "production";
 
-  // Check for proxy-forwarded host from frontend (e.g. localhost:3000)
-  const forwardedHost = request.headers.get("x-forwarded-host")?.split(",")[0]?.trim();
-  const forwardedProto =
-    request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim() || "http";
-  if (forwardedHost && !forwardedHost.includes(":5000")) {
+  if (configured && isProd) {
     try {
-      return new URL(`${forwardedProto}://${forwardedHost}`).origin;
+      return new URL(configured).origin;
     } catch {
       // Fall through
+    }
+  }
+
+  // Check for proxy-forwarded host from frontend in local/non-production environments only
+  if (!isProd) {
+    const forwardedHost = request.headers.get("x-forwarded-host")?.split(",")[0]?.trim();
+    const forwardedProto =
+      request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim() || "http";
+    if (forwardedHost && !forwardedHost.includes(":5000")) {
+      try {
+        return new URL(`${forwardedProto}://${forwardedHost}`).origin;
+      } catch {
+        // Fall through
+      }
     }
   }
 
@@ -67,16 +77,18 @@ function publicAppOrigin(request: NextRequest) {
     }
   }
 
-  const requestHost = request.headers.get("host")?.trim();
-  const requestProtocol =
-    request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim() ||
-    request.nextUrl.protocol.replace(":", "");
+  if (!isProd) {
+    const requestHost = request.headers.get("host")?.trim();
+    const requestProtocol =
+      request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim() ||
+      request.nextUrl.protocol.replace(":", "");
 
-  if (requestHost && requestHost !== "0.0.0.0:3000" && !requestHost.includes(":5000")) {
-    try {
-      return new URL(`${requestProtocol}://${requestHost}`).origin;
-    } catch {
-      // Fall through
+    if (requestHost && requestHost !== "0.0.0.0:3000" && !requestHost.includes(":5000")) {
+      try {
+        return new URL(`${requestProtocol}://${requestHost}`).origin;
+      } catch {
+        // Fall through
+      }
     }
   }
 
@@ -203,10 +215,7 @@ export async function GET(
   const { action } = await params;
   if (action === "google") {
     const clientId = process.env.GOOGLE_CLIENT_ID;
-    const clientSecret =
-      process.env.GOOGLE_CLIENT_SECRET === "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"
-        ? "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"
-        : process.env.GOOGLE_CLIENT_SECRET;
+    const clientSecret = process.env.GOOGLE_CLIENT_SECRET;
     const configuredCallback = process.env.GOOGLE_CALLBACK_URL?.trim();
     const appOrigin = publicAppOrigin(request);
     const defaultCallback = `${appOrigin}/api/auth/google`;
@@ -223,21 +232,8 @@ export async function GET(
       );
     }
 
-    const savedCookie = (() => {
-      try {
-        return JSON.parse(request.cookies.get("servio_google_oauth")?.value ?? "{}") as {
-          state?: string;
-          intent?: "login" | "register";
-          role?: "CLIENT" | "PROFESSIONAL";
-          nextPath?: string | null;
-          callbackUrl?: string;
-          termsAccepted?: boolean;
-        };
-      } catch {
-        return {};
-      }
-    })();
-    const oauthIntent = savedCookie.intent === "register" ? "register" : "login";
+    const savedCookie = verifyGoogleOAuthCookie(request.cookies.get("servio_google_oauth")?.value);
+    const oauthIntent = savedCookie?.intent === "register" ? "register" : "login";
     const errorRedirectPath = oauthIntent === "register" ? "/signup" : "/login";
 
     const oauthError = request.nextUrl.searchParams.get("error");
@@ -267,7 +263,7 @@ export async function GET(
       const response = NextResponse.redirect(url);
       response.cookies.set(
         "servio_google_oauth",
-        JSON.stringify({ state, intent, role, nextPath, callbackUrl, termsAccepted }),
+        signGoogleOAuthCookie({ state, intent, role, nextPath, callbackUrl, termsAccepted }),
         {
           httpOnly: true,
           secure: process.env.NODE_ENV === "production",
@@ -280,8 +276,8 @@ export async function GET(
     }
 
     try {
-      const saved = savedCookie;
-      if (!saved.state || saved.state !== request.nextUrl.searchParams.get("state")) {
+      const saved = verifyGoogleOAuthCookie(request.cookies.get("servio_google_oauth")?.value);
+      if (!saved || !saved.state || saved.state !== request.nextUrl.searchParams.get("state")) {
         throw new Error("Invalid OAuth state");
       }
 
@@ -393,6 +389,8 @@ export async function GET(
           response.cookies.set("servio_google_oauth", "", { httpOnly: true, path: "/", maxAge: 0 });
           return response;
         }
+        const allowedSignupRole: "CLIENT" | "PROFESSIONAL" =
+          saved.role === "PROFESSIONAL" ? "PROFESSIONAL" : "CLIENT";
         user = await db.user.create({
           data: {
             googleId: profile.sub,
@@ -401,7 +399,7 @@ export async function GET(
             firstName,
             lastName,
             avatarUrl,
-            role: saved.role ?? "CLIENT",
+            role: allowedSignupRole,
             emailVerifiedAt: new Date(),
           },
         });
@@ -414,6 +412,21 @@ export async function GET(
           response.cookies.set("servio_google_oauth", "", { httpOnly: true, path: "/", maxAge: 0 });
           return response;
         }
+        if (user.role === "ADMIN") {
+          const response = NextResponse.redirect(
+            new URL(`${errorRedirectPath}?oauthError=admin-oauth-disabled`, appOrigin),
+          );
+          response.cookies.set("servio_google_oauth", "", { httpOnly: true, path: "/", maxAge: 0 });
+          return response;
+        }
+        // Prevent silent takeover of an existing LOCAL password account via email match alone
+        if (!user.googleId && user.authProvider === "LOCAL") {
+          const response = NextResponse.redirect(
+            new URL(`${errorRedirectPath}?oauthError=use-password-login`, appOrigin),
+          );
+          response.cookies.set("servio_google_oauth", "", { httpOnly: true, path: "/", maxAge: 0 });
+          return response;
+        }
         const updateData: {
           googleId?: string;
           authProvider?: string;
@@ -422,7 +435,6 @@ export async function GET(
         } = {};
         if (!user.googleId) {
           updateData.googleId = profile.sub;
-          if (user.authProvider === "LOCAL") updateData.authProvider = "GOOGLE";
         }
         if (!user.emailVerifiedAt) {
           updateData.emailVerifiedAt = new Date();
@@ -453,10 +465,12 @@ export async function GET(
             )
           : false;
 
-      const safeRedirect =
-        saved.nextPath?.startsWith("/") && !saved.nextPath.startsWith("//")
-          ? saved.nextPath
-          : getAuthRedirect(user, hasClientProfile, !createdAccount && request.cookies.get("klick_skip_setup")?.value === "1");
+      const defaultRedirect = getAuthRedirect(
+        user,
+        hasClientProfile,
+        !createdAccount && request.cookies.get("klick_skip_setup")?.value === "1",
+      );
+      const safeRedirect = getSafeRedirectUrl(saved.nextPath, defaultRedirect, user.role);
 
       const response = NextResponse.redirect(new URL(safeRedirect, appOrigin));
       response.cookies.set(
@@ -538,14 +552,17 @@ export async function POST(
 ) {
   const { action } = await params;
   const body = await request.json().catch(() => null);
-  // Credential attempts are scoped to an address as well as the browser IP.
-  // In local development every user shares the "local" client key; using only
-  // that key locks every account after five attempts from any account.
-  const loginEmail =
-    action === "login" && typeof body?.email === "string" ? body.email.trim().toLowerCase() : null;
-  const rateLimitKey = loginEmail
-    ? `${action}:${clientKey(request)}:${loginEmail}`
-    : `${action}:${clientKey(request)}`;
+  // Scope rate-limit buckets per subject (email, phone, or token hash) as well as client IP
+  // so distinct callers never collide onto one shared bucket when proxy IP headers are absent.
+  const authSubject =
+    typeof body?.email === "string" && body.email.trim()
+      ? body.email.trim().toLowerCase()
+      : typeof body?.phone === "string" && body.phone.trim()
+        ? body.phone.trim()
+        : typeof body?.token === "string" && body.token.trim()
+          ? tokenHash(body.token.trim()).slice(0, 16)
+          : null;
+  const rateLimitKey = buildRateLimitKey(action, request, authSubject);
   const rateAllowed =
     action === "check-availability" ? rateLimit(rateLimitKey, 60, 60_000) : rateLimit(rateLimitKey);
   if (!rateAllowed) return safe("Too many attempts. Please try again shortly.", 429);
@@ -719,7 +736,10 @@ export async function POST(
         );
       }
     }
-    const existingEmailUser = await db.user.findUnique({ where: { email: data.email } });
+    const normalizedEmail = data.email.trim().toLowerCase();
+    const existingEmailUser = await db.user.findFirst({
+      where: { email: { equals: normalizedEmail, mode: "insensitive" } },
+    });
     const existingPhoneUser = data.phone
       ? await db.user.findFirst({ where: { phone: data.phone } })
       : null;
@@ -739,7 +759,7 @@ export async function POST(
       data: {
         firstName: data.firstName,
         lastName: data.lastName,
-        email: data.email,
+        email: normalizedEmail,
         phone: data.phone,
         phoneVerifiedAt: data.phone ? new Date() : null,
         passwordHash: await bcrypt.hash(data.password, 12),
@@ -842,10 +862,13 @@ export async function POST(
 
     clearRateLimit(rateLimitKey);
     const sessionToken = await createSession({ userId: user.id, role: user.role });
+    const includeApiToken =
+      request.headers.get("x-api-client") === "1" ||
+      (request.headers.get("user-agent") ?? "").includes("Postman");
     const response = NextResponse.json({
       success: true,
       redirect: nextRedirect,
-      token: sessionToken,
+      ...(includeApiToken ? { token: sessionToken } : {}),
       user: {
         id: user.id,
         email: user.email,
@@ -870,8 +893,9 @@ export async function POST(
       where: { phone: parsed.data.phone.trim(), isActive: true },
       select: { role: true },
     });
-    if (!user || (user.role !== "CLIENT" && user.role !== "PROFESSIONAL"))
-      return safe("No active account was found with this phone number.", 404);
+    if (!user || (user.role !== "CLIENT" && user.role !== "PROFESSIONAL")) {
+      return NextResponse.json({ success: true });
+    }
     const result = await requestPhoneOtp(parsed.data.phone, user.role);
     if (!result.ok) return safe(result.error, result.status);
     return NextResponse.json({
@@ -944,16 +968,17 @@ export async function POST(
         await db.clientProfile.findFirst({ where: { userId: user.id }, select: { id: true } }),
       );
     const nextRedirect = getAuthRedirect(user, hasClientProfile, skipSetupCookie);
-    const response = NextResponse.json(
-      !user.emailVerifiedAt
-        ? {
-            error:
-              "You are registered, but your email is not confirmed. Please confirm your email before continuing.",
-            redirect: nextRedirect,
-          }
-        : { success: true, redirect: nextRedirect },
-      !user.emailVerifiedAt ? { status: 403 } : undefined,
-    );
+    if (!user.emailVerifiedAt) {
+      return NextResponse.json(
+        {
+          error:
+            "You are registered, but your email is not confirmed. Please confirm your email before continuing.",
+          redirect: nextRedirect,
+        },
+        { status: 403 },
+      );
+    }
+    const response = NextResponse.json({ success: true, redirect: nextRedirect });
     response.cookies.set(
       sessionCookie,
       await createSession({ userId: user.id, role: user.role }),
@@ -979,10 +1004,22 @@ export async function POST(
     if (!parsed.success) return safe("Enter a valid email address.");
     const token = request.cookies.get(sessionCookie)?.value;
     if (!token) return safe("Please sign in again.", 401);
+    const normalizedEmail = parsed.data.email.trim().toLowerCase();
+    if (!isValidEmailFormat(normalizedEmail) || !(await hasValidEmailDomain(normalizedEmail))) {
+      return safe("Please enter a valid email address with an active domain.");
+    }
     try {
       const session = await verifySession(token);
       const user = await db.user.findUniqueOrThrow({ where: { id: session.userId } });
-      const existingEmailUser = await db.user.findUnique({ where: { email: parsed.data.email } });
+      if (!user.isActive || (user.role !== "CLIENT" && user.role !== "PROFESSIONAL")) {
+        return safe("Account cannot update email via this endpoint.", 403);
+      }
+      if (user.emailVerifiedAt) {
+        return safe("Email is already verified and cannot be changed here.", 403);
+      }
+      const existingEmailUser = await db.user.findFirst({
+        where: { email: { equals: normalizedEmail, mode: "insensitive" } },
+      });
       if (existingEmailUser && existingEmailUser.id !== user.id) {
         return NextResponse.json(
           {
@@ -1004,7 +1041,7 @@ export async function POST(
         }),
         db.user.update({
           where: { id: user.id },
-          data: { email: parsed.data.email, emailVerifiedAt: null },
+          data: { email: normalizedEmail, emailVerifiedAt: null },
         }),
         db.apiToken.create({
           data: {
@@ -1019,11 +1056,11 @@ export async function POST(
         [user.firstName, user.lastName].filter(Boolean).join(" ").trim() ||
         user.firstName ||
         "there";
-      await sendEmailVerificationLink(parsed.data.email, raw, publicAppOrigin(request), userName);
+      await sendEmailVerificationLink(normalizedEmail, raw, publicAppOrigin(request), userName);
       return NextResponse.json({
         success: true,
         message: "Email updated. A new confirmation link has been sent.",
-        email: parsed.data.email,
+        email: normalizedEmail,
       });
     } catch {
       return safe("Unable to update your email.", 500);
@@ -1063,7 +1100,12 @@ export async function POST(
         select: { id: true, email: true, firstName: true, lastName: true, emailVerifiedAt: true },
       });
     }
-    if (!targetUser) return safe("Please sign in or enter your registered email.", 401);
+    if (!targetUser) {
+      return NextResponse.json({
+        success: true,
+        message: "If an account exists with that email, a verification link has been sent.",
+      });
+    }
     try {
       if (targetUser.emailVerifiedAt) return NextResponse.json({ success: true });
 
@@ -1132,21 +1174,33 @@ export async function POST(
     const parsed = z.object({ email: z.string().email() }).safeParse(body);
     if (!parsed.success) return safe("Please enter a valid email address.", 400);
     const email = parsed.data.email.trim().toLowerCase();
+    if (!rateLimit(`forgot-password:${clientKey(request)}:${email}`, 5, 10 * 60_000)) {
+      return safe("Too many reset requests. Please try again later.", 429);
+    }
     const user = await db.user.findFirst({
-      where: { email: { equals: email, mode: "insensitive" } },
+      where: { email: { equals: email, mode: "insensitive" }, isActive: true },
     });
     if (!user) {
-      return NextResponse.json({ error: "Your email is not registered." }, { status: 404 });
+      return NextResponse.json({
+        success: true,
+        message: "If an account exists with that email, a reset link has been sent.",
+      });
     }
     const raw = randomBytes(32).toString("hex");
-    await db.apiToken.create({
-      data: {
-        userId: user.id,
-        tokenHash: tokenHash(raw),
-        kind: "PASSWORD_RESET",
-        expiresAt: new Date(Date.now() + 3600000),
-      },
-    });
+    await db.$transaction([
+      db.apiToken.updateMany({
+        where: { userId: user.id, kind: "PASSWORD_RESET", usedAt: null },
+        data: { usedAt: new Date() },
+      }),
+      db.apiToken.create({
+        data: {
+          userId: user.id,
+          tokenHash: tokenHash(raw),
+          kind: "PASSWORD_RESET",
+          expiresAt: new Date(Date.now() + 3600000),
+        },
+      }),
+    ]);
     const userName =
       [user.firstName, user.lastName].filter(Boolean).join(" ").trim() || user.firstName || "there";
     const appOrigin = publicAppOrigin(request);
@@ -1172,7 +1226,10 @@ export async function POST(
         ),
       { userId: user.id },
     );
-    return NextResponse.json({ success: true, message: "Reset link sent to your email." });
+    return NextResponse.json({
+      success: true,
+      message: "If an account exists with that email, a reset link has been sent.",
+    });
   }
   if (action === "forgot-password-phone") {
     const parsed = z.object({ phone: z.string().min(7).max(25) }).safeParse(body);
@@ -1182,13 +1239,16 @@ export async function POST(
       return safe("Too many code requests. Please try again later.", 429);
     const user = await db.user.findFirst({ where: { phone, isActive: true } });
     if (!user || (user.role !== "CLIENT" && user.role !== "PROFESSIONAL")) {
-      return safe("Your phone number is not registered.", 404);
+      return NextResponse.json({
+        success: true,
+        message: "If an account exists with that phone number, a verification code has been sent.",
+      });
     }
     const result = await requestPhoneOtp(phone, user.role);
     if (!result.ok) return safe(result.error, result.status);
     return NextResponse.json({
       success: true,
-      message: "Verification code sent to your phone.",
+      message: "If an account exists with that phone number, a verification code has been sent.",
     });
   }
   if (action === "verify-forgot-password-phone") {
@@ -1253,8 +1313,11 @@ export async function POST(
 
       const existingUser = await db.user.findUnique({
         where: { id: tokenRecord.userId },
-        select: { emailVerifiedAt: true },
+        select: { emailVerifiedAt: true, isActive: true },
       });
+      if (!existingUser || !existingUser.isActive) {
+        return safe("This account is unavailable or inactive.", 403);
+      }
 
       const user = await db.user.update({
         where: { id: tokenRecord.userId },
@@ -1320,17 +1383,31 @@ export async function POST(
       },
     });
     if (!token) return safe("Invalid or expired link.");
-    await db.$transaction([
-      db.apiToken.update({ where: { id: token.id }, data: { usedAt: new Date() } }),
-      db.user.update({
-        where: { id: token.userId },
-        data: { passwordHash: await bcrypt.hash(parsed.data.password, 12) },
-      }),
-      db.session.updateMany({
-        where: { userId: token.userId, revokedAt: null },
-        data: { revokedAt: new Date() },
-      }),
-    ]);
+    const newPasswordHash = await bcrypt.hash(parsed.data.password, 12);
+    try {
+      await db.$transaction(async (tx) => {
+        const claimed = await tx.apiToken.updateMany({
+          where: { id: token.id, usedAt: null, expiresAt: { gt: new Date() } },
+          data: { usedAt: new Date() },
+        });
+        if (claimed.count !== 1) {
+          throw new Error("TOKEN_ALREADY_USED");
+        }
+        await tx.user.update({
+          where: { id: token.userId },
+          data: { passwordHash: newPasswordHash },
+        });
+        await tx.session.updateMany({
+          where: { userId: token.userId, revokedAt: null },
+          data: { revokedAt: new Date() },
+        });
+      });
+    } catch (error) {
+      if (error instanceof Error && error.message === "TOKEN_ALREADY_USED") {
+        return safe("Invalid or expired link.");
+      }
+      throw error;
+    }
     return NextResponse.json({ success: true });
   }
   return safe("Not found", 404);

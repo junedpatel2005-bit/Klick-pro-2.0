@@ -19,8 +19,8 @@ export function BrandedLogoBadge({
   subtitle?: string;
 }) {
   return (
-    <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center p-4">
-      <div className="relative flex flex-col items-center justify-center text-center p-6 sm:p-7 max-w-xs sm:max-w-sm w-full rounded-3xl border border-border/80 bg-background/90 dark:bg-card/90 backdrop-blur-xl shadow-2xl shadow-primary/10 animate-[scale-in_0.25s_ease-out]">
+    <div className="pointer-events-none absolute inset-0 z-20 flex items-center justify-center overflow-hidden p-4">
+      <div className="relative flex w-full max-w-[calc(100vw-2rem)] flex-col items-center justify-center overflow-hidden rounded-3xl border border-border/80 bg-background/90 p-5 text-center shadow-2xl shadow-primary/10 backdrop-blur-xl animate-[scale-in_0.25s_ease-out] dark:bg-card/90 sm:max-w-sm sm:p-7">
         {/* Dynamic Multi-Color Ambient Glow */}
         <div className="pointer-events-none absolute -top-8 h-36 w-36 rounded-full bg-gradient-to-tr from-primary/30 via-violet-500/20 to-sky-400/25 blur-2xl animate-pulse" />
 
@@ -192,8 +192,8 @@ export function AdminPageSkeleton({
         <div className={`space-y-6 ${showLogo ? "opacity-35" : ""}`}>
           <div className="space-y-3">
             <Skeleton width={140} height={16} />
-            <Skeleton width={320} height={38} />
-            <Skeleton width={460} height={18} />
+            <Skeleton width="min(320px, 90%)" height={38} />
+            <Skeleton width="min(460px, 100%)" height={18} />
           </div>
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             {Array.from({ length: 4 }, (_, index) => (

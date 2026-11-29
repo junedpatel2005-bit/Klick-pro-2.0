@@ -332,6 +332,7 @@ export default function AdminEscrowLedgerPage() {
                           <Link
                             href={`/project/${r.trackingId}/tracking`}
                             target="_blank"
+                            rel="noopener noreferrer"
                             className="inline-flex items-center gap-1 text-[11px] font-semibold text-indigo-600 hover:text-indigo-700 bg-indigo-50 hover:bg-indigo-100 px-2.5 py-1 rounded-md transition"
                           >
                             Project <ExternalLink className="h-3 w-3" />

@@ -542,29 +542,71 @@ export default function SharedProjectTrackingPage() {
     window.addEventListener("servio:notification", onCustomNotification);
     window.addEventListener("servio:project-update", onCustomNotification);
 
-    // Live Heartbeat Polling fallback (ensures tracking stays synced in real-time)
-    const pollInterval = window.setInterval(() => {
-      if (typeof document !== "undefined" && document.visibilityState === "visible") {
-        void refresh().catch(() => undefined);
+    let socketConnected = false;
+    let backoffTimer: number | null = null;
+    let backoffMs = 5000;
+    let unmounted = false;
+
+    const clearBackoff = () => {
+      if (backoffTimer !== null) {
+        window.clearTimeout(backoffTimer);
+        backoffTimer = null;
       }
-    }, 4000);
+    };
+
+    const scheduleFallbackPoll = () => {
+      if (unmounted || socketConnected || backoffTimer !== null) return;
+      backoffTimer = window.setTimeout(() => {
+        backoffTimer = null;
+        if (unmounted || socketConnected) return;
+        if (typeof document !== "undefined" && document.visibilityState === "visible") {
+          void refresh().catch(() => undefined);
+        }
+        backoffMs = Math.min(backoffMs * 2, 60000);
+        scheduleFallbackPoll();
+      }, backoffMs);
+    };
+
+    const onSocketConnect = () => {
+      socketConnected = true;
+      backoffMs = 5000;
+      clearBackoff();
+      void refresh().catch(() => undefined);
+    };
+
+    const onSocketDisconnect = () => {
+      socketConnected = false;
+      scheduleFallbackPoll();
+    };
+
+    socket.on("connect", onSocketConnect);
+    socket.on("disconnect", onSocketDisconnect);
+    socket.on("connect_error", onSocketDisconnect);
+    scheduleFallbackPoll();
 
     const onFocus = () => void refresh().catch(() => undefined);
     const onVisibilityChange = () => {
-      if (document.visibilityState === "visible") void refresh().catch(() => undefined);
+      if (document.visibilityState === "visible") {
+        void refresh().catch(() => undefined);
+        if (!socketConnected) scheduleFallbackPoll();
+      }
     };
 
     window.addEventListener("focus", onFocus);
     document.addEventListener("visibilitychange", onVisibilityChange);
 
     return () => {
+      unmounted = true;
+      clearBackoff();
+      socket.off("connect", onSocketConnect);
+      socket.off("disconnect", onSocketDisconnect);
+      socket.off("connect_error", onSocketDisconnect);
       socket.off("project:updated", onProjectUpdated);
       socket.off("dispute:update");
       socket.off("dispute:message");
       socket.off("notification:new");
       socket.off("proposal:new");
       socket.disconnect();
-      window.clearInterval(pollInterval);
       window.removeEventListener("focus", onFocus);
       document.removeEventListener("visibilitychange", onVisibilityChange);
       window.removeEventListener("servio:notification", onCustomNotification);

@@ -45,17 +45,13 @@ export const professionalItems: NavigationItem[] = [
 export const clientMobileItems: NavigationItem[] = [
   { to: "/dashboard", icon: Home, label: "Home" },
   { to: "/discover", icon: Search, label: "Search" },
-  { to: "/my-jobs", icon: Briefcase, label: "Jobs" },
+  { to: "/post-job", icon: PlusCircle, label: "Post Job" },
   { to: "/messages", icon: MessageSquare, label: "Messages" },
 ];
 
 export const professionalMobileItems: NavigationItem[] = [
   { to: "/professional/dashboard", icon: Home, label: "Home" },
-  { to: "/professional/my-jobs", icon: Briefcase, label: "Jobs" },
-  { to: "/professional/running-projects", icon: Briefcase, label: "Active" },
-  { to: "/professional/reviews", icon: Star, label: "Reviews" },
+  { to: "/professional/my-jobs", icon: Briefcase, label: "Find Jobs" },
+  { to: "/professional/running-projects", icon: FolderKanban, label: "Projects" },
   { to: "/professional/messages", icon: MessageSquare, label: "Messages" },
-  { to: "/earnings", icon: Wallet, label: "Earnings" },
-  { to: "/notifications", icon: BellRing, label: "Alerts" },
-  { to: "/professional-profile?from=dashboard", icon: User, label: "Profile" },
 ];

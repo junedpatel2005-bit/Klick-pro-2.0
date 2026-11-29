@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { sessionCookie, verifySession } from "@/lib/auth";
+import { validateBankSpecificAccountNumber } from "@/lib/indian-banks";
 import { encryptAccountNumber, maskAccountNumber } from "@/lib/encryption";
 import { capitalizeWords } from "@/lib/utils";
 
@@ -69,10 +70,7 @@ export async function DELETE(
     return NextResponse.json({ success: true });
   } catch (error) {
     console.error("DELETE /api/v1/linked-accounts/[id] error:", error);
-    return NextResponse.json(
-      { error: error instanceof Error ? error.message : "Failed to remove account." },
-      { status: 500 },
-    );
+    return NextResponse.json({ error: "Failed to remove account." }, { status: 500 });
   }
 }
 
@@ -116,10 +114,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     });
   } catch (error) {
     console.error("PATCH /api/v1/linked-accounts/[id] error:", error);
-    return NextResponse.json(
-      { error: error instanceof Error ? error.message : "Failed to update default account." },
-      { status: 500 },
-    );
+    return NextResponse.json({ error: "Failed to update default account." }, { status: 500 });
   }
 }
 
@@ -168,9 +163,12 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
     if (accountType === "BANK") {
       if (accountNumber && accountNumber.trim()) {
         const cleanAcc = accountNumber.replace(/\s+/g, "");
-        if (cleanAcc.length < 6) {
+        const targetBank = bankName ?? existing.bankName;
+        const targetIfsc = ifscCode ?? existing.ifscCode;
+        const accValidation = validateBankSpecificAccountNumber(cleanAcc, targetBank, targetIfsc);
+        if (!accValidation.valid) {
           return NextResponse.json(
-            { error: "Please enter a valid bank account number." },
+            { error: accValidation.message ?? "Please enter a valid bank account number." },
             { status: 400 },
           );
         }
@@ -308,9 +306,6 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
     });
   } catch (error) {
     console.error("PUT /api/v1/linked-accounts/[id] error:", error);
-    return NextResponse.json(
-      { error: error instanceof Error ? error.message : "Failed to update account." },
-      { status: 500 },
-    );
+    return NextResponse.json({ error: "Failed to update account." }, { status: 500 });
   }
 }

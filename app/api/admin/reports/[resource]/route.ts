@@ -40,6 +40,7 @@ import {
   generateJobsBatchCsv,
 } from "@/lib/reports/pdf/job-dossier-builder";
 import { fetchPaymentReceiptData } from "@/lib/reports/pdf/payment-receipt-builder";
+import { sanitizeCell } from "@/lib/reports/csv/export-csv";
 import { renderReportPdf, pdfResponse } from "@/lib/reports/pdf/render";
 import { parseReportRequest } from "@/lib/reports/pdf/request";
 import type { ReportColumn, ReportOrientation, ReportPageSize } from "@/lib/reports/pdf/types";
@@ -1063,11 +1064,7 @@ export async function POST(
         const topState = Object.entries(stateMap).sort((a, b) => b[1] - a[1])[0]?.[0] || "Maharashtra";
 
         if (format === "csv") {
-          const sanitize = (val: unknown) => {
-            if (val === null || val === undefined) return '""';
-            const str = String(val).replace(/\r\n/g, " ").replace(/[\r\n]/g, " ").trim();
-            return `"${str.replace(/"/g, '""')}"`;
-          };
+          const sanitize = sanitizeCell;
           const headers = [
             "Client Full Name",
             "Account Type",
@@ -1250,11 +1247,7 @@ export async function POST(
         });
 
         if (format === "csv") {
-          const sanitize = (val: unknown) => {
-            if (val === null || val === undefined) return '""';
-            const str = String(val).replace(/\r\n/g, " ").replace(/[\r\n]/g, " ").trim();
-            return `"${str.replace(/"/g, '""')}"`;
-          };
+          const sanitize = sanitizeCell;
           const headers = [
             "Client Full Name",
             "Email Address",
@@ -1467,11 +1460,7 @@ export async function POST(
             });
           }
 
-          const sanitize = (val: unknown) => {
-            if (val === null || val === undefined) return '""';
-            const str = String(val).replace(/\r\n/g, " ").replace(/[\r\n]/g, " ").trim();
-            return `"${str.replace(/"/g, '""')}"`;
-          };
+          const sanitize = sanitizeCell;
           const headers = [
             "Client Full Name",
             "Email Address",
@@ -1559,11 +1548,7 @@ export async function POST(
           });
           if (contactReq) {
             if (format === "csv") {
-              const sanitize = (val: unknown) => {
-                if (val === null || val === undefined) return '""';
-                const str = String(val).replace(/\r\n/g, " ").replace(/[\r\n]/g, " ").trim();
-                return `"${str.replace(/"/g, '""')}"`;
-              };
+              const sanitize = sanitizeCell;
               const headers = [
                 "Ticket ID",
                 "Reporter Full Name",
@@ -1768,11 +1753,7 @@ export async function POST(
             });
           }
 
-          const sanitize = (val: unknown) => {
-            if (val === null || val === undefined) return '""';
-            const str = String(val).replace(/\r\n/g, " ").replace(/[\r\n]/g, " ").trim();
-            return `"${str.replace(/"/g, '""')}"`;
-          };
+          const sanitize = sanitizeCell;
           const headers = [
             "Case Reference ID",
             "Resolution Status",
@@ -1883,7 +1864,7 @@ export async function POST(
           timestamp: new Date().toLocaleString("en-IN"),
           eventType: "UPTIME",
           target: "Core Platform Health Engine",
-          details: `System Availability at 99.98%. Node.js active for ${uptimeDays} days. DB pool healthy.`,
+          details: `Node.js process active for ${uptimeDays} days. DB pool responding.`,
           severity: "NORMAL",
           ipAddress: "127.0.0.1",
           status: "OPERATIONAL",
@@ -1938,13 +1919,13 @@ export async function POST(
         }
 
         const serverErrorsCount = incidents.filter((r) => r.eventType === "SERVER_ERROR").length;
-        const uptimePercent = serverErrorsCount === 0 ? "100.00%" : `${Math.max(90, 100 - serverErrorsCount * 0.1).toFixed(2)}%`;
+        const uptimeValue = "Unavailable (No Telemetry)";
 
         const summaryStats: ReportSummaryStat[] = [
-          { label: "System Uptime", value: uptimePercent },
+          { label: "Uptime Telemetry", value: uptimeValue },
+          { label: "Server Errors", value: String(serverErrorsCount) },
           { label: "Failed Logins", value: String(incidents.filter((r) => r.eventType === "FAILED_LOGIN").length) },
           { label: "API Failures", value: String(incidents.filter((r) => r.eventType === "API_FAILURE").length) },
-          { label: "Slow Pages", value: String(incidents.filter((r) => r.eventType === "SLOW_PAGE").length) },
         ];
 
         title = "System Reliability & Incident Audit Report";
@@ -1993,6 +1974,8 @@ export async function POST(
             industry: true,
             professionalState: true,
             createdAt: true,
+            lastLoginAt: true,
+            isActive: true,
             isVerified: true,
             clientProfiles: true,
             clientJobs: { select: { id: true, status: true, locationState: true } },
@@ -2002,39 +1985,57 @@ export async function POST(
         });
 
         const total = allClients.length;
+        const now = new Date();
         const oneWeekAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
+        const thirtyDaysAgo = Date.now() - 30 * 24 * 60 * 60 * 1000;
         const newThisWeek = allClients.filter(
           (c) => new Date(c.createdAt).getTime() >= oneWeekAgo,
         ).length;
+        const inactiveClientsTotal = allClients.filter((c) => {
+          if (!c.isActive) return true;
+          const lastActive = c.lastLoginAt
+            ? new Date(c.lastLoginAt).getTime()
+            : new Date(c.createdAt).getTime();
+          return lastActive < thirtyDaysAgo;
+        }).length;
+        const activeRate = total > 0 ? (((total - inactiveClientsTotal) / total) * 100).toFixed(1) : "0.0";
+        const priorClients = Math.max(1, total - newThisWeek);
+        const weeklyGrowth = (((newThisWeek) / priorClients) * 100).toFixed(1);
 
         const summaryStats: ReportSummaryStat[] = [
           { label: "Total Client Base", value: String(total) },
           { label: "New Clients (7d)", value: String(newThisWeek) },
-          { label: "Retention Rate", value: "88.4%" },
-          { label: "Net Growth Rate", value: "+14.2%" },
+          { label: "30d Active Rate", value: `${activeRate}%` },
+          { label: "7d Sign-up Growth", value: `+${weeklyGrowth}%` },
         ];
 
-        // Synthesize weekly cohorts
+        // Compute weekly cohorts strictly from persisted client timestamps
         const cohorts: ClientGrowthCohort[] = [];
-        const now = new Date();
         for (let i = 0; i < 6; i++) {
           const end = new Date(now.getTime() - i * 7 * 86400000);
           const start = new Date(now.getTime() - (i + 1) * 7 * 86400000);
           const label = `${start.toLocaleDateString("en-IN", { day: "2-digit", month: "short" })} – ${end.toLocaleDateString("en-IN", { day: "2-digit", month: "short" })}`;
 
+          const startingClients = allClients.filter(
+            (c) => new Date(c.createdAt).getTime() < start.getTime(),
+          ).length;
           const newInWindow = allClients.filter((c) => {
             const t = new Date(c.createdAt).getTime();
             return t >= start.getTime() && t < end.getTime();
           }).length;
-
-          const baseInWindow = Math.max(10, total - (i + 1) * 3);
-          const inactive = Math.round(newInWindow * 0.12);
-          const net = newInWindow - inactive;
-          const rate = baseInWindow > 0 ? ((net / baseInWindow) * 100).toFixed(1) : "0.0";
+          const inactive = allClients.filter((c) => {
+            const createdMs = new Date(c.createdAt).getTime();
+            if (createdMs >= end.getTime()) return false;
+            if (!c.isActive) return true;
+            const lastMs = c.lastLoginAt ? new Date(c.lastLoginAt).getTime() : createdMs;
+            return end.getTime() - lastMs > 30 * 86400000;
+          }).length;
+          const net = newInWindow - (allClients.filter((c) => !c.isActive && new Date(c.createdAt) >= start && new Date(c.createdAt) < end).length);
+          const rate = startingClients > 0 ? ((net / startingClients) * 100).toFixed(1) : (newInWindow > 0 ? "100.0" : "0.0");
 
           cohorts.push({
             cohortPeriod: label,
-            startingClients: baseInWindow,
+            startingClients,
             newClients: newInWindow,
             inactiveClients: inactive,
             netGrowth: net,
@@ -2067,11 +2068,7 @@ export async function POST(
         });
 
         if (format === "csv") {
-          const sanitize = (val: unknown) => {
-            if (val === null || val === undefined) return '""';
-            const str = String(val).replace(/\r\n/g, " ").replace(/[\r\n]/g, " ").trim();
-            return `"${str.replace(/"/g, '""')}"`;
-          };
+          const sanitize = sanitizeCell;
           const headers = [
             "Client Full Name",
             "Email Address",
@@ -2199,11 +2196,7 @@ export async function POST(
         });
 
         if (format === "csv") {
-          const sanitize = (val: unknown) => {
-            if (val === null || val === undefined) return '""';
-            const str = String(val).replace(/\r\n/g, " ").replace(/[\r\n]/g, " ").trim();
-            return `"${str.replace(/"/g, '""')}"`;
-          };
+          const sanitize = sanitizeCell;
           const headers = [
             "Job Reference Code",
             "Project Title",

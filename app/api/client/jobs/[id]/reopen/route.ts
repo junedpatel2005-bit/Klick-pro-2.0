@@ -4,6 +4,12 @@ import { db } from "@/lib/db";
 import { sessionCookie, verifySession } from "@/lib/auth";
 import { notifyUsers } from "@/lib/marketplace-notifications";
 import { emitRealtimeProposalNew, emitRealtimeProjectUpdate } from "@/lib/realtime";
+import {
+  MAX_PROJECT_REOPENS,
+  MaxReopensReachedError,
+  claimProjectReopenSlot,
+  countReopenMarkers,
+} from "@/lib/project-reopen";
 
 const reopenSchema = z.object({
   workDescription: z.string().trim().min(3, "Please describe the work needed.").max(3000),
@@ -94,12 +100,13 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     }
 
     // Limit maximum consecutive reopens to 3 per job post to prevent unbounded reworks
-    const reopenCount = (job.description?.match(/\[REOPENED:/g) || []).length;
-    if (reopenCount >= 3) {
+    const reopenCount = Math.max(job.reopenCount ?? 0, countReopenMarkers(job.description));
+    if (reopenCount >= MAX_PROJECT_REOPENS) {
       return NextResponse.json(
         {
           error:
             "This job has reached the maximum limit of 3 reopens. Please post a new job for further work.",
+          code: "MAX_REOPENS_REACHED",
         },
         { status: 400 },
       );
@@ -121,6 +128,9 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     const previousPro = previousTracking?.professional;
 
     const { updatedJob, hireRequest } = await db.$transaction(async (tx) => {
+      // 0. Atomically claim a reopen slot inside the transaction to prevent concurrent bypass
+      await claimProjectReopenSlot(tx, jobId);
+
       // 1. Update job status to OPEN and update budget
       const updatedJob = await tx.clientJob.update({
         where: { id: jobId },
@@ -194,10 +204,13 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       message: `Job reopened successfully with ₹${amount.toLocaleString("en-IN")} allocated for: "${workDescription}".`,
     });
   } catch (error) {
+    if (error instanceof MaxReopensReachedError) {
+      return NextResponse.json(
+        { error: error.message, code: error.code },
+        { status: 400 },
+      );
+    }
     console.error("Failed to reopen job:", error);
-    return NextResponse.json(
-      { error: error instanceof Error ? error.message : "Failed to reopen job." },
-      { status: 500 },
-    );
+    return NextResponse.json({ error: "Failed to reopen job." }, { status: 500 });
   }
 }

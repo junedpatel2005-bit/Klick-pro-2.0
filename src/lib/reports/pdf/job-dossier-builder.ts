@@ -90,8 +90,9 @@ export async function fetchJobDossierData(
   const trackingProject = job.projectTrackings[0];
   const isAssignedPro = trackingProject?.professionalId === session.userId;
   const hasSubmittedProposal = job.projectRequests.some((r) => r.professionalId === session.userId);
+  const canViewContractDetails = isOwner || isAdmin || isAssignedPro;
 
-  if (!isOwner && !isAdmin && !isAssignedPro && !hasSubmittedProposal) {
+  if (!canViewContractDetails && (!hasSubmittedProposal || Boolean(trackingProject))) {
     return null;
   }
 
@@ -104,9 +105,9 @@ export async function fetchJobDossierData(
     orderBy: { createdAt: "asc" },
   });
 
-  // Reviews if completed
+  // Reviews if completed (restricted to participants or admin)
   let reviewsData;
-  if (trackingProject) {
+  if (trackingProject && canViewContractDetails) {
     const review = await db.projectReview.findUnique({
       where: { trackingId: trackingProject.id },
     });
@@ -150,31 +151,34 @@ export async function fetchJobDossierData(
       createdAt: formatDate(n.createdAt),
     }));
 
-  // Resolve milestones (prefer ProjectTracking milestones if present, else ClientJobMilestone)
-  const milestones: DossierMilestone[] = trackingProject?.milestones?.length
-    ? trackingProject.milestones.map((m, idx) => ({
-        number: idx + 1,
-        title: m.title,
-        amount: formatMoney(m.amount),
-        status: m.status,
-        dueDate: formatDate(m.dueDate),
-        approvedAt: formatDate(m.approvedAt),
-        description: m.description || undefined,
-        validityDays: m.validityDays ?? undefined,
-        releaseAt: m.releaseAt ? formatDate(m.releaseAt) : undefined,
-        paymentStatus: m.autoReleaseStatus || m.status,
-      }))
-    : job.milestones.map((m, idx) => ({
-        number: idx + 1,
-        title: m.title,
-        amount: m.amount != null ? formatMoney(m.amount) : `${m.percentage}%`,
-        percentage: `${m.percentage}%`,
-        status: "PLANNED",
-        description: m.description || undefined,
-      }));
+  // Resolve milestones (prefer ProjectTracking milestones only for authorized contract participants)
+  const milestones: DossierMilestone[] =
+    canViewContractDetails && trackingProject?.milestones?.length
+      ? trackingProject.milestones.map((m, idx) => ({
+          number: idx + 1,
+          title: m.title,
+          amount: formatMoney(m.amount),
+          status: m.status,
+          dueDate: formatDate(m.dueDate),
+          approvedAt: formatDate(m.approvedAt),
+          description: m.description || undefined,
+          validityDays: m.validityDays ?? undefined,
+          releaseAt: m.releaseAt ? formatDate(m.releaseAt) : undefined,
+          paymentStatus: m.autoReleaseStatus || m.status,
+        }))
+      : job.milestones.map((m, idx) => ({
+          number: idx + 1,
+          title: m.title,
+          amount: m.amount != null ? formatMoney(m.amount) : `${m.percentage}%`,
+          percentage: `${m.percentage}%`,
+          status: "PLANNED",
+          description: m.description || undefined,
+        }));
 
-  // Payments
-  const payments: DossierPayment[] = (trackingProject?.payments || []).map((p) => {
+  // Payments (restricted to contract participants or admin)
+  const payments: DossierPayment[] = (
+    canViewContractDetails ? trackingProject?.payments || [] : []
+  ).map((p) => {
     let displayAmount = formatMoney(p.amount);
     if (viewerRole === "PROFESSIONAL" && p.professionalPayoutAmount != null) {
       displayAmount = formatMoney(p.professionalPayoutAmount);
@@ -192,7 +196,7 @@ export async function fetchJobDossierData(
   });
 
   const clientName = `${job.user.firstName} ${job.user.lastName}`.trim();
-  const proUser = trackingProject?.professional;
+  const proUser = canViewContractDetails ? trackingProject?.professional : undefined;
   const proName = proUser ? `${proUser.firstName} ${proUser.lastName}`.trim() : undefined;
 
   return {
@@ -204,7 +208,7 @@ export async function fetchJobDossierData(
     timingType: job.timingType,
     urgency: job.urgency,
     postedAt: formatDate(job.createdAt),
-    hiredAt: trackingProject?.acceptedAt ? formatDate(trackingProject.acceptedAt) : undefined,
+    hiredAt: canViewContractDetails && trackingProject?.acceptedAt ? formatDate(trackingProject.acceptedAt) : undefined,
     jobDate: formatDate(job.jobDate),
     deadline: formatDate(job.deadline),
     budget:
@@ -221,13 +225,15 @@ export async function fetchJobDossierData(
         ? clientName
         : viewerRole === "PROFESSIONAL" && proName
           ? proName
-          : "Klick-Pro Administrator",
+          : viewerRole === "ADMIN"
+            ? "Klick-Pro Administrator"
+            : "Bidder Copy",
     client: {
       name: clientName,
       role: "Client",
       email: isAdmin || isOwner ? job.user.email : undefined,
       phone: isAdmin || isOwner ? job.user.phone || undefined : undefined,
-      location: job.user.address || undefined,
+      location: isAdmin || isOwner ? job.user.address || undefined : undefined,
     },
     professional: proUser
       ? {
@@ -239,9 +245,9 @@ export async function fetchJobDossierData(
           phone: isAdmin || isAssignedPro ? proUser.phone || undefined : undefined,
         }
       : undefined,
-    projectStatus: trackingProject?.status,
-    projectProgress: trackingProject ? `${trackingProject.progress}%` : undefined,
-    completedAt: formatDate(trackingProject?.completedAt),
+    projectStatus: canViewContractDetails ? trackingProject?.status : undefined,
+    projectProgress: canViewContractDetails && trackingProject ? `${trackingProject.progress}%` : undefined,
+    completedAt: canViewContractDetails ? formatDate(trackingProject?.completedAt) : undefined,
     proposals,
     negotiations: visibleNegotiations,
     milestones,
@@ -356,12 +362,16 @@ export async function fetchBatchJobDossierData(
     const trackingProject = job.projectTrackings[0];
     const isAssignedPro = trackingProject?.professionalId === session.userId;
     const hasSubmittedProposal = job.projectRequests.some((r) => r.professionalId === session.userId);
+    const canViewContractDetails = isOwner || isAdmin || isAssignedPro;
 
-    if (!isOwner && !isAdmin && !isAssignedPro && !hasSubmittedProposal) {
+    if (!canViewContractDetails && (!hasSubmittedProposal || Boolean(trackingProject))) {
       continue;
     }
 
-    const review = trackingProject ? reviewByTrackingId.get(trackingProject.id) : undefined;
+    const review =
+      trackingProject && canViewContractDetails
+        ? reviewByTrackingId.get(trackingProject.id)
+        : undefined;
     const reviewsData = review
       ? {
           clientRating: review.rating ? String(review.rating) : undefined,
@@ -401,29 +411,32 @@ export async function fetchBatchJobDossierData(
       }
     }
 
-    const milestones: DossierMilestone[] = trackingProject?.milestones?.length
-      ? trackingProject.milestones.map((m, idx) => ({
-          number: idx + 1,
-          title: m.title,
-          amount: formatMoney(m.amount),
-          status: m.status,
-          dueDate: formatDate(m.dueDate),
-          approvedAt: formatDate(m.approvedAt),
-          description: m.description || undefined,
-          validityDays: m.validityDays ?? undefined,
-          releaseAt: m.releaseAt ? formatDate(m.releaseAt) : undefined,
-          paymentStatus: m.autoReleaseStatus || m.status,
-        }))
-      : job.milestones.map((m, idx) => ({
-          number: idx + 1,
-          title: m.title,
-          amount: m.amount != null ? formatMoney(m.amount) : `${m.percentage}%`,
-          percentage: `${m.percentage}%`,
-          status: "PLANNED",
-          description: m.description || undefined,
-        }));
+    const milestones: DossierMilestone[] =
+      canViewContractDetails && trackingProject?.milestones?.length
+        ? trackingProject.milestones.map((m, idx) => ({
+            number: idx + 1,
+            title: m.title,
+            amount: formatMoney(m.amount),
+            status: m.status,
+            dueDate: formatDate(m.dueDate),
+            approvedAt: formatDate(m.approvedAt),
+            description: m.description || undefined,
+            validityDays: m.validityDays ?? undefined,
+            releaseAt: m.releaseAt ? formatDate(m.releaseAt) : undefined,
+            paymentStatus: m.autoReleaseStatus || m.status,
+          }))
+        : job.milestones.map((m, idx) => ({
+            number: idx + 1,
+            title: m.title,
+            amount: m.amount != null ? formatMoney(m.amount) : `${m.percentage}%`,
+            percentage: `${m.percentage}%`,
+            status: "PLANNED",
+            description: m.description || undefined,
+          }));
 
-    const payments: DossierPayment[] = (trackingProject?.payments || []).map((p) => {
+    const payments: DossierPayment[] = (
+      canViewContractDetails ? trackingProject?.payments || [] : []
+    ).map((p) => {
       let displayAmount = formatMoney(p.amount);
       if (viewerRole === "PROFESSIONAL" && p.professionalPayoutAmount != null) {
         displayAmount = formatMoney(p.professionalPayoutAmount);
@@ -441,7 +454,7 @@ export async function fetchBatchJobDossierData(
     });
 
     const clientName = `${job.user.firstName} ${job.user.lastName}`.trim();
-    const proUser = trackingProject?.professional;
+    const proUser = canViewContractDetails ? trackingProject?.professional : undefined;
     const proName = proUser ? `${proUser.firstName} ${proUser.lastName}`.trim() : undefined;
 
     jobMap.set(job.id, {
@@ -453,7 +466,7 @@ export async function fetchBatchJobDossierData(
       timingType: job.timingType,
       urgency: job.urgency,
       postedAt: formatDate(job.createdAt),
-      hiredAt: trackingProject?.acceptedAt ? formatDate(trackingProject.acceptedAt) : undefined,
+      hiredAt: canViewContractDetails && trackingProject?.acceptedAt ? formatDate(trackingProject.acceptedAt) : undefined,
       jobDate: formatDate(job.jobDate),
       deadline: formatDate(job.deadline),
       budget:
@@ -470,13 +483,15 @@ export async function fetchBatchJobDossierData(
           ? clientName
           : viewerRole === "PROFESSIONAL" && proName
             ? proName
-            : "Klick-Pro Administrator",
+            : viewerRole === "ADMIN"
+              ? "Klick-Pro Administrator"
+              : "Bidder Copy",
       client: {
         name: clientName,
         role: "Client",
         email: isAdmin || isOwner ? job.user.email : undefined,
         phone: isAdmin || isOwner ? job.user.phone || undefined : undefined,
-        location: job.user.address || undefined,
+        location: isAdmin || isOwner ? job.user.address || undefined : undefined,
       },
       professional: proUser
         ? {
@@ -488,9 +503,9 @@ export async function fetchBatchJobDossierData(
             phone: isAdmin || isAssignedPro ? proUser.phone || undefined : undefined,
           }
         : undefined,
-      projectStatus: trackingProject?.status,
-      projectProgress: trackingProject ? `${trackingProject.progress}%` : undefined,
-      completedAt: formatDate(trackingProject?.completedAt),
+      projectStatus: canViewContractDetails ? trackingProject?.status : undefined,
+      projectProgress: canViewContractDetails && trackingProject ? `${trackingProject.progress}%` : undefined,
+      completedAt: canViewContractDetails ? formatDate(trackingProject?.completedAt) : undefined,
       proposals,
       negotiations: jobNegotiations,
       milestones,

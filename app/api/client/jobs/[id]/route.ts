@@ -295,10 +295,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     });
   } catch (error) {
     console.error("Failed to load job details:", error);
-    return NextResponse.json(
-      { error: error instanceof Error ? error.message : "Failed to load job." },
-      { status: 500 },
-    );
+    return NextResponse.json({ error: "Failed to load job." }, { status: 500 });
   }
 }
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -403,10 +400,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     return NextResponse.json({ job });
   } catch (error) {
     console.error("Failed to update job:", error);
-    return NextResponse.json(
-      { error: error instanceof Error ? error.message : "Failed to update job." },
-      { status: 500 },
-    );
+    return NextResponse.json({ error: "Failed to update job." }, { status: 500 });
   }
 }
 export async function DELETE(
@@ -425,9 +419,6 @@ export async function DELETE(
     return NextResponse.json({ ok: true });
   } catch (error) {
     console.error("Failed to delete job:", error);
-    return NextResponse.json(
-      { error: error instanceof Error ? error.message : "Failed to delete job." },
-      { status: 500 },
-    );
+    return NextResponse.json({ error: "Failed to delete job." }, { status: 500 });
   }
 }

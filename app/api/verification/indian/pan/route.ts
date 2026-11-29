@@ -54,9 +54,6 @@ export async function POST(request: NextRequest) {
       userId: current.userId,
       error: error instanceof Error ? error.message : "Unknown error",
     });
-    return NextResponse.json(
-      { error: error instanceof Error ? error.message : "PAN verification failed." },
-      { status: 500 },
-    );
+    return NextResponse.json({ error: "PAN verification failed." }, { status: 500 });
   }
 }

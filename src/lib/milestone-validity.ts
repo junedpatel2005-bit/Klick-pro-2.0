@@ -12,6 +12,41 @@ import {
 } from "@/lib/marketplace-notifications";
 import { emitRealtimeProjectUpdate } from "@/lib/realtime";
 
+const FUNDED_NON_WALLET_STATUSES = new Set(["FUNDED", "ESCROW", "CAPTURED", "AUTHORIZED_ESCROW"]);
+const SETTLEABLE_PAYMENT_STATUSES = new Set([
+  "FUNDED",
+  "ESCROW",
+  "CAPTURED",
+  "AUTHORIZED_ESCROW",
+  "COMPLETED",
+]);
+
+export function validateMilestonePaymentForAutoRelease(
+  milestoneId: number,
+  payment: { id: number; provider: string; status: string } | null | undefined,
+): { alreadyCompleted: boolean } {
+  if (!payment) {
+    throw new Error(`Milestone #${milestoneId} has no backing payment record; cannot release.`);
+  }
+  if (!SETTLEABLE_PAYMENT_STATUSES.has(payment.status)) {
+    throw new Error(
+      `Milestone #${milestoneId} payment status (${payment.status}) is not funded for release.`,
+    );
+  }
+  if (payment.status === "COMPLETED") {
+    return { alreadyCompleted: true };
+  }
+  if (payment.provider === "wallet" && payment.status !== "FUNDED") {
+    throw new Error(`Wallet milestone payment #${payment.id} is not funded (${payment.status}).`);
+  }
+  if (payment.provider !== "wallet" && !FUNDED_NON_WALLET_STATUSES.has(payment.status)) {
+    throw new Error(
+      `External milestone payment #${payment.id} (${payment.provider}) is not funded (${payment.status}).`,
+    );
+  }
+  return { alreadyCompleted: false };
+}
+
 /**
  * Checks for any milestones whose validity period has elapsed (now >= releaseAt),
  * verifies no active dispute is pending, and automatically releases funds to the professional.
@@ -96,32 +131,23 @@ export async function processMilestoneValidityReleases(trackingId?: number) {
           let clientChargeAmount = milestone.amount;
 
           const payment = milestone.payment;
-          if (payment && payment.provider === "wallet" && payment.status !== "COMPLETED") {
+          const { alreadyCompleted } = validateMilestonePaymentForAutoRelease(milestone.id, payment);
+
+          if (!alreadyCompleted && payment) {
             const commissionRate = await getPlatformCommissionRate();
-            const money = calculateMilestoneMoney(milestone.amount, commissionRate);
+            const baseAmount = payment.baseAmount > 0 ? payment.baseAmount : milestone.amount;
+            const money = calculateMilestoneMoney(baseAmount, commissionRate);
             payoutAmount = money.professionalPayoutAmount;
             commissionAmount = money.adminNetAmount;
-            clientChargeAmount = money.clientChargeAmount;
+            clientChargeAmount = payment.amount > 0 ? payment.amount : money.clientChargeAmount;
 
-            // Step 1: If not already held in escrow, debit from client wallet (no negative overdraft)
-            if (payment.status !== "FUNDED") {
-              await fundMilestoneFromWallet(tx, {
-                paymentId: payment.id,
-                clientId: milestone.clientId,
-                professionalId: milestone.professionalId,
-                baseAmount: milestone.amount,
-                milestoneId: milestone.id,
-                customCommissionRate: commissionRate,
-                allowNegativeBalance: false,
-              });
-            }
-
-            // Step 2: Release from platform escrow to professional wallet
+            // Settle funds into professional wallet idempotently for both wallet-escrow
+            // and verified non-wallet (e.g. Razorpay) funded payments.
             await releaseMilestoneToProfessional(tx, {
               paymentId: payment.id,
               clientId: milestone.clientId,
               professionalId: milestone.professionalId,
-              baseAmount: milestone.amount,
+              baseAmount,
               milestoneId: milestone.id,
               customCommissionRate: commissionRate,
             });
@@ -130,16 +156,16 @@ export async function processMilestoneValidityReleases(trackingId?: number) {
               where: { id: payment.id },
               data: {
                 status: "COMPLETED",
-                capturedAt: new Date(),
+                capturedAt: payment.capturedAt ?? new Date(),
                 professionalPayoutAmount: money.professionalPayoutAmount,
                 commissionAmount: money.professionalFeeAmount,
                 adminNetAmount: money.adminNetAmount,
               },
             });
           } else if (payment) {
-            payoutAmount = payment.professionalPayoutAmount ?? milestone.amount;
+            payoutAmount = payment.professionalPayoutAmount || milestone.amount;
             commissionAmount = payment.adminNetAmount ?? payment.commissionAmount ?? 0;
-            clientChargeAmount = payment.amount ?? milestone.amount;
+            clientChargeAmount = payment.amount || milestone.amount;
           }
 
           await tx.projectMilestone.update({
@@ -163,30 +189,41 @@ export async function processMilestoneValidityReleases(trackingId?: number) {
             },
           });
 
-          await tx.projectTransaction.create({
-            data: {
+          const existingReleaseTx = await tx.projectTransaction.findFirst({
+            where: {
               trackingId: milestone.trackingId,
               milestoneId: milestone.id,
-              clientId: milestone.clientId,
-              professionalId: milestone.professionalId,
-              amount: milestone.amount,
-              currency: "INR",
               type: "WALLET_MILESTONE_RELEASED",
-              status: "COMPLETED",
-              description: `Milestone validity period ended (${milestone.validityDays} days). Auto-released: ${milestone.title}`,
             },
+            select: { id: true },
           });
 
-          await tx.projectTimelineEvent.create({
-            data: {
-              trackingId: milestone.trackingId,
-              actorId: milestone.professionalId,
-              actorRole: "SYSTEM",
-              type: "MILESTONE_PAID",
-              title: "Milestone payment released",
-              description: `Funds for milestone "${milestone.title}" have been automatically released to the professional following the ${milestone.validityDays}-day inspection validity period.`,
-            },
-          });
+          if (!existingReleaseTx) {
+            await tx.projectTransaction.create({
+              data: {
+                trackingId: milestone.trackingId,
+                milestoneId: milestone.id,
+                clientId: milestone.clientId,
+                professionalId: milestone.professionalId,
+                amount: milestone.amount,
+                currency: "INR",
+                type: "WALLET_MILESTONE_RELEASED",
+                status: "COMPLETED",
+                description: `Milestone validity period ended (${milestone.validityDays} days). Auto-released: ${milestone.title}`,
+              },
+            });
+
+            await tx.projectTimelineEvent.create({
+              data: {
+                trackingId: milestone.trackingId,
+                actorId: milestone.professionalId,
+                actorRole: "SYSTEM",
+                type: "MILESTONE_PAID",
+                title: "Milestone payment released",
+                description: `Funds for milestone "${milestone.title}" have been automatically released to the professional following the ${milestone.validityDays}-day inspection validity period.`,
+              },
+            });
+          }
 
           return {
             paymentId: payment?.id,

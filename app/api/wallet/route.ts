@@ -279,8 +279,8 @@ import {
   createBankFundAccount,
   createUpiFundAccount,
   createRazorpayXPayout,
+  isRazorpayXConfigured,
   validateUpiVpa,
-  verifyUpiVpaViaNpci,
   validateIfsc,
   validateAccountNumber,
 } from "@/lib/razorpayx";
@@ -294,7 +294,7 @@ export async function POST(request: NextRequest) {
   const parsed = z
     .object({
       amount: z.number().int().positive(),
-      destinationType: z.enum(["BANK", "CARD", "UPI"]).default("BANK"),
+      destinationType: z.enum(["BANK", "UPI"]).default("BANK"),
       destinationLabel: z.string().trim().min(2).max(1000),
       saveDetails: z.boolean().optional().default(false),
       accountHolder: z.string().trim().optional(),
@@ -461,75 +461,29 @@ export async function POST(request: NextRequest) {
 
   const autoWithdrawal = await isAutoWithdrawalEnabled();
 
-  // Phase 1: Atomically verify available balance and process withdrawal (COMPLETED if Auto-Pay ON, PENDING if OFF)
-  let withdrawal;
+  // Always reserve pendingBalance first inside a transaction with status PENDING.
+  // Never generate synthetic UTRs or mark COMPLETED without verified real payout evidence.
+  let withdrawal: Awaited<ReturnType<typeof db.projectWithdrawal.create>>;
   try {
     withdrawal = await db.$transaction(async (tx) => {
-      let created;
-      if (autoWithdrawal) {
-        // Auto-Pay is ON: directly deduct balance and mark COMPLETED immediately without manual admin approval
-        const deducted = await tx.$executeRaw(
-          Prisma.sql`UPDATE wallets
-            SET balance = balance - ${parsed.data.amount}
-            WHERE id = ${wallet.id}
-              AND balance - pending_balance >= ${parsed.data.amount}`,
-        );
-        if (deducted !== 1) throw new Error("Withdrawal amount exceeds your available balance.");
+      const reserved = await tx.$executeRaw(
+        Prisma.sql`UPDATE wallets
+          SET pending_balance = pending_balance + ${parsed.data.amount}
+          WHERE id = ${wallet.id}
+            AND balance - pending_balance >= ${parsed.data.amount}`,
+      );
+      if (reserved !== 1) throw new Error("Withdrawal amount exceeds your available balance.");
 
-        const autoUtr = `KP${Date.now()}${Math.floor(1000 + Math.random() * 9000)}`;
-
-        created = await tx.projectWithdrawal.create({
-          data: {
-            professionalId: session.userId,
-            amount: parsed.data.amount,
-            destinationType: destinationType,
-            destinationLabel: structuredDestination,
-            status: "COMPLETED",
-            payoutMode: destinationType === "UPI" ? "UPI" : "IMPS",
-            utr: autoUtr,
-          },
-        });
-
-        // Record completed transaction ledger row
-        await tx.walletTransaction.create({
-          data: {
-            walletId: wallet.id,
-            amount: -parsed.data.amount,
-            type: "WITHDRAWAL",
-            status: "COMPLETED",
-            description: `Withdrawal of ₹${parsed.data.amount.toLocaleString(
-              "en-IN",
-            )} transferred via Instant ${destinationType === "UPI" ? "UPI" : "IMPS"} (Auto-Pay)`,
-            idempotencyKey: `auto-payout-${created.id}`,
-            metadataJson: JSON.stringify({
-              withdrawalId: created.id,
-              destinationType: destinationType,
-              destinationLabel: structuredDestination,
-              utr: autoUtr,
-            }),
-          },
-        });
-      } else {
-        // Auto-Pay is OFF: reserve funds and set status to PENDING for admin review
-        const reserved = await tx.$executeRaw(
-          Prisma.sql`UPDATE wallets
-            SET pending_balance = pending_balance + ${parsed.data.amount}
-            WHERE id = ${wallet.id}
-              AND balance - pending_balance >= ${parsed.data.amount}`,
-        );
-        if (reserved !== 1) throw new Error("Withdrawal amount exceeds your available balance.");
-
-        created = await tx.projectWithdrawal.create({
-          data: {
-            professionalId: session.userId,
-            amount: parsed.data.amount,
-            destinationType: destinationType,
-            destinationLabel: structuredDestination,
-            status: "PENDING",
-            payoutMode: destinationType === "UPI" ? "UPI" : "IMPS",
-          },
-        });
-      }
+      const created = await tx.projectWithdrawal.create({
+        data: {
+          professionalId: session.userId,
+          amount: parsed.data.amount,
+          destinationType: destinationType,
+          destinationLabel: structuredDestination,
+          status: "PENDING",
+          payoutMode: destinationType === "UPI" ? "UPI" : "IMPS",
+        },
+      });
 
       // Optional: Save to linked accounts for future 1-click requests
       if (parsed.data.saveDetails) {
@@ -598,21 +552,123 @@ export async function POST(request: NextRequest) {
       return created;
     });
 
+    // Only attempt automated payout dispatch when RazorpayX payout rails are configured.
+    // Otherwise, keep the withdrawal in PENDING for admin processing.
+    if (autoWithdrawal && isRazorpayXConfigured()) {
+      try {
+        const contactId =
+          user.razorpayContactId ||
+          (await getOrCreateRazorpayXContact({
+            userId: user.id,
+            name: userName || `User #${user.id}`,
+            email: user.email,
+            phone: user.phone,
+          }));
+        if (!user.razorpayContactId) {
+          await db.user.update({
+            where: { id: user.id },
+            data: { razorpayContactId: contactId },
+          });
+        }
+
+        const fundAccountId =
+          destinationType === "UPI"
+            ? await createUpiFundAccount({ contactId, upiId })
+            : await createBankFundAccount({
+                contactId,
+                accountHolder: accountHolder || userName || `User #${user.id}`,
+                accountNumber: cleanAccForDest,
+                ifsc,
+              });
+
+        const payout = await createRazorpayXPayout({
+          fundAccountId,
+          amountRupees: parsed.data.amount,
+          mode: destinationType === "UPI" ? "UPI" : "IMPS",
+          referenceId: `wd_${withdrawal.id}`,
+          narration: "KlickPro Withdrawal",
+        });
+
+        const hasVerifiedEvidence =
+          !payout.simulated && payout.status === "processed" && Boolean(payout.utr?.trim());
+
+        if (payout.status !== "failed") {
+          withdrawal = await db.$transaction(async (tx) => {
+            const nextStatus = hasVerifiedEvidence ? "COMPLETED" : "PROCESSING";
+            const claimed = await tx.projectWithdrawal.updateMany({
+              where: { id: withdrawal.id, status: "PENDING" },
+              data: {
+                status: nextStatus,
+                providerTransferId: payout.id,
+                utr: hasVerifiedEvidence ? payout.utr : null,
+                processedAt: hasVerifiedEvidence ? new Date() : null,
+              },
+            });
+            if (claimed.count !== 1) {
+              return tx.projectWithdrawal.findUniqueOrThrow({ where: { id: withdrawal.id } });
+            }
+
+            const deducted = await tx.wallet.updateMany({
+              where: {
+                id: wallet.id,
+                balance: { gte: parsed.data.amount },
+                pendingBalance: { gte: parsed.data.amount },
+              },
+              data: {
+                balance: { decrement: parsed.data.amount },
+                pendingBalance: { decrement: parsed.data.amount },
+              },
+            });
+            if (deducted.count !== 1) {
+              throw new Error("Wallet reservation could not be consumed.");
+            }
+
+            await tx.walletTransaction.create({
+              data: {
+                walletId: wallet.id,
+                amount: -parsed.data.amount,
+                type: "WITHDRAWAL",
+                status: nextStatus,
+                description: hasVerifiedEvidence
+                  ? `Withdrawal of ₹${parsed.data.amount.toLocaleString("en-IN")} transferred via ${payout.mode}`
+                  : `Withdrawal of ₹${parsed.data.amount.toLocaleString("en-IN")} processing via RazorpayX (${payout.mode})`,
+                idempotencyKey: `payout-${withdrawal.id}`,
+                providerReference: payout.id,
+                metadataJson: JSON.stringify({
+                  withdrawalId: withdrawal.id,
+                  payoutId: payout.id,
+                  utr: payout.utr,
+                }),
+              },
+            });
+
+            return tx.projectWithdrawal.findUniqueOrThrow({ where: { id: withdrawal.id } });
+          });
+        }
+      } catch (autoErr) {
+        console.warn("wallet.autoWithdrawal.deferred_to_admin", {
+          withdrawalId: withdrawal.id,
+          error: autoErr instanceof Error ? autoErr.message : String(autoErr),
+        });
+      }
+    }
+
     const destinationSummary =
       destinationType === "UPI"
         ? `UPI (${upiId})`
         : `${bankName ? capitalizeWords(bankName) : "Bank"} ••••${cleanAccForDest.slice(-4)}`;
 
+    const isCompletedNow = withdrawal.status === "COMPLETED";
     void notifyWithdrawalReceipt({
       userId: session.userId,
       withdrawalId: withdrawal.id,
-      status: autoWithdrawal ? "COMPLETED" : "REQUESTED",
+      status: isCompletedNow ? "COMPLETED" : "REQUESTED",
       amount: parsed.data.amount,
       destination: destinationSummary,
       utr: withdrawal.utr,
     }).catch(() => undefined);
 
-    if (!autoWithdrawal) {
+    if (withdrawal.status === "PENDING") {
       // Notify all active admins that a withdrawal request is pending their approval
       const { notifyRole } = await import("@/lib/marketplace-notifications");
       const senderName = userName || `User #${session.userId}`;
@@ -640,13 +696,18 @@ export async function POST(request: NextRequest) {
       ? `UPI ID (${upiId})`
       : `Bank Account (${bankName || "Bank"}, ending in ${accountNumber.slice(-4)})`;
 
-  const responseMessage = autoWithdrawal
-    ? `Withdrawal of ₹${parsed.data.amount.toLocaleString(
-        "en-IN",
-      )} transferred automatically to your ${destinationText}! UTR: ${withdrawal.utr}`
-    : `Withdrawal request of ₹${parsed.data.amount.toLocaleString(
-        "en-IN",
-      )} to ${destinationText} submitted successfully! Your request has been forwarded to Admin for approval in the Finance portal.`;
+  const responseMessage =
+    withdrawal.status === "COMPLETED"
+      ? `Withdrawal of ₹${parsed.data.amount.toLocaleString(
+          "en-IN",
+        )} transferred to your ${destinationText}! UTR: ${withdrawal.utr}`
+      : withdrawal.status === "PROCESSING"
+        ? `Withdrawal of ₹${parsed.data.amount.toLocaleString(
+            "en-IN",
+          )} to ${destinationText} is processing via bank rails.`
+        : `Withdrawal request of ₹${parsed.data.amount.toLocaleString(
+            "en-IN",
+          )} to ${destinationText} submitted successfully! Your request has been forwarded to Admin for approval in the Finance portal.`;
 
   return NextResponse.json(
     {

@@ -340,7 +340,7 @@ export async function getBackendDashboardHtml(req, options = {}) {
           </tr>
           <tr>
             <td><span class="badge badge-get">GET</span></td>
-            <td><a href="/api/backend-status" target="_blank" class="code-path">/api/backend-status</a></td>
+            <td><a href="/api/backend-status" target="_blank" rel="noopener noreferrer" class="code-path">/api/backend-status</a></td>
             <td>Health Check</td>
             <td>Live JSON health metrics (DB connectivity, uptime, memory)</td>
           </tr>

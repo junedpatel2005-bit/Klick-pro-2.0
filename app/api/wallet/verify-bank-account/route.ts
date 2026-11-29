@@ -93,6 +93,16 @@ export async function POST(request: NextRequest) {
 }
 
 export async function GET(request: NextRequest) {
+  const user = await sessionFrom(request);
+  if (!user) {
+    return NextResponse.json({ error: "Please sign in first." }, { status: 401 });
+  }
+  if (!rateLimit(`ifsc-lookup:${user.userId}`, 60, 60_000)) {
+    return NextResponse.json(
+      { error: "Too many bank directory requests. Please wait a moment." },
+      { status: 429 },
+    );
+  }
   try {
     const ifsc = request.nextUrl.searchParams.get("ifsc");
     const bank = request.nextUrl.searchParams.get("bank");

@@ -14,6 +14,19 @@ export {
   calculateMilestoneMoney,
 } from "@/lib/payment-fees";
 
+export class InsufficientBalanceError extends Error {
+  public readonly code = "INSUFFICIENT_BALANCE" as const;
+  public readonly requiredAmount: number;
+  public readonly availableBalance: number;
+
+  constructor(requiredAmount: number, availableBalance: number, message = "Insufficient wallet balance.") {
+    super(message);
+    this.name = "InsufficientBalanceError";
+    this.requiredAmount = requiredAmount;
+    this.availableBalance = availableBalance;
+  }
+}
+
 type LedgerClient = Prisma.TransactionClient;
 
 export async function ensureWallet(userId: number) {
@@ -69,7 +82,9 @@ async function recordTransaction(
         where: { id: wallet.id, balance: { gte: Math.abs(input.amount) } },
         data: { balance: { decrement: Math.abs(input.amount) } },
       });
-      if (result.count !== 1) throw new Error("Insufficient wallet balance.");
+      if (result.count !== 1) {
+        throw new InsufficientBalanceError(Math.abs(input.amount), wallet.balance);
+      }
     }
   } else if (input.amount > 0) {
     await tx.wallet.update({

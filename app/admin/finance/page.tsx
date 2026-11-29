@@ -817,7 +817,16 @@ export default function AdminFinancePage() {
   }
 
   function promptApproveWithUtr(withdrawalId: number) {
-    handleWithdrawalStatus(withdrawalId, "COMPLETED");
+    const enteredUtr = window.prompt(
+      `Enter the verified Bank / UPI UTR reference number for withdrawal #${withdrawalId}:`,
+    );
+    if (enteredUtr === null) return;
+    const trimmedUtr = enteredUtr.trim();
+    if (trimmedUtr.length < 4) {
+      toast.error("Please enter a valid verified Bank/UPI UTR reference number.");
+      return;
+    }
+    handleWithdrawalStatus(withdrawalId, "COMPLETED", undefined, trimmedUtr);
   }
 
   function promptRejectWithdrawal(w: Withdrawal) {
@@ -848,7 +857,7 @@ export default function AdminFinancePage() {
       if (!res.ok) throw new Error("Failed to update commission setting.");
       toast.success(
         nextVal
-          ? `Platform Commission turned ON (${data?.commissionRate ? Math.round(data.commissionRate * 100) : 10}%). Commission will be deducted from milestone payouts.`
+          ? `Platform Commission turned ON (${data?.commissionRate ? Math.round(data.commissionRate * 100) : 0}%). Commission will be deducted from milestone payouts.`
           : "Platform Commission turned OFF. Zero commission cut: 100% full payout to professionals."
       );
       await fetchFinance();
@@ -3100,7 +3109,7 @@ function GenericActivityDrawer({
                   <span className="font-bold text-slate-900">{formatMoney(item.clientPaid)}</span>
                 </div>
               )}
-              {item.adminNet !== null && item.adminNet !== undefined && (
+              {item.adminNet !== null && item.adminNet !== undefined && item.adminNet > 0 && (
                 <div className="flex justify-between items-center py-1 border-b border-slate-100">
                   <span className="text-slate-500">Platform Net:</span>
                   <span className="font-bold text-emerald-700">+{formatMoney(item.adminNet)}</span>
@@ -3378,7 +3387,7 @@ function FinanceHelpDrawer({
                       : "bg-slate-100 text-slate-700 border-slate-200"
                   }`}
                 >
-                  {commissionEnabled ? `Active (${commissionRate ? Math.round(commissionRate * 100) : 10}%)` : "Disabled (₹0 Fee / 100% to Professional)"}
+                  {commissionEnabled ? `Active (${commissionRate ? Math.round(commissionRate * 100) : 0}%)` : "Disabled (₹0 Fee / 100% to Professional)"}
                 </span>
               </div>
               <p className="mt-2 text-xs text-slate-600 leading-relaxed">

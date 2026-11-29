@@ -16,7 +16,10 @@ const profileSchema = z.object({
     .max(2048)
     .refine(
       (val) =>
-        !val || val.startsWith("/") || val.startsWith("http://") || val.startsWith("https://"),
+        !val ||
+        (val.startsWith("/") && !val.startsWith("//") && !val.includes("\\")) ||
+        val.startsWith("http://") ||
+        val.startsWith("https://"),
       "Enter a valid photo URL.",
     )
     .optional()

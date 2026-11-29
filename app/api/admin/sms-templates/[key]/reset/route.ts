@@ -59,7 +59,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   } catch (error) {
     console.error("Failed to reset SMS template:", error);
     return NextResponse.json(
-      { error: "Failed to reset template.", details: String(error) },
+      { error: "Failed to reset template." },
       { status: 500 },
     );
   }

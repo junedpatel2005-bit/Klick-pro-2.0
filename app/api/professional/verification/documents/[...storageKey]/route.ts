@@ -15,6 +15,9 @@ const contentTypes: Record<string, string> = {
   ".webp": "image/webp",
 };
 
+const VERIFICATION_STORAGE_KEY_REGEX =
+  /^verification\/(\d+)\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(pdf|jpe?g|png|webp)$/i;
+
 export async function GET(
   request: NextRequest,
   context: { params: Promise<{ storageKey: string[] }> },
@@ -25,14 +28,21 @@ export async function GET(
 
     const session = await verifySession(token);
     const { storageKey: segments } = await context.params;
-    const storageKey = segments.join("/");
-    if (!storageKey.startsWith("verification/")) {
+    if (
+      !Array.isArray(segments) ||
+      segments.some((segment) => segment === "." || segment === ".." || /[\\\0]/.test(segment))
+    ) {
       return NextResponse.json({ error: "Document not found." }, { status: 404 });
     }
-    const ownDocumentPrefix = `verification/${session.userId}/`;
+    const storageKey = segments.join("/");
+    const keyMatch = storageKey.match(VERIFICATION_STORAGE_KEY_REGEX);
+    if (!keyMatch) {
+      return NextResponse.json({ error: "Document not found." }, { status: 404 });
+    }
+    const ownerId = Number(keyMatch[1]);
     if (
       session.role !== "ADMIN" &&
-      (session.role !== "PROFESSIONAL" || !storageKey.startsWith(ownDocumentPrefix))
+      (session.role !== "PROFESSIONAL" || ownerId !== session.userId)
     ) {
       return NextResponse.json({ error: "You cannot access this document." }, { status: 403 });
     }
@@ -52,6 +62,7 @@ export async function GET(
       headers: {
         "Cache-Control": "private, no-store",
         "Content-Disposition": `inline; filename="${fileName}"`,
+        "X-Content-Type-Options": "nosniff",
         "Content-Type":
           contentTypes[path.extname(fileName).toLowerCase()] ?? "application/octet-stream",
       },

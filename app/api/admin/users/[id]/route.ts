@@ -7,16 +7,37 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   const token = request.cookies.get(sessionCookie)?.value;
   if (!token) return NextResponse.json({ error: "Admin access required." }, { status: 401 });
   try {
-    if ((await verifySession(token)).role !== "ADMIN")
+    const adminSession = await verifySession(token);
+    if (adminSession.role !== "ADMIN")
       return NextResponse.json({ error: "Admin access required." }, { status: 403 });
     const rawBody = await request.json().catch(() => null);
     const body = z.object({ isActive: z.boolean() }).safeParse(rawBody);
     const { id } = await params;
-    if (!body.success || !Number.isInteger(Number(id)))
+    const targetUserId = Number(id);
+    if (!body.success || !Number.isInteger(targetUserId) || targetUserId <= 0)
       return NextResponse.json({ error: "Invalid account update." }, { status: 400 });
+    if (targetUserId === adminSession.userId && !body.data.isActive) {
+      return NextResponse.json(
+        { error: "Administrators cannot deactivate their own account." },
+        { status: 400 },
+      );
+    }
+    const targetUser = await db.user.findUnique({
+      where: { id: targetUserId },
+      select: { id: true, role: true },
+    });
+    if (!targetUser) {
+      return NextResponse.json({ error: "User not found." }, { status: 404 });
+    }
+    if (targetUser.role === "ADMIN" && !body.data.isActive) {
+      return NextResponse.json(
+        { error: "Administrator accounts cannot be deactivated here." },
+        { status: 403 },
+      );
+    }
     const user = await db.$transaction(async (transaction) => {
       const updated = await transaction.user.update({
-        where: { id: Number(id) },
+        where: { id: targetUserId },
         data: { isActive: body.data.isActive },
         select: { id: true, isActive: true },
       });
@@ -41,12 +62,32 @@ export async function DELETE(
   const token = request.cookies.get(sessionCookie)?.value;
   if (!token) return NextResponse.json({ error: "Admin access required." }, { status: 401 });
   try {
-    if ((await verifySession(token)).role !== "ADMIN")
+    const adminSession = await verifySession(token);
+    if (adminSession.role !== "ADMIN")
       return NextResponse.json({ error: "Admin access required." }, { status: 403 });
     const { id } = await params;
     const userId = Number(id);
-    if (!Number.isInteger(userId))
+    if (!Number.isInteger(userId) || userId <= 0)
       return NextResponse.json({ error: "Invalid user." }, { status: 400 });
+    if (userId === adminSession.userId) {
+      return NextResponse.json(
+        { error: "Administrators cannot delete their own account." },
+        { status: 400 },
+      );
+    }
+    const targetUser = await db.user.findUnique({
+      where: { id: userId },
+      select: { id: true, role: true },
+    });
+    if (!targetUser) {
+      return NextResponse.json({ error: "User not found." }, { status: 404 });
+    }
+    if (targetUser.role === "ADMIN") {
+      return NextResponse.json(
+        { error: "Administrator accounts cannot be deleted here." },
+        { status: 403 },
+      );
+    }
     await db.user.delete({ where: { id: userId } });
     return NextResponse.json({ ok: true });
   } catch {

@@ -138,7 +138,7 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
   } catch (error) {
     console.error("Failed saving email template override:", error);
     return NextResponse.json(
-      { error: "Failed to save template override.", details: String(error) },
+      { error: "Failed to save template override." },
       { status: 500 },
     );
   }

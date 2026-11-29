@@ -115,8 +115,9 @@ export async function GET(
   const trackingProject = job.projectTrackings[0];
   const isAssignedPro = trackingProject?.professionalId === session.userId;
   const hasSubmittedProposal = job.projectRequests.some((r) => r.professionalId === session.userId);
+  const canViewContractDetails = isOwner || isAdmin || isAssignedPro;
 
-  if (!isOwner && !isAdmin && !isAssignedPro && !hasSubmittedProposal) {
+  if (!canViewContractDetails && (!hasSubmittedProposal || Boolean(trackingProject))) {
     return NextResponse.json(
       { error: "Access denied to export this job record." },
       { status: 403 },
@@ -132,9 +133,9 @@ export async function GET(
     orderBy: { createdAt: "asc" },
   });
 
-  // Reviews if completed
+  // Reviews if completed (only visible to owner, assigned pro, or admin)
   let reviewsData;
-  if (trackingProject) {
+  if (trackingProject && canViewContractDetails) {
     const review = await db.projectReview.findUnique({
       where: { trackingId: trackingProject.id },
     });
@@ -178,28 +179,31 @@ export async function GET(
       createdAt: formatDate(n.createdAt),
     }));
 
-  // Resolve milestones (prefer ProjectTracking milestones if present, else ClientJobMilestone)
-  const milestones: DossierMilestone[] = trackingProject?.milestones?.length
-    ? trackingProject.milestones.map((m, idx) => ({
-        number: idx + 1,
-        title: m.title,
-        amount: formatMoney(m.amount),
-        status: m.status,
-        dueDate: formatDate(m.dueDate),
-        approvedAt: formatDate(m.approvedAt),
-        description: m.description || undefined,
-      }))
-    : job.milestones.map((m, idx) => ({
-        number: idx + 1,
-        title: m.title,
-        amount: m.amount != null ? formatMoney(m.amount) : `${m.percentage}%`,
-        percentage: `${m.percentage}%`,
-        status: "PLANNED",
-        description: m.description || undefined,
-      }));
+  // Resolve milestones (prefer ProjectTracking milestones when authorized, else planned milestones)
+  const milestones: DossierMilestone[] =
+    canViewContractDetails && trackingProject?.milestones?.length
+      ? trackingProject.milestones.map((m, idx) => ({
+          number: idx + 1,
+          title: m.title,
+          amount: formatMoney(m.amount),
+          status: m.status,
+          dueDate: formatDate(m.dueDate),
+          approvedAt: formatDate(m.approvedAt),
+          description: m.description || undefined,
+        }))
+      : job.milestones.map((m, idx) => ({
+          number: idx + 1,
+          title: m.title,
+          amount: m.amount != null ? formatMoney(m.amount) : `${m.percentage}%`,
+          percentage: `${m.percentage}%`,
+          status: "PLANNED",
+          description: m.description || undefined,
+        }));
 
-  // Payments
-  const payments: DossierPayment[] = (trackingProject?.payments || []).map((p) => {
+  // Payments (only visible to owner, assigned pro, or admin)
+  const payments: DossierPayment[] = (
+    canViewContractDetails ? trackingProject?.payments || [] : []
+  ).map((p) => {
     let displayAmount = formatMoney(p.amount);
     if (viewerRole === "PROFESSIONAL" && p.professionalPayoutAmount != null) {
       displayAmount = formatMoney(p.professionalPayoutAmount);
@@ -217,7 +221,7 @@ export async function GET(
   });
 
   const clientName = `${job.user.firstName} ${job.user.lastName}`.trim();
-  const proUser = trackingProject?.professional;
+  const proUser = canViewContractDetails ? trackingProject?.professional : undefined;
   const proName = proUser ? `${proUser.firstName} ${proUser.lastName}`.trim() : undefined;
 
   const dossierData: JobDossierData = {

@@ -1016,7 +1016,7 @@ export function AppHeader({
           type="button"
           id="header-notification-bell"
           onClick={() => setNotificationOpen((prev) => !prev)}
-          className={`relative grid h-9 w-9 place-items-center rounded-lg transition-colors ${
+          className={`relative grid h-10 w-10 place-items-center rounded-lg transition-colors ${
             notificationOpen
               ? "bg-muted text-foreground"
               : "text-foreground/80 hover:bg-muted hover:text-foreground"
@@ -1037,7 +1037,7 @@ export function AppHeader({
         </button>
 
         {notificationOpen && (
-          <div className="absolute right-0 top-11 z-50 w-80 sm:w-96 rounded-2xl border border-border bg-card shadow-xl overflow-hidden animate-in fade-in-0 zoom-in-95 duration-150">
+          <div className="absolute right-0 top-12 z-50 w-[min(22rem,calc(100vw-1.5rem))] sm:w-96 rounded-2xl border border-border bg-card shadow-xl overflow-hidden animate-in fade-in-0 zoom-in-95 duration-150">
             <div className="flex items-center justify-between border-b border-border/80 px-4 py-3 bg-muted/40">
               <div className="flex items-center gap-2">
                 <span className="text-sm font-semibold text-foreground">Notifications</span>

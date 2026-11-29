@@ -60,10 +60,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ profile });
   } catch (error) {
     console.error("Failed to load professional profile:", error);
-    return NextResponse.json(
-      { error: error instanceof Error ? error.message : "Failed to load profile." },
-      { status: 500 },
-    );
+    return NextResponse.json({ error: "Failed to load profile." }, { status: 500 });
   }
 }
 
@@ -118,9 +115,6 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ profile });
   } catch (error) {
     console.error("Failed to save professional profile:", error);
-    return NextResponse.json(
-      { error: error instanceof Error ? error.message : "Failed to save profile." },
-      { status: 500 },
-    );
+    return NextResponse.json({ error: "Failed to save profile." }, { status: 500 });
   }
 }

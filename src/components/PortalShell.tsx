@@ -119,7 +119,7 @@ export function PortalShell({
             <button
               type="button"
               onClick={() => router.back()}
-              className="mb-5 inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
+              className="mb-5 inline-flex min-h-[40px] items-center gap-1.5 rounded-lg px-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
             >
               <ArrowLeft className="h-4 w-4" />
               Back
@@ -131,7 +131,12 @@ export function PortalShell({
           {children}
         </main>
       </div>
-      <AppMobileNavigation items={mobileItems} pathname={pathname} />
+      <AppMobileNavigation
+        items={mobileItems}
+        allItems={items}
+        pathname={pathname}
+        user={navigationUser}
+      />
     </div>
   );
 }

@@ -108,7 +108,7 @@ model ServiceCategory {
   segment           String            @default("RESIDENTIAL")
   parentId          Int?              @map("parent_id")
   services          Service[]
-  parent            ServiceCategory?  @relation("CategoryHierarchy", fields: [parentId], references: [id], onDelete: Cascade)
+  parent            ServiceCategory?  @relation("CategoryHierarchy", fields: [parentId], references: [id], onDelete: Restrict)
   children          ServiceCategory[] @relation("CategoryHierarchy")
   professionalUsers User[]            @relation("ProfessionalPrimaryCategory")
 
@@ -187,6 +187,14 @@ model User {
   personaVerifications                PersonaVerification[]
   sessions                            Session[]
   linkedAccounts                      UserLinkedAccount[]
+  wallet                              Wallet?
+  projectWithdrawals                  ProjectWithdrawal[]
+  clientInvoices                      Invoice[]                 @relation("InvoiceClient")
+  professionalInvoices                Invoice[]                 @relation("InvoiceProfessional")
+  reportedDisputes                    ProjectDispute[]          @relation("DisputeReporter")
+  clientDisputes                      ProjectDispute[]          @relation("DisputeClient")
+  professionalDisputes                ProjectDispute[]          @relation("DisputeProfessional")
+  decidedDisputes                     ProjectDispute[]          @relation("DisputeDecider")
 
   @@index([professionalState, professionalDistrict])
   @@index([professionalCategoryId])
@@ -207,20 +215,20 @@ model Session {
 }
 
 model ClientProfile {
-  id              Int                  @id @default(autoincrement())
-  userId          Int                  @unique @map("user_id")
-  fullName        String               @map("full_name")
+  id              Int                   @id @default(autoincrement())
+  userId          Int                   @unique @map("user_id")
+  fullName        String                @map("full_name")
   email           String
   phone           String
   industry        String?
-  teamSize        String?              @map("team_size")
+  teamSize        String?               @map("team_size")
   address         String
-  profilePhotoUrl String?              @map("profile_photo_url")
-  createdAt       DateTime             @default(now()) @map("created_at")
-  updatedAt       DateTime             @updatedAt @map("updated_at")
+  profilePhotoUrl String?               @map("profile_photo_url")
+  createdAt       DateTime              @default(now()) @map("created_at")
+  updatedAt       DateTime              @updatedAt @map("updated_at")
   hiringNeeds     ClientHiringNeed[]
-  user            User                 @relation(fields: [userId], references: [id], onDelete: Cascade)
-  savedLocations  ClientSavedLocation?
+  user            User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  savedLocations  ClientSavedLocation[]
 
   @@index([userId])
   @@map("client_profiles")
@@ -228,13 +236,14 @@ model ClientProfile {
 
 model ClientSavedLocation {
   id              Int           @id @default(autoincrement())
-  clientProfileId Int           @unique(map: "ClientSavedLocation_one_primary_idx", where: raw("(\"isPrimary\" = true)")) @map("client_profile_id")
+  clientProfileId Int           @map("client_profile_id")
   label           String
   address         String
   createdAt       DateTime      @default(now()) @map("created_at")
   isPrimary       Boolean       @default(false) @map("is_primary")
   clientProfile   ClientProfile @relation(fields: [clientProfileId], references: [id], onDelete: Cascade)
 
+  @@unique([clientProfileId], map: "ClientSavedLocation_one_primary_idx", where: raw("(is_primary = true)"))
   @@index([clientProfileId])
   @@map("client_saved_locations")
 }
@@ -275,6 +284,7 @@ model ClientJob {
   paymentMethod    String                @default("WALLET") @map("payment_method")
   locationState    String?               @map("location_state")
   locationDistrict String?               @map("location_district")
+  reopenCount      Int                   @default(0) @map("reopen_count")
   user             User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
   attachments      ClientJobAttachment[]
   favoriteJobs     FavoriteJob[]
@@ -465,6 +475,7 @@ model ProjectTracking {
   professional   User                   @relation("ProjectTrackingProfessional", fields: [professionalId], references: [id])
   request        ProjectRequest         @relation(fields: [requestId], references: [id])
   workUploads    ProjectWorkUpload[]
+  disputes       ProjectDispute[]
 
   @@index([jobId])
   @@index([clientId])
@@ -511,6 +522,7 @@ model ProjectMilestone {
   tracking          ProjectTracking     @relation(fields: [trackingId], references: [id])
   payment           Payment?
   workUploads       ProjectWorkUpload[]
+  disputes          ProjectDispute[]
 
   @@index([trackingId])
   @@map("project_milestones")
@@ -651,35 +663,38 @@ model UserNotificationState {
 }
 
 model Payment {
-  id                       Int               @id @default(autoincrement())
-  clientId                 Int               @map("client_id")
-  professionalId           Int               @map("professional_id")
-  jobId                    Int?              @map("job_id")
+  id                       Int                 @id @default(autoincrement())
+  clientId                 Int                 @map("client_id")
+  professionalId           Int                 @map("professional_id")
+  jobId                    Int?                @map("job_id")
   amount                   Int
-  commissionAmount         Int               @default(0) @map("commission_amount")
-  currency                 String            @default("INR")
+  commissionAmount         Int                 @default(0) @map("commission_amount")
+  currency                 String              @default("INR")
   provider                 String
-  providerReference        String?           @map("provider_reference")
-  status                   String            @default("PENDING")
-  idempotencyKey           String            @unique @map("idempotency_key")
-  createdAt                DateTime          @default(now()) @map("created_at")
-  updatedAt                DateTime          @updatedAt @map("updated_at")
-  razorpayOrderId          String?           @unique @map("razorpay_order_id")
-  razorpayPaymentId        String?           @unique @map("razorpay_payment_id")
-  razorpaySignature        String?           @map("razorpay_signature")
-  projectTrackingId        Int?              @map("project_tracking_id")
-  milestoneId              Int?              @unique @map("milestone_id")
-  capturedAt               DateTime?         @map("captured_at")
-  failureReason            String?           @map("failure_reason")
-  baseAmount               Int               @default(0) @map("base_amount")
-  clientFeeAmount          Int               @default(0) @map("client_fee_amount")
-  professionalPayoutAmount Int               @default(0) @map("professional_payout_amount")
-  adminNetAmount           Int               @default(0) @map("admin_net_amount")
-  client                   User              @relation("PaymentClient", fields: [clientId], references: [id])
-  job                      ClientJob?        @relation("PaymentJob", fields: [jobId], references: [id], onDelete: Restrict)
-  professional             User              @relation("PaymentProfessional", fields: [professionalId], references: [id])
-  projectTracking          ProjectTracking?  @relation("PaymentProjectTracking", fields: [projectTrackingId], references: [id], onDelete: Restrict, map: "Payment_projectTrackingId_fkey")
-  milestone                ProjectMilestone? @relation(fields: [milestoneId], references: [id])
+  providerReference        String?             @map("provider_reference")
+  status                   String              @default("PENDING")
+  idempotencyKey           String              @unique @map("idempotency_key")
+  createdAt                DateTime            @default(now()) @map("created_at")
+  updatedAt                DateTime            @updatedAt @map("updated_at")
+  razorpayOrderId          String?             @unique @map("razorpay_order_id")
+  razorpayPaymentId        String?             @unique @map("razorpay_payment_id")
+  razorpaySignature        String?             @map("razorpay_signature")
+  projectTrackingId        Int?                @map("project_tracking_id")
+  milestoneId              Int?                @unique @map("milestone_id")
+  capturedAt               DateTime?           @map("captured_at")
+  failureReason            String?             @map("failure_reason")
+  baseAmount               Int                 @default(0) @map("base_amount")
+  clientFeeAmount          Int                 @default(0) @map("client_fee_amount")
+  professionalPayoutAmount Int                 @default(0) @map("professional_payout_amount")
+  adminNetAmount           Int                 @default(0) @map("admin_net_amount")
+  client                   User                @relation("PaymentClient", fields: [clientId], references: [id])
+  job                      ClientJob?          @relation("PaymentJob", fields: [jobId], references: [id], onDelete: Restrict)
+  professional             User                @relation("PaymentProfessional", fields: [professionalId], references: [id])
+  projectTracking          ProjectTracking?    @relation("PaymentProjectTracking", fields: [projectTrackingId], references: [id], onDelete: Restrict, map: "Payment_projectTrackingId_fkey")
+  milestone                ProjectMilestone?   @relation(fields: [milestoneId], references: [id])
+  walletTransactions       WalletTransaction[]
+  projectWithdrawals       ProjectWithdrawal[]
+  invoice                  Invoice?
 
   @@index([clientId])
   @@index([professionalId])
@@ -710,6 +725,7 @@ model Wallet {
   balance        Int                 @default(0)
   pendingBalance Int                 @default(0) @map("pending_balance")
   updatedAt      DateTime            @updatedAt @map("updated_at")
+  user           User                @relation(fields: [userId], references: [id], onDelete: Restrict)
   transactions   WalletTransaction[]
 
   @@map("wallets")
@@ -727,9 +743,11 @@ model WalletTransaction {
   createdAt         DateTime @default(now()) @map("created_at")
   idempotencyKey    String   @unique @map("idempotency_key")
   providerReference String?  @unique(where: raw("(provider_reference IS NOT NULL)")) @map("provider_reference")
-  wallet            Wallet   @relation(fields: [walletId], references: [id], onDelete: Cascade)
+  wallet            Wallet   @relation(fields: [walletId], references: [id], onDelete: Restrict)
+  payment           Payment? @relation(fields: [paymentId], references: [id], onDelete: Restrict)
 
   @@index([walletId])
+  @@index([paymentId])
   @@map("wallet_transactions")
 }
 
@@ -750,6 +768,8 @@ model ProjectWithdrawal {
   processedAt        DateTime? @map("processed_at")
   payoutMode         String?   @map("payout_mode")
   utr                String?   @map("utr")
+  professional       User      @relation(fields: [professionalId], references: [id], onDelete: Restrict)
+  payment            Payment?  @relation(fields: [paymentId], references: [id], onDelete: Restrict)
 
   @@index([professionalId])
   @@index([paymentId])
@@ -773,6 +793,9 @@ model Invoice {
   status           String   @default("ISSUED")
   issuedAt         DateTime @default(now()) @map("issued_at")
   createdAt        DateTime @default(now()) @map("created_at")
+  payment          Payment  @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  client           User     @relation("InvoiceClient", fields: [clientId], references: [id], onDelete: Restrict)
+  professional     User     @relation("InvoiceProfessional", fields: [professionalId], references: [id], onDelete: Restrict)
 
   @@index([clientId])
   @@index([professionalId])
@@ -780,35 +803,44 @@ model Invoice {
 }
 
 model ProjectDispute {
-  id                      Int       @id @default(autoincrement())
-  trackingId              Int       @map("tracking_id")
-  reporterId              Int       @map("reporter_id")
-  reporterRole            String    @map("reporter_role")
-  clientId                Int       @map("client_id")
-  professionalId          Int       @map("professional_id")
-  issueType               String    @map("issue_type")
-  priority                String    @default("MEDIUM")
+  id                      Int               @id @default(autoincrement())
+  trackingId              Int               @map("tracking_id")
+  reporterId              Int               @map("reporter_id")
+  reporterRole            String            @map("reporter_role")
+  clientId                Int               @map("client_id")
+  professionalId          Int               @map("professional_id")
+  issueType               String            @map("issue_type")
+  priority                String            @default("MEDIUM")
   message                 String
-  attachmentsJson         String?   @default("[]") @map("attachments_json")
-  status                  String    @default("OPEN")
-  disputeRound            Int       @default(1) @map("dispute_round")
-  milestoneId             Int?      @map("milestone_id")
-  responseMessage         String?   @map("response_message")
-  responseAttachmentsJson String?   @default("[]") @map("response_attachments_json")
-  respondedAt             DateTime? @map("responded_at")
-  respondentAction        String?   @map("respondent_action")
-  decision                String?   @map("decision")
-  decisionReason          String?   @map("decision_reason")
-  decisionAt              DateTime? @map("decision_at")
-  decidedBy               Int?      @map("decided_by")
-  refundAmount            Int?      @default(0) @map("refund_amount")
-  payoutAmount            Int?      @default(0) @map("payout_amount")
-  createdAt               DateTime  @default(now()) @map("created_at")
-  updatedAt               DateTime  @updatedAt @map("updated_at")
+  attachmentsJson         String?           @default("[]") @map("attachments_json")
+  status                  String            @default("OPEN")
+  disputeRound            Int               @default(1) @map("dispute_round")
+  milestoneId             Int?              @map("milestone_id")
+  responseMessage         String?           @map("response_message")
+  responseAttachmentsJson String?           @default("[]") @map("response_attachments_json")
+  respondedAt             DateTime?         @map("responded_at")
+  respondentAction        String?           @map("respondent_action")
+  decision                String?           @map("decision")
+  decisionReason          String?           @map("decision_reason")
+  decisionAt              DateTime?         @map("decision_at")
+  decidedBy               Int?              @map("decided_by")
+  refundAmount            Int?              @default(0) @map("refund_amount")
+  payoutAmount            Int?              @default(0) @map("payout_amount")
+  createdAt               DateTime          @default(now()) @map("created_at")
+  updatedAt               DateTime          @updatedAt @map("updated_at")
+  tracking                ProjectTracking   @relation(fields: [trackingId], references: [id], onDelete: Restrict)
+  reporter                User              @relation("DisputeReporter", fields: [reporterId], references: [id], onDelete: Restrict)
+  client                  User              @relation("DisputeClient", fields: [clientId], references: [id], onDelete: Restrict)
+  professional            User              @relation("DisputeProfessional", fields: [professionalId], references: [id], onDelete: Restrict)
+  milestone               ProjectMilestone? @relation(fields: [milestoneId], references: [id], onDelete: Restrict)
+  decider                 User?             @relation("DisputeDecider", fields: [decidedBy], references: [id], onDelete: Restrict)
 
   @@index([trackingId])
   @@index([clientId])
   @@index([professionalId])
+  @@index([reporterId])
+  @@index([milestoneId])
+  @@index([decidedBy])
   @@map("project_disputes")
 }
 

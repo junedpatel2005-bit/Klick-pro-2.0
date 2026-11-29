@@ -24,6 +24,12 @@ import {
   emitRealtimeProjectUpdate,
 } from "@/lib/realtime";
 import { getPlatformCommissionRate, getPlatformSetting } from "@/lib/platform-settings";
+import {
+  MAX_PROJECT_REOPENS,
+  MaxReopensReachedError,
+  claimProjectReopenSlot,
+  countReopenMarkers,
+} from "@/lib/project-reopen";
 
 const attachmentIds = z.array(z.number().int().positive()).min(1).max(10);
 
@@ -1049,21 +1055,27 @@ export async function POST(request: NextRequest) {
         }
       }
 
-      // If milestone was already approved or funded into escrow via wallet, return 200 OK
-      const existingPayment = await db.payment.findFirst({
-        where: { milestoneId: input.milestoneId },
+      // If milestone was already approved or funded into escrow via wallet, verify ownership and return 200 OK
+      const currentMilestone = await db.projectMilestone.findFirst({
+        where: { id: input.milestoneId, trackingId: project.id },
       });
-      const currentMilestone = await db.projectMilestone.findUnique({
-        where: { id: input.milestoneId },
+      if (!currentMilestone) {
+        return NextResponse.json(
+          { error: "Milestone not found for this project." },
+          { status: 404 },
+        );
+      }
+      const existingPayment = await db.payment.findFirst({
+        where: { milestoneId: currentMilestone.id, projectTrackingId: project.id },
       });
       if (
         existingPayment?.status === "COMPLETED" ||
         existingPayment?.status === "FUNDED" ||
-        currentMilestone?.status === "APPROVED"
+        currentMilestone.status === "APPROVED"
       ) {
-        if (currentMilestone && currentMilestone.status !== "APPROVED") {
-          await db.projectMilestone.update({
-            where: { id: currentMilestone.id },
+        if (currentMilestone.status !== "APPROVED") {
+          await db.projectMilestone.updateMany({
+            where: { id: currentMilestone.id, trackingId: project.id },
             data: { status: "APPROVED", approvedAt: new Date() },
           });
         }
@@ -1291,38 +1303,41 @@ export async function POST(request: NextRequest) {
 
       const jobRecord = await db.clientJob.findUnique({
         where: { id: project.jobId },
-        select: { description: true },
+        select: { description: true, reopenCount: true },
       });
-      const reopenCount = (jobRecord?.description?.match(/\[REOPENED:/g) || []).length;
-      if (reopenCount >= 3) {
+      const reopenCount = Math.max(
+        jobRecord?.reopenCount ?? 0,
+        countReopenMarkers(jobRecord?.description),
+      );
+      if (reopenCount >= MAX_PROJECT_REOPENS) {
         return NextResponse.json(
           {
             error:
               "Maximum limit of 3 reopens reached for this project. Please create a new contract.",
+            code: "MAX_REOPENS_REACHED",
           },
           { status: 400 },
         );
       }
 
       const reasonLabel = input.reason === "ISSUE" ? "Warranty Fix / Rework" : "Additional Work";
-      const timestamp = new Date().toLocaleDateString("en-IN", {
-        day: "numeric",
-        month: "short",
-        year: "numeric",
-      });
 
       // Execute all reopen state updates atomically
-      await db.$transaction(async (tx) => {
-        // 1. Update ProjectTracking to REOPEN_REQUESTED (awaits professional acceptance)
-        await tx.projectTracking.update({
-          where: { id: project.id },
-          data: {
-            status: "REOPEN_REQUESTED",
-            progress: 0,
-            currentStage: `Reopen Requested (${reasonLabel})`,
-            completedAt: null,
-          },
-        });
+      try {
+        await db.$transaction(async (tx) => {
+          // 0. Atomically reserve one reopen slot inside the transaction to prevent race bypass
+          await claimProjectReopenSlot(tx, project.jobId);
+
+          // 1. Update ProjectTracking to REOPEN_REQUESTED (awaits professional acceptance)
+          await tx.projectTracking.update({
+            where: { id: project.id },
+            data: {
+              status: "REOPEN_REQUESTED",
+              progress: 0,
+              currentStage: `Reopen Requested (${reasonLabel})`,
+              completedAt: null,
+            },
+          });
 
         // 2. Update ClientJob budget for the reopened scope
         await tx.clientJob.update({
@@ -1377,6 +1392,15 @@ export async function POST(request: NextRequest) {
           });
         }
       });
+      } catch (reopenErr) {
+        if (reopenErr instanceof MaxReopensReachedError) {
+          return NextResponse.json(
+            { error: reopenErr.message, code: reopenErr.code },
+            { status: 400 },
+          );
+        }
+        throw reopenErr;
+      }
 
       await event(
         "REOPEN_REQUESTED",
@@ -1743,11 +1767,14 @@ export async function POST(request: NextRequest) {
           const disputeRound = disputeCount + 1;
           let disputeMessage = input.message;
           if (input.milestoneId) {
-            const targetMilestone = await tx.projectMilestone.findUnique({
-              where: { id: input.milestoneId },
+            const targetMilestone = await tx.projectMilestone.findFirst({
+              where: { id: input.milestoneId, trackingId: project.id },
               select: { autoReleaseStatus: true, title: true },
             });
-            if (targetMilestone?.autoReleaseStatus === "RELEASED") {
+            if (!targetMilestone) {
+              throw new Error("TARGET_MILESTONE_NOT_FOUND");
+            }
+            if (targetMilestone.autoReleaseStatus === "RELEASED") {
               disputeMessage = `[POST-RELEASE DISPUTE: Inspection validity period elapsed and funds were previously released for "${targetMilestone.title}"]\n\n${input.message}`;
             }
           }
@@ -1788,6 +1815,12 @@ export async function POST(request: NextRequest) {
           return NextResponse.json(
             { error: "This project already has an active dispute awaiting resolution." },
             { status: 409 },
+          );
+        }
+        if (err instanceof Error && err.message === "TARGET_MILESTONE_NOT_FOUND") {
+          return NextResponse.json(
+            { error: "Selected milestone does not belong to this project." },
+            { status: 404 },
           );
         }
         throw err;
@@ -1910,6 +1943,29 @@ export async function POST(request: NextRequest) {
 
         try {
           await db.$transaction(async (tx) => {
+            const claimedDispute = await tx.projectDispute.updateMany({
+              where: {
+                id: dispute.id,
+                trackingId: project.id,
+                status: { not: "RESOLVED" },
+              },
+              data: { status: "RESOLVED" },
+            });
+            if (claimedDispute.count !== 1) {
+              throw new Error("DISPUTE_ALREADY_RESOLVED");
+            }
+            if (isFunded && payment) {
+              const claimedPayment = await tx.payment.updateMany({
+                where: { id: payment.id, status: "FUNDED" },
+                data: {
+                  status: dispute.reporterRole === "CLIENT" ? "REFUNDED" : "COMPLETED",
+                },
+              });
+              if (claimedPayment.count !== 1) {
+                throw new Error("DISPUTE_ESCROW_ALREADY_SETTLED");
+              }
+            }
+
             if (dispute.reporterRole === "CLIENT") {
               // Client reported poor work/issue, Professional accepted: refund funded escrow to client
               if (isFunded && payment) {
@@ -1928,8 +1984,8 @@ export async function POST(request: NextRequest) {
                 });
               }
               if (targetMilestoneId) {
-                await tx.projectMilestone.update({
-                  where: { id: targetMilestoneId },
+                await tx.projectMilestone.updateMany({
+                  where: { id: targetMilestoneId, trackingId: project.id },
                   data: { status: "CANCELLED" },
                 });
                 const nextMilestone = await tx.projectMilestone.findFirst({
@@ -1974,8 +2030,8 @@ export async function POST(request: NextRequest) {
                 });
               } else if (targetMilestoneId) {
                 // Milestone was NOT funded in escrow! Client must pay from wallet or offline
-                const targetMilestone = await tx.projectMilestone.findUnique({
-                  where: { id: targetMilestoneId },
+                const targetMilestone = await tx.projectMilestone.findFirst({
+                  where: { id: targetMilestoneId, trackingId: project.id },
                 });
                 if (!targetMilestone) {
                   throw new Error("Target milestone could not be found.");
@@ -2094,8 +2150,8 @@ export async function POST(request: NextRequest) {
                 }
               }
               if (targetMilestoneId) {
-                await tx.projectMilestone.update({
-                  where: { id: targetMilestoneId },
+                await tx.projectMilestone.updateMany({
+                  where: { id: targetMilestoneId, trackingId: project.id },
                   data: { status: "APPROVED", approvedAt: new Date() },
                 });
 
@@ -2157,6 +2213,16 @@ export async function POST(request: NextRequest) {
             });
           });
         } catch (txErr) {
+          if (
+            txErr instanceof Error &&
+            (txErr.message === "DISPUTE_ALREADY_RESOLVED" ||
+              txErr.message === "DISPUTE_ESCROW_ALREADY_SETTLED")
+          ) {
+            return NextResponse.json(
+              { error: "This dispute has already been resolved or settled." },
+              { status: 409 },
+            );
+          }
           if (txErr instanceof Error && txErr.message.startsWith("INSUFFICIENT_WALLET_BALANCE:")) {
             const [, reqStr, curStr] = txErr.message.split(":");
             const required = Number(reqStr) || 0;

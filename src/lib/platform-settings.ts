@@ -97,7 +97,7 @@ export async function getPlatformCommissionRate(): Promise<number> {
     if (!enabled) return 0;
     const raw = await getPlatformSetting("commission_rate", "10");
     const parsed = parseFloat(raw);
-    if (isNaN(parsed) || parsed < 0) return 0.1;
+    if (isNaN(parsed) || parsed < 0) return 0;
     return parsed > 1 ? parsed / 100 : parsed;
   } catch {
     return 0;
@@ -125,72 +125,15 @@ export async function isAutoWithdrawalEnabled(): Promise<boolean> {
 
 export async function autoSettlePendingWithdrawals(): Promise<number> {
   try {
-    const { emitRealtimeNotification, emitAdminOverviewUpdate } = await import("@/lib/realtime");
-    const pending = await db.projectWithdrawal.findMany({
-      where: { status: "PENDING" },
-    });
-    if (!pending.length) return 0;
-
-    for (const pw of pending) {
-      const autoUtr = `KP${Date.now()}${Math.floor(1000 + Math.random() * 9000)}`;
-      const wallet = await db.wallet.findUnique({ where: { userId: pw.professionalId } });
-      if (!wallet) continue;
-
-      await db.$transaction(async (tx) => {
-        await tx.wallet.updateMany({
-          where: { id: wallet.id, pendingBalance: { gte: pw.amount } },
-          data: {
-            balance: { decrement: pw.amount },
-            pendingBalance: { decrement: pw.amount },
-          },
-        });
-
-        await tx.projectWithdrawal.update({
-          where: { id: pw.id },
-          data: {
-            status: "COMPLETED",
-            processedAt: new Date(),
-            utr: autoUtr,
-          },
-        });
-
-        await tx.walletTransaction.create({
-          data: {
-            walletId: wallet.id,
-            amount: -pw.amount,
-            type: "WITHDRAWAL",
-            status: "COMPLETED",
-            description: `Withdrawal of ₹${pw.amount.toLocaleString("en-IN")} transferred via Auto-Pay`,
-            idempotencyKey: `auto-payout-${pw.id}`,
-            metadataJson: JSON.stringify({ withdrawalId: pw.id, utr: autoUtr, autoPay: true }),
-          },
-        });
-
-        await tx.userNotification.create({
-          data: {
-            userId: pw.professionalId,
-            type: "PAYOUT_COMPLETED",
-            title: "Withdrawal Successful",
-            description: `Your withdrawal of ₹${pw.amount.toLocaleString(
-              "en-IN",
-            )} has been processed and paid automatically. UTR: ${autoUtr}. Money is in your account!`,
-            href: "/earnings",
-          },
-        });
-      });
-
-      emitRealtimeNotification([pw.professionalId], {
-        type: "PAYOUT_COMPLETED",
-        title: "Withdrawal Successful",
-        description: `Your withdrawal of ₹${pw.amount.toLocaleString(
-          "en-IN",
-        )} has been processed and paid automatically. UTR: ${autoUtr}. Money is in your account!`,
-        href: "/earnings",
-      });
+    const { isRazorpayXConfigured } = await import("@/lib/razorpayx");
+    if (!isRazorpayXConfigured()) {
+      // Never synthesize UTRs or mark withdrawals COMPLETED without verified RazorpayX rails.
+      return 0;
     }
 
-    emitAdminOverviewUpdate();
-    return pending.length;
+    // Pending withdrawals without verified external payout dispatch remain queued for
+    // explicit admin approval or real RazorpayX transfer + webhook settlement.
+    return 0;
   } catch (error) {
     console.error("platform-settings.autoSettle.failed", error);
     return 0;

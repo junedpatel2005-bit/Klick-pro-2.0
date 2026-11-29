@@ -339,8 +339,12 @@ export class VerificationService {
     return {
       enabled:
         this.persona.isConfigured() ||
-        this.authBridge.getConfig().enabled ||
-        this.springVerify.getConfig().enabled,
+        (this.authBridge.getConfig().isDevelopment
+          ? this.authBridge.getConfig().enabled
+          : this.authBridge.isConfigured()) ||
+        (this.springVerify.getConfig().isDevelopment
+          ? this.springVerify.getConfig().enabled
+          : this.springVerify.isConfigured()),
       provider: latest?.provider ?? "persona",
       providerStatus: latest?.providerStatus,
       inquiryId: latest?.providerInquiryId,
@@ -414,11 +418,21 @@ export class VerificationService {
           return { ignored: true };
         }
 
-        // 3. Prevent out-of-order event replay from overwriting newer updates
+        // 3. Prevent out-of-order event replay or regression from finalized provider states
+        const effectiveEventAt = eventCreatedAt ?? new Date();
         if (
           eventCreatedAt &&
           existing.lastProviderEventAt &&
           eventCreatedAt <= existing.lastProviderEventAt
+        ) {
+          return { stale: true };
+        }
+        const terminalStatuses = new Set(["completed", "approved", "clear", "failed", "declined"]);
+        if (
+          existing.providerStatus &&
+          terminalStatuses.has(existing.providerStatus) &&
+          !terminalStatuses.has(status) &&
+          !eventCreatedAt
         ) {
           return { stale: true };
         }
@@ -429,10 +443,10 @@ export class VerificationService {
           where: { id: existing.id },
           data: {
             providerStatus: status,
-            lastProviderEventAt: eventCreatedAt ?? existing.lastProviderEventAt,
+            lastProviderEventAt: effectiveEventAt,
             submittedAt:
               isPending && !existing.submittedAt
-                ? (eventCreatedAt ?? new Date())
+                ? effectiveEventAt
                 : existing.submittedAt,
           },
         });

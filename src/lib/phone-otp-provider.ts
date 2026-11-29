@@ -26,12 +26,14 @@ function hashCode(code: string) {
 }
 
 function developmentCode() {
+  if (process.env.NODE_ENV === "production" || providerName() === "twilio") {
+    return null;
+  }
+
   const configuredCode = process.env.DEV_PHONE_OTP?.trim();
   if (configuredCode) return configuredCode;
 
-  // Make a fresh local checkout usable immediately. Preview and Production
-  // deployments must explicitly set DEV_PHONE_OTP while this temporary mode is used.
-  return process.env.NODE_ENV !== "production" ? "2412" : null;
+  return "2412";
 }
 
 function randomCode() {
@@ -139,9 +141,9 @@ export async function requestPhoneOtp(phone: string, role: AccountRole): Promise
         twilioErr?.code === 21608 || twilioErr?.code === 20003 || twilioErr?.status === 403;
       const isDevOrPreview = process.env.NODE_ENV !== "production";
 
-      // If Twilio fails due to Trial restrictions (unverified tester on trial account) or in non-production:
-      // Gracefully fall back to local development OTP so testing and sign-up flows are never blocked!
-      if (isDevOrPreview || isTrialRestriction) {
+      // In non-production only, fall back to local development OTP when Twilio delivery fails
+      // (e.g. trial-account recipient limits) so local testing is not blocked.
+      if (isDevOrPreview) {
         console.warn(
           `[phone-otp] Twilio delivery was restricted for ${normalised} (${twilioErr?.message ?? "Error"}). Falling back to local OTP code.`,
         );
@@ -173,9 +175,9 @@ export async function verifyPhoneOtp(
     return { ok: false, status: 400, error: "Enter the verification code." };
   }
 
-  // Allow 2412 (standard development/test code) and any configured DEV_PHONE_OTP
-  const devCode = developmentCode() ?? "2412";
-  if (trimmedCode === "2412" || (devCode && trimmedCode === devCode)) {
+  // Allow DEV_PHONE_OTP / 2412 shortcut strictly outside production and non-Twilio modes
+  const devCode = developmentCode();
+  if (devCode && trimmedCode === devCode) {
     await db.otpCode.updateMany({
       where: { phone: normalised, role, consumedAt: null },
       data: { consumedAt: new Date() },

@@ -24,7 +24,7 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ templates });
   } catch (error) {
     return NextResponse.json(
-      { error: "Failed to load SMS templates.", details: String(error) },
+      { error: "Failed to load SMS templates." },
       { status: 500 },
     );
   }

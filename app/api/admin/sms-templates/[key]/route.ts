@@ -124,7 +124,7 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
   } catch (error) {
     console.error("Failed to update SMS template:", error);
     return NextResponse.json(
-      { error: "Failed to update SMS template.", details: String(error) },
+      { error: "Failed to update SMS template." },
       { status: 500 },
     );
   }

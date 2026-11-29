@@ -18,24 +18,22 @@ function isTrustedStateChangingRequest(request: NextRequest) {
       try {
         const refererOrigin = new URL(referer).origin;
         if (refererOrigin === request.nextUrl.origin) return true;
-        const appUrl = process.env.APP_URL;
+        const appUrl = process.env.APP_URL?.trim();
+        if (appUrl && refererOrigin === new URL(appUrl).origin) return true;
       } catch {
         // Ignore invalid referer URL string
       }
     }
 
-    // Direct API client calls without ambient browser sessions (e.g. Postman, curl, Bearer tokens, or local dev)
+    // Allow explicit JWT Bearer token API clients (must look like a 3-part JWS,
+    // preventing trivial "Bearer dummy" CSRF header bypasses).
     const authHeader = request.headers.get("authorization");
-    if (authHeader?.startsWith("Bearer ")) return true;
-
-    const userAgent = request.headers.get("user-agent") || "";
-    const isDirectApiClient =
-      userAgent.includes("Postman") ||
-      userAgent.includes("curl") ||
-      userAgent.includes("insomnia") ||
-      request.headers.get("x-postman-action") !== null;
-
-    if (isDirectApiClient && request.nextUrl.pathname.startsWith("/api/")) return true;
+    if (
+      authHeader &&
+      /^Bearer [A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(authHeader.trim())
+    ) {
+      return true;
+    }
 
     if (process.env.NODE_ENV !== "production" && request.nextUrl.pathname.startsWith("/api/")) {
       return true;
@@ -46,17 +44,29 @@ function isTrustedStateChangingRequest(request: NextRequest) {
 
   if (origin === request.nextUrl.origin) return true;
 
-  const appUrl = process.env.APP_URL;
-  if (appUrl && origin === appUrl) return true;
+  const appUrl = process.env.APP_URL?.trim();
+  let appOrigin: string | null = null;
+  if (appUrl) {
+    try {
+      appOrigin = new URL(appUrl).origin;
+      if (origin === appOrigin) return true;
+    } catch {
+      // Ignore malformed APP_URL
+    }
+  }
 
+  const isDev = process.env.NODE_ENV !== "production";
   try {
     const originHost = new URL(origin).host;
+    const forwardedHost = isDev ? request.headers.get("x-forwarded-host") : null;
     const requestHost =
-      request.headers.get("x-forwarded-host") ||
+      forwardedHost ||
       request.headers.get("host") ||
       request.nextUrl.host;
     if (originHost === requestHost) return true;
+    if (appOrigin && originHost === new URL(appOrigin).host) return true;
     if (
+      isDev &&
       (originHost.startsWith("localhost:") || originHost.startsWith("127.0.0.1:")) &&
       (requestHost.startsWith("localhost:") || requestHost.startsWith("127.0.0.1:"))
     ) {
@@ -81,8 +91,9 @@ function isAuthenticatedPage(pathname: string) {
     "/notifications",
     "/professional",
     "/professional-profile",
-    "/professional-home/dashboard",
+    "/professional-home",
     "/client-profile",
+    "/client/setup",
     "/my-info",
     "/project",
     "/reviews",
@@ -134,8 +145,13 @@ export async function proxy(request: NextRequest) {
   requestHeaders.set("x-request-id", requestId);
   requestHeaders.set("x-pathname", pathname);
 
-  // Bridge Bearer token to session cookie header for downstream route handlers
-  if (bearerToken && !request.cookies.has(sessionCookie)) {
+  // Bridge valid JWT Bearer token to session cookie header for downstream route handlers
+  if (
+    bearerToken &&
+    session !== null &&
+    /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(bearerToken) &&
+    !request.cookies.has(sessionCookie)
+  ) {
     const existingCookie = request.headers.get("cookie");
     requestHeaders.set(
       "cookie",

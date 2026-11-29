@@ -309,6 +309,7 @@ export default function ReviewModerationPage() {
                     <Link
                       href={`/job/${r.jobId}`}
                       target="_blank"
+                      rel="noopener noreferrer"
                       className="text-indigo-600 hover:text-indigo-700 inline-flex items-center gap-1 text-xs font-semibold bg-white px-2 py-0.5 rounded-md border border-slate-200 shadow-2xs hover:border-indigo-300"
                     >
                       <ExternalLink className="h-3 w-3" /> View Job

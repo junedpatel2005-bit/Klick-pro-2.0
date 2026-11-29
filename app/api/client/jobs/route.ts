@@ -258,10 +258,7 @@ export async function GET(request: NextRequest) {
     });
   } catch (error) {
     console.error("Failed to load client jobs:", error);
-    return NextResponse.json(
-      { error: error instanceof Error ? error.message : "Failed to load jobs." },
-      { status: 500 },
-    );
+    return NextResponse.json({ error: "Failed to load jobs." }, { status: 500 });
   }
 }
 

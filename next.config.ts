@@ -6,12 +6,12 @@ const contentSecurityPolicy = [
   "default-src 'self'",
   `script-src 'self' 'unsafe-inline' https://checkout.razorpay.com https://maps.googleapis.com${isDevelopment ? " 'unsafe-eval'" : ""}`,
   "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob: https://i.pravatar.cc https://*.googleapis.com https://*.gstatic.com https://maps.gstatic.com",
+  "img-src 'self' data: blob: https://*.googleapis.com https://*.gstatic.com https://maps.gstatic.com",
   "font-src 'self' data:",
   // Sentry ingest is required for browser error reporting: without it the CSP
   // silently drops every client-side event. Narrow these wildcards to the exact
   // host from NEXT_PUBLIC_SENTRY_DSN once it is known.
-  "connect-src 'self' http://localhost:5000 ws://localhost:5000 https://api.razorpay.com https://maps.googleapis.com https://places.googleapis.com https://*.googleapis.com https://*.gstatic.com https://*.ingest.sentry.io https://*.ingest.us.sentry.io https://*.ingest.de.sentry.io",
+  `connect-src 'self'${isDevelopment ? " http://localhost:5000 ws://localhost:5000" : ""} https://api.razorpay.com https://maps.googleapis.com https://places.googleapis.com https://*.googleapis.com https://*.gstatic.com https://*.ingest.sentry.io https://*.ingest.us.sentry.io https://*.ingest.de.sentry.io`,
   "frame-src 'self' https://checkout.razorpay.com https://api.razorpay.com https://www.google.com https://maps.google.com",
   "object-src 'none'",
   "base-uri 'self'",
@@ -25,9 +25,14 @@ const contentSecurityPolicy = [
 ].join("; ");
 
 const nextConfig: NextConfig = {
-  distDir: process.env.NEXT_DIST_DIR || (process.env.PORT === "5000" ? ".next-backend" : ".next-frontend"),
+  poweredByHeader: false,
+  distDir:
+    process.env.NEXT_DIST_DIR ||
+    (process.env.IS_BACKEND === "true" || process.env.PORT === "5000"
+      ? ".next-backend"
+      : ".next-frontend"),
   serverExternalPackages: ["@react-pdf/renderer", "pg", "bcryptjs"],
-  images: { remotePatterns: [{ protocol: "https", hostname: "i.pravatar.cc" }] },
+  images: { remotePatterns: [] },
   experimental: {
     optimizePackageImports: [
       "lucide-react",
@@ -77,7 +82,7 @@ const nextConfig: NextConfig = {
     ];
   },
   async rewrites() {
-    const isFrontend = process.env.IS_FRONTEND === "true" || process.env.PORT === "3000";
+    const isFrontend = process.env.IS_FRONTEND === "true";
     const backendUrl = process.env.BACKEND_URL || "http://localhost:5000";
 
     if (isFrontend) {

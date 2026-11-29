@@ -34,7 +34,20 @@ const allowedTypes: Record<string, string[]> = {
   ".txt": ["text/plain", "application/octet-stream"],
 };
 
+function assertSafeStorageKey(storageKey: string) {
+  if (
+    !storageKey ||
+    storageKey.startsWith("/") ||
+    storageKey.includes("\\") ||
+    storageKey.includes("\0") ||
+    storageKey.split("/").some((segment) => segment === "." || segment === "..")
+  ) {
+    throw new Error("Invalid storage key.");
+  }
+}
+
 function localPath(storageKey: string) {
+  assertSafeStorageKey(storageKey);
   const resolved = path.resolve(localStorageRoot, storageKey);
   if (!resolved.startsWith(`${path.resolve(localStorageRoot)}${path.sep}`))
     throw new Error("Invalid storage key.");
@@ -84,6 +97,7 @@ function createS3Provider(): FileStorageProvider {
 
   return {
     async put(storageKey, bytes, contentType) {
+      assertSafeStorageKey(storageKey);
       await client.send(
         new PutObjectCommand({
           Bucket: bucket,
@@ -94,6 +108,7 @@ function createS3Provider(): FileStorageProvider {
       );
     },
     async get(storageKey) {
+      assertSafeStorageKey(storageKey);
       const result = await client.send(new GetObjectCommand({ Bucket: bucket, Key: storageKey }));
       if (!result.Body) throw new Error("Stored file has no content.");
       return new Uint8Array(await result.Body.transformToByteArray());

@@ -3,6 +3,7 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { sessionCookie, verifySession } from "@/lib/auth";
 import {
+  InsufficientBalanceError,
   calculateMilestoneMoney,
   fundMilestoneFromWallet,
   releaseMilestoneToProfessional,
@@ -143,7 +144,9 @@ export async function POST(request: NextRequest) {
             select: { balance: true },
           });
           if (!clientWallet || clientWallet.balance < money.clientChargeAmount) {
-            throw new Error(
+            throw new InsufficientBalanceError(
+              money.clientChargeAmount,
+              clientWallet?.balance ?? 0,
               `Insufficient wallet balance. You need ₹${money.clientChargeAmount.toLocaleString("en-IN")} to fund escrow for this milestone.`,
             );
           }
@@ -229,7 +232,9 @@ export async function POST(request: NextRequest) {
             select: { balance: true },
           });
           if (!clientWallet || clientWallet.balance < money.clientChargeAmount) {
-            throw new Error(
+            throw new InsufficientBalanceError(
+              money.clientChargeAmount,
+              clientWallet?.balance ?? 0,
               `Insufficient wallet balance. You need ₹${money.clientChargeAmount.toLocaleString("en-IN")} to approve this milestone.`,
             );
           }
@@ -315,7 +320,10 @@ export async function POST(request: NextRequest) {
             select: { balance: true },
           });
           if (!clientWallet || clientWallet.balance < money.clientChargeAmount) {
-            throw new Error("Insufficient wallet balance.");
+            throw new InsufficientBalanceError(
+              money.clientChargeAmount,
+              clientWallet?.balance ?? 0,
+            );
           }
           await tx.payment.update({
             where: { id: payment.id },
@@ -348,7 +356,7 @@ export async function POST(request: NextRequest) {
         });
 
         if (hasValidityHold) {
-          // Validity Hold: payment will be deducted and recorded upon validity completion
+          // Validity Hold: funds are already debited and held safely in platform escrow
           await tx.projectTransaction.create({
             data: {
               trackingId: project.id,
@@ -359,7 +367,7 @@ export async function POST(request: NextRequest) {
               currency: "INR",
               type: "WALLET_MILESTONE_PENDING_APPROVAL",
               status: "PENDING",
-              description: `Milestone approved (${milestone.validityDays}-day inspection period): ${milestone.title}`,
+              description: `Milestone funded into escrow (${milestone.validityDays}-day inspection period): ${milestone.title}`,
             },
           });
         } else {
@@ -473,7 +481,7 @@ export async function POST(request: NextRequest) {
     });
     return NextResponse.json({
       ok: true,
-      charged: result.hasValidityHold ? 0 : money.clientChargeAmount,
+      charged: money.clientChargeAmount,
       milestoneAmount: money.baseAmount,
       professionalReceives: money.professionalPayoutAmount,
       remainingBalance: result.remainingBalance,
@@ -486,19 +494,33 @@ export async function POST(request: NextRequest) {
         result.openDisputes > 0
           ? `Milestone approved with ₹${money.baseAmount.toLocaleString("en-IN")}. ${result.openDisputes} dispute${result.openDisputes === 1 ? " is" : "s are"} still open and must be settled by an admin.`
           : result.hasValidityHold
-            ? `Milestone approved with ${result.validityDays}-day inspection period. No money has been deducted from your wallet today. ₹${money.baseAmount.toLocaleString("en-IN")} will be automatically deducted and paid to the professional after ${result.validityDays} days if no dispute is opened.`
+            ? `Milestone approved with ${result.validityDays}-day inspection period. ₹${money.clientChargeAmount.toLocaleString("en-IN")} has been deducted from your wallet and held safely in platform escrow. ₹${money.professionalPayoutAmount.toLocaleString("en-IN")} will be automatically released to the professional after ${result.validityDays} days if no dispute is opened.`
             : result.autopay
               ? `Milestone paid with ₹${money.baseAmount.toLocaleString("en-IN")}. ₹${money.professionalPayoutAmount.toLocaleString("en-IN")} was instantly credited to the professional.`
               : `Milestone paid with ₹${money.baseAmount.toLocaleString("en-IN")}. Funds held in escrow awaiting admin release.`,
     });
   } catch (error) {
-    if (error instanceof Error && error.message === "Insufficient wallet balance.")
+    if (
+      error instanceof InsufficientBalanceError ||
+      (error instanceof Error && error.message.startsWith("Insufficient wallet balance"))
+    ) {
+      const requiredAmount =
+        error instanceof InsufficientBalanceError ? error.requiredAmount : money.clientChargeAmount;
+      const availableBalance =
+        error instanceof InsufficientBalanceError ? error.availableBalance : undefined;
       return NextResponse.json(
         {
-          error: `Money was not in wallet. This milestone payment is remaining, please add money to your wallet.`,
+          error:
+            availableBalance !== undefined
+              ? `Insufficient wallet balance (available ₹${availableBalance.toLocaleString("en-IN")}, required ₹${requiredAmount.toLocaleString("en-IN")}). Please add money to your wallet.`
+              : "Money was not in wallet. This milestone payment is remaining, please add money to your wallet.",
+          code: "INSUFFICIENT_BALANCE",
+          requiredAmount,
+          ...(availableBalance !== undefined ? { availableBalance } : {}),
         },
         { status: 402 },
       );
+    }
     if (
       error instanceof Error &&
       (error.message.includes("already being paid") ||

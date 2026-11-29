@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { randomUUID } from "node:crypto";
+import sharp from "sharp";
 import { db } from "@/lib/db";
 import { sessionCookie, verifySession } from "@/lib/auth";
 import {
@@ -14,6 +15,39 @@ const allowedTypes = new Map([
   ["image/webp", ".webp"],
 ]);
 const maxAvatarSize = 5 * 1024 * 1024;
+
+function hasValidImageMagicBytes(mime: string, bytes: Uint8Array): boolean {
+  if (mime === "image/jpeg") {
+    return bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+  }
+  if (mime === "image/png") {
+    return (
+      bytes.length >= 8 &&
+      bytes[0] === 0x89 &&
+      bytes[1] === 0x50 &&
+      bytes[2] === 0x4e &&
+      bytes[3] === 0x47 &&
+      bytes[4] === 0x0d &&
+      bytes[5] === 0x0a &&
+      bytes[6] === 0x1a &&
+      bytes[7] === 0x0a
+    );
+  }
+  if (mime === "image/webp") {
+    return (
+      bytes.length >= 12 &&
+      bytes[0] === 0x52 &&
+      bytes[1] === 0x49 &&
+      bytes[2] === 0x46 &&
+      bytes[3] === 0x46 &&
+      bytes[8] === 0x57 &&
+      bytes[9] === 0x45 &&
+      bytes[10] === 0x42 &&
+      bytes[11] === 0x50
+    );
+  }
+  return false;
+}
 
 async function getSession(request: NextRequest) {
   const token = request.cookies.get(sessionCookie)?.value;
@@ -44,8 +78,29 @@ export async function POST(request: NextRequest) {
       { status: 400 },
     );
 
+  const rawBytes = new Uint8Array(await file.arrayBuffer());
+  if (!hasValidImageMagicBytes(file.type, rawBytes)) {
+    return NextResponse.json(
+      { error: "The uploaded file contents do not match a valid JPG, PNG, or WebP image." },
+      { status: 400 },
+    );
+  }
+
+  let sanitizedBuffer: Buffer;
+  try {
+    const pipeline = sharp(rawBytes, { limitInputPixels: 25_000_000 }).rotate();
+    sanitizedBuffer =
+      extension === ".png"
+        ? await pipeline.png().toBuffer()
+        : extension === ".webp"
+          ? await pipeline.webp({ quality: 90 }).toBuffer()
+          : await pipeline.jpeg({ quality: 90 }).toBuffer();
+  } catch {
+    return NextResponse.json({ error: "Invalid or corrupted image file." }, { status: 400 });
+  }
+
   const storageKey = `avatars/${session.userId}/${randomUUID()}${extension}`;
-  await storeProjectFile(storageKey, new Uint8Array(await file.arrayBuffer()), file.type);
+  await storeProjectFile(storageKey, new Uint8Array(sanitizedBuffer), file.type);
   const avatarUrl = `/api/profile/avatar?key=${encodeURIComponent(storageKey)}`;
   await db.user.update({ where: { id: session.userId }, data: { avatarUrl } });
   if (session.role === "CLIENT") {
@@ -77,6 +132,7 @@ export async function GET(request: NextRequest) {
     return new NextResponse(bytes as BodyInit, {
       headers: {
         "content-type": contentType,
+        "x-content-type-options": "nosniff",
         "cache-control": "public, max-age=86400, stale-while-revalidate=604800",
       },
     });

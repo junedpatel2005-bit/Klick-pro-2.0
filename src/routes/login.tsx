@@ -15,18 +15,22 @@ import { FullPageLogoLoader } from "@/components/FullPageLogoLoader";
 import { LegalDocumentDialog } from "@/components/LegalDocumentDialog";
 import type { LegalDocumentKey } from "@/lib/legal-content";
 
-const DEMO_ACCOUNTS = {
-  client: {
-    username: "seed_client",
-    email: "seed.client@servio.example",
-    password: "ServioSeed#2026",
-  },
-  professional: {
-    username: "surat_pro",
-    email: "surat.pro@servio.example",
-    password: "ServioSeed#2026",
-  },
-} as const;
+const IS_DEV = process.env.NODE_ENV !== "production";
+
+const DEMO_ACCOUNTS = IS_DEV
+  ? {
+      client: {
+        username: "seed_client",
+        email: "seed.client@servio.example",
+        password: "ServioSeed#2026",
+      },
+      professional: {
+        username: "surat_pro",
+        email: "surat.pro@servio.example",
+        password: "ServioSeed#2026",
+      },
+    }
+  : null;
 
 export default function Login() {
   const [oauthError, setOauthError] = useState<string | null>(null);
@@ -45,8 +49,8 @@ export default function Login() {
   const emailRef = useRef<HTMLInputElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
 
-  function quickFill(role: "" | keyof typeof DEMO_ACCOUNTS) {
-    if (!role) return;
+  function quickFill(role: "" | "client" | "professional") {
+    if (!role || !DEMO_ACCOUNTS) return;
     const account = DEMO_ACCOUNTS[role];
     if (emailRef.current) emailRef.current.value = account.email;
     if (passwordRef.current) passwordRef.current.value = account.password;
@@ -55,7 +59,7 @@ export default function Login() {
     passwordRef.current?.focus();
   }
 
-  async function quickLogin(role: "" | keyof typeof DEMO_ACCOUNTS) {
+  async function quickLogin(role: "" | "client" | "professional") {
     if (!role) return;
     quickFill(role);
   }
@@ -74,7 +78,15 @@ export default function Login() {
       setProfileSetupReminder(true);
       reminderTimeout = window.setTimeout(() => setProfileSetupReminder(false), 10_000);
     }
-    if (requestedPath?.startsWith("/") && !requestedPath.startsWith("//")) {
+    if (
+      requestedPath &&
+      requestedPath.startsWith("/") &&
+      !requestedPath.startsWith("//") &&
+      !requestedPath.includes("\\") &&
+      !/[\r\n\t\0:]/.test(requestedPath) &&
+      !requestedPath.startsWith("/api/") &&
+      !requestedPath.startsWith("/_next/")
+    ) {
       setNextPath(requestedPath);
     }
     return () => {
@@ -372,41 +384,45 @@ export default function Login() {
                 Google sign-in could not be completed. Please try again.
               </p>
             ) : null}
-            <div className="relative py-2 text-center text-xs text-muted-foreground">
-              <span className="relative z-10 bg-background px-3">or</span>
-              <div className="absolute inset-x-0 top-1/2 h-px bg-border" />
-            </div>
-            <div className="space-y-1.5 rounded-lg border border-dashed border-amber-400/60 bg-amber-400/10 p-3">
-              <Label htmlFor="quickFill" className="text-amber-700">
-                Quick fill — temporary, for testing only
-              </Label>
-              <select
-                id="quickFill"
-                defaultValue=""
-                disabled={pending}
-                onChange={(event) => {
-                  void quickLogin(event.target.value as "" | keyof typeof DEMO_ACCOUNTS);
-                  event.target.value = "";
-                }}
-                className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm disabled:opacity-50"
-              >
-                <option value="">Select a demo account…</option>
-                <option value="client">Client</option>
-                <option value="professional">Professional</option>
-              </select>
-              <div className="space-y-1 text-xs text-amber-800">
-                <p>Selecting an account fills email and password.</p>
-                <p>
-                  Client: <code>seed_client</code> (seed.client@servio.example)
-                </p>
-                <p>
-                  Professional: <code>surat_pro</code> (surat.pro@servio.example)
-                </p>
-              </div>
-              <p className="text-xs text-amber-700">
-                Fills email and password below — press Log in or Enter to sign in.
-              </p>
-            </div>
+            {IS_DEV && DEMO_ACCOUNTS ? (
+              <>
+                <div className="relative py-2 text-center text-xs text-muted-foreground">
+                  <span className="relative z-10 bg-background px-3">or</span>
+                  <div className="absolute inset-x-0 top-1/2 h-px bg-border" />
+                </div>
+                <div className="space-y-1.5 rounded-lg border border-dashed border-amber-400/60 bg-amber-400/10 p-3">
+                  <Label htmlFor="quickFill" className="text-amber-700">
+                    Quick fill — temporary, for testing only
+                  </Label>
+                  <select
+                    id="quickFill"
+                    defaultValue=""
+                    disabled={pending}
+                    onChange={(event) => {
+                      void quickLogin(event.target.value as "" | "client" | "professional");
+                      event.target.value = "";
+                    }}
+                    className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm disabled:opacity-50"
+                  >
+                    <option value="">Select a demo account…</option>
+                    <option value="client">Client</option>
+                    <option value="professional">Professional</option>
+                  </select>
+                  <div className="space-y-1 text-xs text-amber-800">
+                    <p>Selecting an account fills email and password.</p>
+                    <p>
+                      Client: <code>seed_client</code> (seed.client@servio.example)
+                    </p>
+                    <p>
+                      Professional: <code>surat_pro</code> (surat.pro@servio.example)
+                    </p>
+                  </div>
+                  <p className="text-xs text-amber-700">
+                    Fills email and password below — press Log in or Enter to sign in.
+                  </p>
+                </div>
+              </>
+            ) : null}
             <div className="space-y-1.5">
               <Label htmlFor="email">Email</Label>
               <Input

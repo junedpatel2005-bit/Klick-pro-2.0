@@ -18,6 +18,28 @@ type ActionResult =
   | { ok: true; request: Awaited<ReturnType<typeof db.projectRequest.update>> }
   | { ok: true; project: Awaited<ReturnType<typeof db.projectTracking.create>> };
 
+export function determineLastActorRole(
+  origin: string,
+  latestSenderRole?: string | null,
+): "CLIENT" | "PROFESSIONAL" {
+  if (latestSenderRole === "CLIENT" || latestSenderRole === "PROFESSIONAL") {
+    return latestSenderRole;
+  }
+  return origin === "CLIENT_HIRE" ? "CLIENT" : "PROFESSIONAL";
+}
+
+async function resolveLastActorRole(
+  client: Pick<typeof db, "projectNegotiation">,
+  request: { id: number; origin: string },
+): Promise<"CLIENT" | "PROFESSIONAL"> {
+  const latestNegotiation = await client.projectNegotiation.findFirst({
+    where: { requestId: request.id },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    select: { senderRole: true },
+  });
+  return determineLastActorRole(request.origin, latestNegotiation?.senderRole);
+}
+
 export async function respondToProjectRequest(
   requestId: number,
   actor: Actor,
@@ -48,7 +70,13 @@ export async function respondToProjectRequest(
   });
 
   if (action === "reject") {
-    await db.projectRequest.update({ where: { id: requestId }, data: { status: "REJECTED" } });
+    const declined = await db.projectRequest.updateMany({
+      where: { ...where, status: "PENDING" },
+      data: { status: "REJECTED" },
+    });
+    if (declined.count !== 1) {
+      return { error: "This request is no longer available.", status: 409 as const };
+    }
     await notifyUsers([otherPartyId], {
       type: "REQUEST_DECLINED",
       title: `${job?.title ?? "Project"} · Request Declined`,
@@ -73,46 +101,64 @@ export async function respondToProjectRequest(
     if (hourlyProjectTotal !== null && hourlyProjectTotal > 10_000_000)
       return { error: "Project total is too high.", status: 400 as const };
     const bidAmount = hourlyProjectTotal ?? counterInput.bidAmount;
-    const sameHourlyTerms =
-      job?.timingType === "HOURLY" &&
-      counterInput.hourlyRate === hireRequest.hourlyRate &&
-      counterInput.totalJobHours === hireRequest.totalJobHours;
-    if (job?.timingType === "HOURLY" ? sameHourlyTerms : bidAmount === hireRequest.bidAmount) {
-      return {
-        error: `Counter-offer amount cannot be the same as the current bid amount (₹${hireRequest.bidAmount.toLocaleString()}). Please propose a different amount.`,
-        status: 400 as const,
-      };
-    }
-    await db.projectNegotiation.create({
-      data: {
-        requestId,
-        jobId: hireRequest.jobId,
-        clientId: hireRequest.clientId,
-        professionalId: hireRequest.professionalId,
-        senderId: actor.userId,
-        senderRole: actor.role,
-        bidAmount,
-        hourlyRate: job?.timingType === "HOURLY" ? counterInput.hourlyRate : null,
-        totalJobHours: job?.timingType === "HOURLY" ? counterInput.totalJobHours : null,
-        duration: counterInput.duration,
-        message: counterInput.message,
-        previousBidAmount: hireRequest.bidAmount,
-        previousHourlyRate: hireRequest.hourlyRate,
-        previousTotalJobHours: hireRequest.totalJobHours,
-        previousDuration: hireRequest.duration,
-        previousMessage: hireRequest.coverLetter,
-      },
+
+    const counterOutcome = await db.$transaction(async (tx) => {
+      const currentRequest = await tx.projectRequest.findFirst({ where });
+      if (!currentRequest) {
+        return { error: "This request is no longer available.", status: 409 as const };
+      }
+      const lastActorRole = await resolveLastActorRole(tx, currentRequest);
+      if (lastActorRole === actor.role) {
+        return {
+          error: "Waiting for the other party to respond before sending another counter-offer.",
+          status: 409 as const,
+        };
+      }
+      const sameHourlyTerms =
+        job?.timingType === "HOURLY" &&
+        counterInput.hourlyRate === currentRequest.hourlyRate &&
+        counterInput.totalJobHours === currentRequest.totalJobHours;
+      if (job?.timingType === "HOURLY" ? sameHourlyTerms : bidAmount === currentRequest.bidAmount) {
+        return {
+          error: `Counter-offer amount cannot be the same as the current bid amount (₹${currentRequest.bidAmount.toLocaleString()}). Please propose a different amount.`,
+          status: 400 as const,
+        };
+      }
+      await tx.projectNegotiation.create({
+        data: {
+          requestId,
+          jobId: currentRequest.jobId,
+          clientId: currentRequest.clientId,
+          professionalId: currentRequest.professionalId,
+          senderId: actor.userId,
+          senderRole: actor.role,
+          bidAmount,
+          hourlyRate: job?.timingType === "HOURLY" ? counterInput.hourlyRate : null,
+          totalJobHours: job?.timingType === "HOURLY" ? counterInput.totalJobHours : null,
+          duration: counterInput.duration,
+          message: counterInput.message,
+          previousBidAmount: currentRequest.bidAmount,
+          previousHourlyRate: currentRequest.hourlyRate,
+          previousTotalJobHours: currentRequest.totalJobHours,
+          previousDuration: currentRequest.duration,
+          previousMessage: currentRequest.coverLetter,
+        },
+      });
+      const updated = await tx.projectRequest.update({
+        where: { id: requestId },
+        data: {
+          bidAmount,
+          hourlyRate: job?.timingType === "HOURLY" ? counterInput.hourlyRate : null,
+          totalJobHours: job?.timingType === "HOURLY" ? counterInput.totalJobHours : null,
+          duration: counterInput.duration,
+          coverLetter: counterInput.message,
+        },
+      });
+      return { ok: true as const, request: updated };
     });
-    const updated = await db.projectRequest.update({
-      where: { id: requestId },
-      data: {
-        bidAmount,
-        hourlyRate: job?.timingType === "HOURLY" ? counterInput.hourlyRate : null,
-        totalJobHours: job?.timingType === "HOURLY" ? counterInput.totalJobHours : null,
-        duration: counterInput.duration,
-        coverLetter: counterInput.message,
-      },
-    });
+
+    if ("error" in counterOutcome) return counterOutcome;
+
     await notifyUsers([otherPartyId], {
       type: "REQUEST_COUNTERED",
       title: `${job?.title ?? "Project"} · New Counter-Offer`,
@@ -122,111 +168,145 @@ export async function respondToProjectRequest(
     emitRealtimeProposalNew([hireRequest.clientId, hireRequest.professionalId], {
       jobId: hireRequest.jobId,
     });
-    return { ok: true, request: updated };
+    return { ok: true, request: counterOutcome.request };
   }
 
-  // accept
+  // accept — only the party who did NOT send the initial request / latest counter-offer may accept
   if (!job || job.status !== "OPEN" || job.userId !== hireRequest.clientId)
     return { error: "This job is no longer available to hire for.", status: 409 as const };
-  const closed = await db.clientJob.updateMany({
-    where: { id: hireRequest.jobId, userId: hireRequest.clientId, status: "OPEN" },
-    data: { status: "CLOSED" },
-  });
-  if (closed.count !== 1)
-    return { error: "This job is no longer available to hire for.", status: 409 as const };
 
-  await db.projectRequest.update({ where: { id: requestId }, data: { status: "ACCEPTED" } });
-  await db.projectRequest.updateMany({
-    where: { jobId: hireRequest.jobId, status: "PENDING", id: { not: requestId } },
-    data: { status: "REJECTED" },
-  });
-
-  const tracking = await db.projectTracking.create({
-    data: {
-      requestId,
-      jobId: hireRequest.jobId,
-      clientId: hireRequest.clientId,
-      professionalId: hireRequest.professionalId,
-      status: "READY_TO_START",
-    },
-  });
-  if (job.milestones.length > 0) {
-    const totalPercentage = job.milestones.reduce((sum, m) => sum + (m.percentage || 0), 0);
-    let allocatedAmount = 0;
-    const projectMilestonesData = job.milestones.map((milestone, index) => {
-      const isLast = index === job.milestones.length - 1;
-      const milestonePct =
-        milestone.percentage || (totalPercentage > 0 ? 0 : 100 / job.milestones.length);
-      const computedAmount =
-        totalPercentage > 0
-          ? Math.round((hireRequest.bidAmount * milestonePct) / totalPercentage)
-          : Math.round(hireRequest.bidAmount / job.milestones.length);
-
-      const minFloor = hireRequest.bidAmount === 0 ? 0 : 1;
-      const amount = isLast
-        ? Math.max(minFloor, hireRequest.bidAmount - allocatedAmount)
-        : Math.max(minFloor, computedAmount);
-
-      allocatedAmount += amount;
-
+  const acceptOutcome = await db.$transaction(async (tx) => {
+    const currentRequest = await tx.projectRequest.findFirst({ where });
+    if (!currentRequest) {
+      return { error: "This request is no longer available.", status: 409 as const };
+    }
+    const lastActorRole = await resolveLastActorRole(tx, currentRequest);
+    if (lastActorRole === actor.role) {
       return {
-        trackingId: tracking.id,
-        clientId: hireRequest.clientId,
-        professionalId: hireRequest.professionalId,
-        title: milestone.title,
-        description: milestone.description,
-        amount,
-        validityDays: milestone.validityDays ?? 0,
-        status: "UPCOMING" as const,
+        error: "You cannot accept your own offer. Wait for the other party to respond.",
+        status: 409 as const,
       };
+    }
+
+    const closed = await tx.clientJob.updateMany({
+      where: { id: currentRequest.jobId, userId: currentRequest.clientId, status: "OPEN" },
+      data: { status: "CLOSED" },
+    });
+    if (closed.count !== 1) {
+      return { error: "This job is no longer available to hire for.", status: 409 as const };
+    }
+
+    const claimedRequest = await tx.projectRequest.updateMany({
+      where: { id: requestId, status: "PENDING" },
+      data: { status: "ACCEPTED" },
+    });
+    if (claimedRequest.count !== 1) {
+      throw new Error("REQUEST_STATE_CHANGED");
+    }
+
+    await tx.projectRequest.updateMany({
+      where: { jobId: currentRequest.jobId, status: "PENDING", id: { not: requestId } },
+      data: { status: "REJECTED" },
     });
 
-    await db.projectMilestone.createMany({
-      data: projectMilestonesData,
-    });
-  } else {
-    await db.projectMilestone.create({
+    const createdTracking = await tx.projectTracking.create({
       data: {
-        trackingId: tracking.id,
-        clientId: hireRequest.clientId,
-        professionalId: hireRequest.professionalId,
-        title: "Project Completion",
-        description: "Full project delivery and completion",
-        amount: hireRequest.bidAmount,
-        validityDays: 0,
-        status: "UPCOMING",
+        requestId,
+        jobId: currentRequest.jobId,
+        clientId: currentRequest.clientId,
+        professionalId: currentRequest.professionalId,
+        status: "READY_TO_START",
       },
     });
-  }
-  await db.projectTimelineEvent.create({
-    data: {
-      trackingId: tracking.id,
-      actorId: actor.userId,
-      actorRole: actor.role,
-      type: "OFFER_ACCEPTED",
-      title: "Offer accepted",
-      description: `${actor.role === "CLIENT" ? "The client" : "The professional"} accepted the terms.`,
-    },
+    if (job.milestones.length > 0) {
+      const totalPercentage = job.milestones.reduce((sum, m) => sum + (m.percentage || 0), 0);
+      let allocatedAmount = 0;
+      const projectMilestonesData = job.milestones.map((milestone, index) => {
+        const isLast = index === job.milestones.length - 1;
+        const milestonePct =
+          milestone.percentage || (totalPercentage > 0 ? 0 : 100 / job.milestones.length);
+        const computedAmount =
+          totalPercentage > 0
+            ? Math.round((currentRequest.bidAmount * milestonePct) / totalPercentage)
+            : Math.round(currentRequest.bidAmount / job.milestones.length);
+
+        const minFloor = currentRequest.bidAmount === 0 ? 0 : 1;
+        const amount = isLast
+          ? Math.max(minFloor, currentRequest.bidAmount - allocatedAmount)
+          : Math.max(minFloor, computedAmount);
+
+        allocatedAmount += amount;
+
+        return {
+          trackingId: createdTracking.id,
+          clientId: currentRequest.clientId,
+          professionalId: currentRequest.professionalId,
+          title: milestone.title,
+          description: milestone.description,
+          amount,
+          validityDays: milestone.validityDays ?? 0,
+          status: "UPCOMING" as const,
+        };
+      });
+
+      await tx.projectMilestone.createMany({
+        data: projectMilestonesData,
+      });
+    } else {
+      await tx.projectMilestone.create({
+        data: {
+          trackingId: createdTracking.id,
+          clientId: currentRequest.clientId,
+          professionalId: currentRequest.professionalId,
+          title: "Project Completion",
+          description: "Full project delivery and completion",
+          amount: currentRequest.bidAmount,
+          validityDays: 0,
+          status: "UPCOMING",
+        },
+      });
+    }
+    await tx.projectTimelineEvent.create({
+      data: {
+        trackingId: createdTracking.id,
+        actorId: actor.userId,
+        actorRole: actor.role,
+        type: "OFFER_ACCEPTED",
+        title: "Offer accepted",
+        description: `${actor.role === "CLIENT" ? "The client" : "The professional"} accepted the terms.`,
+      },
+    });
+
+    return { ok: true as const, project: createdTracking, request: currentRequest };
+  }).catch((err: unknown) => {
+    if (err instanceof Error && err.message === "REQUEST_STATE_CHANGED") {
+      return { error: "This request is no longer available.", status: 409 as const };
+    }
+    throw err;
   });
+
+  if ("error" in acceptOutcome) return acceptOutcome;
+  const tracking = acceptOutcome.project;
+  const acceptedRequest = acceptOutcome.request;
 
   try {
     await notifyContractAwarded({
       projectId: tracking.id,
-      jobId: hireRequest.jobId,
+      jobId: acceptedRequest.jobId,
       jobTitle: job.title,
-      clientId: hireRequest.clientId,
-      professionalId: hireRequest.professionalId,
-      bidAmount: hireRequest.bidAmount,
-      duration: hireRequest.duration,
+      clientId: acceptedRequest.clientId,
+      professionalId: acceptedRequest.professionalId,
+      bidAmount: acceptedRequest.bidAmount,
+      duration: acceptedRequest.duration,
     });
   } catch (notifyErr) {
     console.error("Failed to dispatch notifyContractAwarded:", notifyErr);
   }
 
-  emitRealtimeProposalNew([hireRequest.clientId, hireRequest.professionalId], {
-    jobId: hireRequest.jobId,
+  emitRealtimeProposalNew([acceptedRequest.clientId, acceptedRequest.professionalId], {
+    jobId: acceptedRequest.jobId,
   });
-  emitRealtimeProjectUpdate([hireRequest.clientId, hireRequest.professionalId], {
+  emitRealtimeProjectUpdate([acceptedRequest.clientId, acceptedRequest.professionalId], {
     projectId: tracking.id,
   });
 
@@ -235,8 +315,8 @@ export async function respondToProjectRequest(
 
 /**
  * Determines whose "turn" it is on each pending request: the role of whoever sent the most
- * recent counter-offer, or — if nobody has countered yet — the role of whoever did NOT
- * originate the request (since the recipient of a fresh proposal/hire-request acts first).
+ * recent counter-offer, or — if nobody has countered yet — the role of whoever originated
+ * the request (so only the counterparty may act on it).
  */
 export async function attachLastActorRole<T extends { id: number; origin: string }>(
   items: T[],
@@ -244,7 +324,7 @@ export async function attachLastActorRole<T extends { id: number; origin: string
   if (!items.length) return [];
   const negotiations = await db.projectNegotiation.findMany({
     where: { requestId: { in: items.map((item) => item.id) } },
-    orderBy: { createdAt: "desc" },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     select: { requestId: true, senderRole: true },
   });
   const latestByRequest = new Map<number, string>();
@@ -255,7 +335,6 @@ export async function attachLastActorRole<T extends { id: number; origin: string
   }
   return items.map((item) => ({
     ...item,
-    lastActorRole: (latestByRequest.get(item.id) ??
-      (item.origin === "CLIENT_HIRE" ? "CLIENT" : "PROFESSIONAL")) as "CLIENT" | "PROFESSIONAL",
+    lastActorRole: determineLastActorRole(item.origin, latestByRequest.get(item.id)),
   }));
 }
