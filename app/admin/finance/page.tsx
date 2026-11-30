@@ -233,7 +233,6 @@ const formatDate = (iso: string) => {
 export default function AdminFinancePage() {
   const [data, setData] = useState<FinanceData | null>(null);
   const [loading, setLoading] = useState(true);
-  const [showHelpGuide, setShowHelpGuide] = useState(false);
   const [activeTab, setActiveTab] = useState<TabView>("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("ALL");
@@ -939,16 +938,6 @@ export default function AdminFinancePage() {
 
           <button
             type="button"
-            onClick={() => setShowHelpGuide(true)}
-            title="How money, safe hold (escrow), and payouts work in simple words. Click to open guide."
-            className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs sm:text-sm font-semibold text-slate-700 shadow-2xs hover:bg-slate-50 hover:text-indigo-600 hover:border-indigo-200 transition active:scale-95 cursor-pointer"
-          >
-            <HelpCircle className="h-4 w-4 text-indigo-500" />
-            <span>Simple Finance Guide</span>
-          </button>
-
-          <button
-            type="button"
             onClick={() => void fetchFinance()}
             disabled={loading}
             className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs sm:text-sm font-semibold text-slate-700 shadow-2xs hover:bg-slate-50 transition active:scale-95 disabled:opacity-50"
@@ -1123,15 +1112,13 @@ export default function AdminFinancePage() {
               <span className="text-[11px] font-semibold text-slate-500">
                 Total Business Done
               </span>
-              <button
-                type="button"
-                onClick={() => setShowHelpGuide(true)}
-                title="Total money paid by clients on this website for all project milestones so far. Click to view simple guide."
+              <span
+                title="Total money paid by clients on this website for all project milestones so far."
                 aria-label="Total Business Done Help"
-                className="text-slate-400 hover:text-indigo-600 transition cursor-pointer"
+                className="text-slate-400 hover:text-indigo-600 transition cursor-help"
               >
                 <HelpCircle className="h-3.5 w-3.5" />
-              </button>
+              </span>
             </div>
             <span className="grid h-7 w-7 place-items-center rounded-lg bg-slate-100 text-slate-600">
               <Coins className="h-3.5 w-3.5" />
@@ -1155,15 +1142,13 @@ export default function AdminFinancePage() {
                 <span className="text-[11px] font-semibold text-emerald-800">
                   Platform Earnings
                 </span>
-                <button
-                  type="button"
-                  onClick={() => setShowHelpGuide(true)}
-                  title="Money kept by the platform as commission fee. (Active only when commission is turned ON). Click to view simple guide."
+                <span
+                  title="Money kept by the platform as commission fee. (Active only when commission is turned ON)."
                   aria-label="Platform Earnings Help"
-                  className="text-emerald-600/70 hover:text-emerald-800 transition cursor-pointer"
+                  className="text-emerald-600/70 hover:text-emerald-800 transition cursor-help"
                 >
                   <HelpCircle className="h-3.5 w-3.5" />
-                </button>
+                </span>
               </div>
               <span className="grid h-7 w-7 place-items-center rounded-lg bg-emerald-100 text-emerald-700">
                 <Percent className="h-3.5 w-3.5" />
@@ -1187,15 +1172,13 @@ export default function AdminFinancePage() {
               <span className="text-[11px] font-semibold text-slate-500">
                 Paid to Professionals
               </span>
-              <button
-                type="button"
-                onClick={() => setShowHelpGuide(true)}
-                title="Total money released to professionals for approved work. They can withdraw this directly to their Bank Account or UPI. Click to view simple guide."
+              <span
+                title="Total money released to professionals for approved work. They can withdraw this directly to their Bank Account or UPI."
                 aria-label="Paid to Professionals Help"
-                className="text-slate-400 hover:text-indigo-600 transition cursor-pointer"
+                className="text-slate-400 hover:text-indigo-600 transition cursor-help"
               >
                 <HelpCircle className="h-3.5 w-3.5" />
-              </button>
+              </span>
             </div>
             <span className="grid h-7 w-7 place-items-center rounded-lg bg-slate-100 text-slate-600">
               <ArrowUpRight className="h-3.5 w-3.5" />
@@ -1227,18 +1210,13 @@ export default function AdminFinancePage() {
               <span className="text-[11px] font-semibold text-slate-700">
                 Money on Hold (Escrow)
               </span>
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setShowHelpGuide(true);
-                }}
-                title="Advance money paid by clients, safely held while the professional is working. Released once work is approved. Click to view simple guide."
+              <span
+                title="Advance money paid by clients, safely held while the professional is working. Released once work is approved."
                 aria-label="Money on Hold Help"
-                className="text-slate-400 hover:text-amber-700 transition cursor-pointer"
+                className="text-slate-400 hover:text-amber-700 transition cursor-help"
               >
                 <HelpCircle className="h-3.5 w-3.5" />
-              </button>
+              </span>
             </div>
             <span className="grid h-7 w-7 place-items-center rounded-lg bg-amber-100/70 text-amber-700">
               <Clock className="h-3.5 w-3.5" />
@@ -1274,18 +1252,13 @@ export default function AdminFinancePage() {
               <span className="text-[11px] font-semibold text-slate-700">
                 Platform Safe
               </span>
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setShowHelpGuide(true);
-                }}
-                title="The platform's central digital safe (Treasury). Client milestone payments come here first and stay safe until work is approved. Click to view ledger history."
+              <span
+                title="The platform's central digital safe (Treasury). Client milestone payments come here first and stay safe until work is approved."
                 aria-label="Platform Safe Help"
-                className="text-slate-400 hover:text-indigo-600 transition cursor-pointer"
+                className="text-slate-400 hover:text-indigo-600 transition cursor-help"
               >
                 <HelpCircle className="h-3.5 w-3.5" />
-              </button>
+              </span>
             </div>
             <span className="grid h-7 w-7 place-items-center rounded-lg bg-slate-100 text-slate-700">
               <WalletCards className="h-3.5 w-3.5" />
@@ -1720,13 +1693,6 @@ export default function AdminFinancePage() {
         active={busyId !== null}
         title="Processing transaction…"
         description="Updating transaction records and ledger balances."
-      />
-
-      <FinanceHelpDrawer
-        isOpen={showHelpGuide}
-        onClose={() => setShowHelpGuide(false)}
-        commissionEnabled={Boolean(data?.commissionEnabled)}
-        commissionRate={data?.commissionRate}
       />
     </div>
   );

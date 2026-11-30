@@ -220,6 +220,31 @@ function AdminReportsContent() {
   // Dual-role selector for User Management
   const [roleFilter, setRoleFilter] = useState<"ALL" | "CLIENT" | "PROFESSIONAL">("ALL");
 
+  const roleCopy = useMemo(() => {
+    if (roleFilter === "CLIENT") {
+      return {
+        singular: "Client",
+        plural: "Clients",
+        lower: "client",
+        lowerPlural: "clients",
+      };
+    }
+    if (roleFilter === "PROFESSIONAL") {
+      return {
+        singular: "Professional",
+        plural: "Professionals",
+        lower: "professional",
+        lowerPlural: "professionals",
+      };
+    }
+    return {
+      singular: "User",
+      plural: "Users",
+      lower: "user",
+      lowerPlural: "users",
+    };
+  }, [roleFilter]);
+
   // Deep Details Slide-Over Sheet
   const [inspectUserId, setInspectUserId] = useState<number | null>(null);
 
@@ -598,7 +623,11 @@ function AdminReportsContent() {
                 Role:
               </span>
               <button
-                onClick={() => setRoleFilter("ALL")}
+                onClick={() => {
+                  setRoleFilter("ALL");
+                  setPage(1);
+                  setSelectedRowIds(new Set());
+                }}
                 className={`px-2.5 py-1 rounded-lg text-xs font-bold transition cursor-pointer ${
                   roleFilter === "ALL"
                     ? "bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-2xs"
@@ -608,7 +637,11 @@ function AdminReportsContent() {
                 All Users
               </button>
               <button
-                onClick={() => setRoleFilter("CLIENT")}
+                onClick={() => {
+                  setRoleFilter("CLIENT");
+                  setPage(1);
+                  setSelectedRowIds(new Set());
+                }}
                 className={`px-2.5 py-1 rounded-lg text-xs font-bold transition cursor-pointer ${
                   roleFilter === "CLIENT"
                     ? "bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-2xs"
@@ -618,7 +651,11 @@ function AdminReportsContent() {
                 Clients Only
               </button>
               <button
-                onClick={() => setRoleFilter("PROFESSIONAL")}
+                onClick={() => {
+                  setRoleFilter("PROFESSIONAL");
+                  setPage(1);
+                  setSelectedRowIds(new Set());
+                }}
                 className={`px-2.5 py-1 rounded-lg text-xs font-bold transition cursor-pointer ${
                   roleFilter === "PROFESSIONAL"
                     ? "bg-white dark:bg-slate-900 text-indigo-600 dark:text-indigo-400 shadow-2xs"
@@ -765,7 +802,7 @@ function AdminReportsContent() {
                     {activeTab === "client-growth" && (
                       <>
                         <option value="ALL">Weekly Cohorts View</option>
-                        <option value="DETAILS">Detailed Clients Influx</option>
+                        <option value="DETAILS">{`Detailed ${roleCopy.plural} Influx`}</option>
                       </>
                     )}
                     {activeTab === "posting-growth" && (
@@ -859,15 +896,21 @@ function AdminReportsContent() {
           {/* ----------------------------------------------------------------- */}
           {/* TOP KPI METRIC CARDS FOR CURRENT TAB (Boxes following searchbar) */}
           {/* ----------------------------------------------------------------- */}
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+          <div
+            className={`grid gap-4 ${
+              activeTab === "client-activity"
+                ? "grid-cols-1 md:grid-cols-3"
+                : "grid-cols-2 md:grid-cols-4"
+            }`}
+          >
         {activeTab === "client-registrations" && (
           <>
             <ReportKpiCard
-              title="Total New Clients"
+              title={`Total New ${roleCopy.plural}`}
               value={summaryData.totalClients ?? 0}
               icon={UserPlus}
               iconBgColor="bg-blue-500/10 text-blue-600"
-              definition="This metric tracks the total number of new client accounts registered on the marketplace within the selected time window, measuring customer acquisition pace and incoming demand volume."
+              definition={`This metric tracks the total number of new ${roleCopy.lower} accounts registered on the marketplace within the selected time window, measuring acquisition pace and account growth.`}
             />
 
             <ReportKpiCard
@@ -876,7 +919,7 @@ function AdminReportsContent() {
               subtitle={<div className="text-xs text-slate-500 mt-1">KYC verified profiles</div>}
               icon={ShieldCheck}
               iconBgColor="bg-purple-500/10 text-purple-600"
-              definition="This metric counts verified client and professional accounts registered during the period."
+              definition={`This metric counts verified ${roleCopy.lowerPlural} registered during the period.`}
             />
 
             <ReportKpiCard
@@ -886,17 +929,17 @@ function AdminReportsContent() {
               icon={Briefcase}
               iconBgColor="bg-emerald-500/10 text-emerald-600"
               valueClassName="text-lg font-bold mt-2 truncate text-slate-900 dark:text-white"
-              definition="This metric identifies the service sector generating the largest volume of client job postings and registrations, highlighting the primary industry driving marketplace demand."
+              definition={`This metric identifies the primary service sector associated with ${roleCopy.lower} registrations during this reporting period.`}
             />
 
             <ReportKpiCard
               title="Top State"
               value={summaryData.topLocation || "Maharashtra"}
-              subtitle={<div className="text-xs text-slate-500 mt-1">Highest client state concentration</div>}
+              subtitle={<div className="text-xs text-slate-500 mt-1">{`Highest ${roleCopy.lower} state concentration`}</div>}
               icon={MapPin}
               iconBgColor="bg-amber-500/10 text-amber-600"
               valueClassName="text-lg font-bold mt-2 truncate text-slate-900 dark:text-white"
-              definition="This metric highlights the Indian state or union territory with the highest concentration of registered client accounts to help guide regional marketing campaigns and professional onboarding."
+              definition={`This metric highlights the Indian state or union territory with the highest concentration of registered ${roleCopy.lower} accounts to help guide regional outreach and onboarding.`}
             />
           </>
         )}
@@ -904,26 +947,17 @@ function AdminReportsContent() {
         {activeTab === "client-activity" && (
           <>
             <ReportKpiCard
-              title="Active Clients Today"
-              value={summaryData.activeClientsToday ?? 0}
+              title={`Active ${roleCopy.plural} Today`}
+              value={summaryData.activeUsersToday ?? 0}
               subtitle={
                 <div className="text-xs text-emerald-600 dark:text-emerald-400 mt-1 flex items-center gap-1 font-medium">
                   <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                  Online & active today
+                  {`${roleCopy.plural} active today`}
                 </div>
               }
               icon={Activity}
               iconBgColor="bg-emerald-500/10 text-emerald-600"
-              definition="This metric shows the total number of unique client accounts that logged in, viewed jobs, or initiated platform actions in the past 24 hours, reflecting current daily client engagement."
-            />
-
-            <ReportKpiCard
-              title="Active Users Today"
-              value={summaryData.activeUsersToday ?? 0}
-              subtitle={<div className="text-xs text-slate-500 mt-1">Clients & Professionals combined</div>}
-              icon={UserPlus}
-              iconBgColor="bg-blue-500/10 text-blue-600"
-              definition="This metric records the combined count of all active users, including both clients and verified professionals, active on the platform today to measure total ecosystem activity and concurrency."
+              definition={`This metric records the count of ${roleCopy.lowerPlural} who logged in or were active on the platform today.`}
             />
 
             <ReportKpiCard
@@ -958,12 +992,32 @@ function AdminReportsContent() {
             />
 
             <ReportKpiCard
-              title="Jobs Posted"
+              title={
+                roleFilter === "PROFESSIONAL"
+                  ? "Proposals Submitted"
+                  : roleFilter === "ALL"
+                    ? "Jobs & Proposals"
+                    : "Jobs Posted"
+              }
               value={summaryData.jobsPosted ?? summaryData.formsSubmitted ?? 0}
-              subtitle={<div className="text-xs text-slate-500 mt-1">Published client job requests</div>}
+              subtitle={
+                <div className="text-xs text-slate-500 mt-1">
+                  {roleFilter === "PROFESSIONAL"
+                    ? "Submitted professional proposals"
+                    : roleFilter === "ALL"
+                      ? "Client job posts & pro proposals"
+                      : "Published client job requests"}
+                </div>
+              }
               icon={Briefcase}
               iconBgColor="bg-purple-500/10 text-purple-600"
-              definition="This metric tracks the total number of job postings, project specifications, and hiring briefs published by clients on the marketplace."
+              definition={
+                roleFilter === "PROFESSIONAL"
+                  ? "This metric tracks the total number of project proposals submitted by professionals on the marketplace."
+                  : roleFilter === "ALL"
+                    ? "This metric tracks the combined volume of client job requests published and professional proposals submitted on the marketplace."
+                    : "This metric tracks the total number of job postings, project specifications, and hiring briefs published by clients on the marketplace."
+              }
             />
 
             <ReportKpiCard
@@ -972,7 +1026,7 @@ function AdminReportsContent() {
               subtitle={<div className="text-xs text-slate-500 mt-1">Approved project milestones</div>}
               icon={CheckCircle2}
               iconBgColor="bg-emerald-500/10 text-emerald-600"
-              definition="This metric tracks the total number of project milestones and deliverables successfully reviewed, fulfilled, and approved by clients during this reporting period."
+              definition="This metric tracks the total number of project milestones and deliverables successfully reviewed, fulfilled, and approved during this reporting period."
             />
 
             <ReportKpiCard
@@ -981,7 +1035,7 @@ function AdminReportsContent() {
               subtitle={<div className="text-xs text-slate-500 mt-1">Escrow, Chat, Milestones, Reviews</div>}
               icon={Layers}
               iconBgColor="bg-amber-500/10 text-amber-600"
-              definition="This metric shows the variety of core platform modules actively utilized by clients during this period, including secure escrow payments, live messaging, milestone tracking, and verified reviews."
+              definition={`This metric shows the variety of core platform modules actively utilized by ${roleCopy.lowerPlural} during this period, including secure escrow payments, live messaging, milestone tracking, and verified reviews.`}
             />
           </>
         )}
@@ -1090,16 +1144,16 @@ function AdminReportsContent() {
         {activeTab === "client-growth" && (
           <>
             <ReportKpiCard
-              title="Total Clients"
+              title={`Total ${roleCopy.plural}`}
               value={summaryData.totalClients ?? 0}
-              subtitle={<div className="text-xs text-slate-500 mt-1">All-time client accounts</div>}
+              subtitle={<div className="text-xs text-slate-500 mt-1">{`All-time ${roleCopy.lower} accounts`}</div>}
               icon={TrendingUp}
               iconBgColor="bg-blue-500/10 text-blue-600"
-              definition="This metric represents the cumulative lifetime number of client accounts registered on the marketplace since platform launch, benchmarking overall platform scale and customer base expansion."
+              definition={`This metric represents the cumulative lifetime number of ${roleCopy.lower} accounts registered on the marketplace since platform launch, benchmarking overall scale and expansion.`}
             />
 
             <ReportKpiCard
-              title="New Clients This Week"
+              title={`New ${roleCopy.plural} This Week`}
               value={summaryData.newClientsThisWeek ?? 0}
               subtitle={
                 <div className="text-xs text-emerald-600 dark:text-emerald-400 mt-1 flex items-center gap-0.5 font-medium">
@@ -1108,26 +1162,26 @@ function AdminReportsContent() {
               }
               icon={UserPlus}
               iconBgColor="bg-emerald-500/10 text-emerald-600"
-              definition="This metric measures the number of new client accounts created within the current seven-day rolling window, tracking short-term user acquisition velocity and campaign impact."
+              definition={`This metric measures the number of new ${roleCopy.lower} accounts created within the current seven-day rolling window, tracking short-term acquisition velocity and campaign impact.`}
             />
 
             <ReportKpiCard
-              title="Lost / Inactive Clients"
+              title={`Lost / Inactive ${roleCopy.plural}`}
               value={summaryData.lostClients ?? 0}
               subtitle={<div className="text-xs text-rose-500 mt-1">Dormant (&gt; 30 days inactivity)</div>}
               icon={TrendingUp}
               iconBgColor="bg-rose-500/10 text-rose-600"
-              definition="This metric identifies client accounts that have recorded no logins, job posts, or active project interactions for more than thirty consecutive days, serving as an early indicator of user churn."
+              definition={`This metric identifies ${roleCopy.lower} accounts that have recorded no logins or active project interactions for more than thirty consecutive days, serving as an early indicator of churn.`}
             />
 
             <ReportKpiCard
               title="Net Growth %"
               value={summaryData.growthPercent || "+0.0%"}
-              subtitle={<div className="text-xs text-slate-500 mt-1">Net customer acquisition trend</div>}
+              subtitle={<div className="text-xs text-slate-500 mt-1">{`Net ${roleCopy.lower} acquisition trend`}</div>}
               icon={TrendingUp}
               iconBgColor="bg-indigo-500/10 text-indigo-600"
               valueClassName="text-2xl font-bold mt-2 text-indigo-600 dark:text-indigo-400"
-              definition="This metric calculates the net percentage expansion of the client user base by factoring in newly registered clients against dormant or lost accounts over the period."
+              definition={`This metric calculates the net percentage expansion of the ${roleCopy.lower} base by factoring in newly registered ${roleCopy.lowerPlural} against dormant or lost accounts over the period.`}
             />
           </>
         )}
@@ -1344,17 +1398,23 @@ function AdminReportsContent() {
 
                   {activeTab === "client-registrations" && (
                     <>
-                      <th className="py-3 px-4">Client Name</th>
+                      <th className="py-3 px-4">{`${roleCopy.singular} Name`}</th>
                       <th className="py-3 px-4">Industry Type</th>
                       <th className="py-3 px-4">Location (State)</th>
-                      <th className="py-3 px-4">Jobs Posted</th>
+                      <th className="py-3 px-4">
+                        {roleFilter === "PROFESSIONAL"
+                          ? "Active Proposals"
+                          : roleFilter === "ALL"
+                            ? "Jobs / Proposals"
+                            : "Jobs Posted"}
+                      </th>
                       <th className="py-3 px-4">Registered Date</th>
                     </>
                   )}
 
                   {activeTab === "client-activity" && (
                     <>
-                      <th className="py-3 px-4">Client Full Name</th>
+                      <th className="py-3 px-4">{`${roleCopy.singular} Full Name`}</th>
                       <th className="py-3 px-4">Location (State)</th>
                       <th className="py-3 px-4">Working Status</th>
                       <th className="py-3 px-4">Login Frequency</th>
@@ -1366,9 +1426,15 @@ function AdminReportsContent() {
 
                   {activeTab === "client-engagement" && (
                     <>
-                      <th className="py-3 px-4">Client</th>
+                      <th className="py-3 px-4">{roleCopy.singular}</th>
                       <th className="py-3 px-4">Documents Uploaded</th>
-                      <th className="py-3 px-4">Jobs Posted</th>
+                      <th className="py-3 px-4">
+                        {roleFilter === "PROFESSIONAL"
+                          ? "Proposals Submitted"
+                          : roleFilter === "ALL"
+                            ? "Jobs / Proposals"
+                            : "Jobs Posted"}
+                      </th>
                       <th className="py-3 px-4">Milestones Completed</th>
                       <th className="py-3 px-4">Primary Feature</th>
                       <th className="py-3 px-4">Features Used</th>
@@ -1400,17 +1466,23 @@ function AdminReportsContent() {
                   {activeTab === "client-growth" && (
                     subFilter === "DETAILS" ? (
                       <>
-                        <th className="py-3 px-4">Client Full Name</th>
+                        <th className="py-3 px-4">{`${roleCopy.singular} Full Name`}</th>
                         <th className="py-3 px-4">Location (State)</th>
                         <th className="py-3 px-4">Industry Category</th>
                         <th className="py-3 px-4">KYC Status</th>
-                        <th className="py-3 px-4">Jobs Posted</th>
+                        <th className="py-3 px-4">
+                          {roleFilter === "PROFESSIONAL"
+                            ? "Active Proposals"
+                            : roleFilter === "ALL"
+                              ? "Jobs / Proposals"
+                              : "Jobs Posted"}
+                        </th>
                         <th className="py-3 px-4">Registered Date</th>
                       </>
                     ) : (
                       <>
                         <th className="py-3 px-4">Cohort Window</th>
-                        <th className="py-3 px-4">Starting Clients</th>
+                        <th className="py-3 px-4">{`Starting ${roleCopy.plural}`}</th>
                         <th className="py-3 px-4">New Registrations</th>
                         <th className="py-3 px-4">Inactive / Lost</th>
                         <th className="py-3 px-4">Net Growth</th>
@@ -1603,7 +1675,7 @@ function AdminReportsContent() {
                           </td>
                           <td className="py-3 px-4">
                             <div className="font-semibold text-slate-800 dark:text-slate-200">
-                              {row.jobsPosted ?? row.formsSubmitted} jobs
+                              {row.jobsPosted ?? row.formsSubmitted} {row.role === "PROFESSIONAL" ? "proposals" : "jobs"}
                             </div>
                             {(row.jobsList || row.formsList) && (
                               <div className="text-[10px] text-slate-400 truncate max-w-[150px]" title={row.jobsList || row.formsList}>

@@ -344,7 +344,7 @@ function SignupContent() {
         ) : null}
         {oauthError === "account-inactive" ? (
           <p className="mb-4 text-sm text-destructive">
-            This account has been deactivated. Please contact support.
+            This account is disabled. Please contact admin or support team.
           </p>
         ) : null}
         {oauthError === "terms-required" ? (

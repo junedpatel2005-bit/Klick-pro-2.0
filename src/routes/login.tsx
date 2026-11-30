@@ -99,7 +99,7 @@ export default function Login() {
     setPending(true);
     setError(null);
     const controller = new AbortController();
-    const timeout = window.setTimeout(() => controller.abort(), 15_000);
+    const timeout = window.setTimeout(() => controller.abort(), 30_000);
 
     try {
       const response = await fetch("/api/v1/auth/login", {
@@ -108,10 +108,12 @@ export default function Login() {
         body: JSON.stringify({ email, password }),
         signal: controller.signal,
       });
-      const result = (await response.json()) as { error?: string; redirect?: string };
+      const result = (await response.json().catch(() => null)) as
+        | { error?: string; message?: string; redirect?: string }
+        | null;
       if (!response.ok) {
-        setError(result.error ?? "Unable to sign in.");
-        if (result.redirect === "/verify")
+        setError(result?.error ?? result?.message ?? "Unable to sign in.");
+        if (result?.redirect === "/verify")
           window.setTimeout(() => window.location.assign("/verify"), 900);
         return;
       }
@@ -120,7 +122,7 @@ export default function Login() {
       } catch {
         // Ignore storage access errors
       }
-      window.location.assign(getPostLoginRedirect(result.redirect));
+      window.location.assign(getPostLoginRedirect(result?.redirect));
     } catch (caught) {
       setError(
         caught instanceof DOMException && caught.name === "AbortError"
@@ -338,7 +340,7 @@ export default function Login() {
             ) : null}
             {oauthError === "account-inactive" ? (
               <p className="text-sm text-destructive">
-                This account has been deactivated. Please contact support.
+                This account is disabled. Please contact admin or support team.
               </p>
             ) : null}
             {oauthError &&

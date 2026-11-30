@@ -103,6 +103,7 @@ export async function GET(request: NextRequest) {
         include: {
           clientProfiles: true,
           clientJobs: { select: { id: true, locationState: true } },
+          professionalProjectRequests: { select: { id: true } },
           professionalCategoryRecord: { select: { name: true } },
         },
         orderBy: { createdAt: "desc" },
@@ -141,7 +142,7 @@ export async function GET(request: NextRequest) {
           location: capitalizeWords(stateLoc),
           state: capitalizeWords(stateLoc),
           isVerified: c.isVerified,
-          jobsCount: c.clientJobs.length,
+          jobsCount: c.role === "PROFESSIONAL" ? c.professionalProjectRequests.length : c.clientJobs.length,
           createdAt: c.createdAt.toISOString(),
         };
       });
@@ -183,6 +184,12 @@ export async function GET(request: NextRequest) {
       const nowTime = Date.now();
       const thirtyMinsAgo = new Date(nowTime - 30 * 60 * 1000);
       const sevenDaysAgo = nowTime - 7 * 24 * 60 * 60 * 1000;
+      // Start of current calendar day in IST (+05:30)
+      const istOffsetMs = 5.5 * 60 * 60 * 1000;
+      const istNow = new Date(nowTime + istOffsetMs);
+      const startOfTodayMs =
+        Date.UTC(istNow.getUTCFullYear(), istNow.getUTCMonth(), istNow.getUTCDate()) -
+        istOffsetMs;
 
       const [recentActiveSessions, allClients, recentLogs] = await Promise.all([
         db.session.findMany({
@@ -244,7 +251,7 @@ export async function GET(request: NextRequest) {
       });
 
       let onlineCount = 0;
-      let activeThisWeekCount = 0;
+      let activeTodayCount = 0;
 
       const rows = allClients.map((c) => {
         // Evaluate actual user login timestamps — NEVER fall back to registration date!
@@ -255,7 +262,11 @@ export async function GET(request: NextRequest) {
         const actualLastActiveDate = actualLastActiveMs > 0 ? new Date(actualLastActiveMs) : null;
 
         const totalLogins = Math.max(c.sessions.length, c.lastLoginAt ? 1 : 0);
-        const isOnline = onlineClientUserIds.has(c.id);
+        const isOnline = c.isActive && onlineClientUserIds.has(c.id);
+        const isActiveToday =
+          c.isActive &&
+          (isOnline || (actualLastActiveMs > 0 && actualLastActiveMs >= startOfTodayMs));
+        if (isActiveToday) activeTodayCount++;
         const hasLoggedInThisWeek =
           actualLastActiveMs > 0 && actualLastActiveMs >= sevenDaysAgo;
 
@@ -273,7 +284,6 @@ export async function GET(request: NextRequest) {
           status = "ACTIVE";
           const daysAgo = Math.floor((nowTime - actualLastActiveMs) / (1000 * 60 * 60 * 24));
           workingStatus = daysAgo === 0 ? "Active Today" : `Active (${daysAgo}d ago)`;
-          activeThisWeekCount++;
         } else if (actualLastActiveDate) {
           status = "IDLE";
           const daysAgo = Math.floor((nowTime - actualLastActiveMs) / (1000 * 60 * 60 * 24));
@@ -374,7 +384,7 @@ export async function GET(request: NextRequest) {
         report: "client-activity",
         summary: {
           activeClientsToday: onlineCount,
-          activeUsersToday: activeThisWeekCount,
+          activeUsersToday: activeTodayCount,
           totalClients: allClients.length,
           avgLoginFrequency: `${calculatedAvgFreq} / week`,
           avgTimeSpentPlatform: `${avgTimeSpentAcrossClients} mins / day`,
@@ -543,8 +553,8 @@ export async function GET(request: NextRequest) {
           documentsList: allDocNames.join("; ") || "No uploaded documents",
           formsSubmitted,
           jobsPosted: formsSubmitted,
-          formsList: formNames.join("; ") || "No jobs posted",
-          jobsList: formNames.join("; ") || "No jobs posted",
+          formsList: formNames.join("; ") || (c.role === "PROFESSIONAL" ? "No proposals submitted" : "No jobs posted"),
+          jobsList: formNames.join("; ") || (c.role === "PROFESSIONAL" ? "No proposals submitted" : "No jobs posted"),
           tasksCompleted,
           milestonesCompleted: tasksCompleted,
           tasksList: taskNames.join("; ") || "No milestones completed",
@@ -1073,6 +1083,7 @@ export async function GET(request: NextRequest) {
           isVerified: true,
           clientProfiles: true,
           clientJobs: { select: { id: true, locationState: true } },
+          professionalProjectRequests: { select: { id: true } },
           sessions: {
             select: { createdAt: true },
             orderBy: { createdAt: "desc" },
@@ -1134,7 +1145,7 @@ export async function GET(request: NextRequest) {
           state: capitalizeWords(stateLoc),
           category: capitalizeWords(industry),
           isVerified: c.isVerified,
-          jobsCount: c.clientJobs.length,
+          jobsCount: c.role === "PROFESSIONAL" ? c.professionalProjectRequests.length : c.clientJobs.length,
           status: !c.isActive
             ? "Disabled"
             : (c.lastLoginAt && (nowTime - new Date(c.lastLoginAt).getTime() < 7 * 24 * 60 * 60 * 1000))

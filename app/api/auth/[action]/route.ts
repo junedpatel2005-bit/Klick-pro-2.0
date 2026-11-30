@@ -43,6 +43,8 @@ const credentials = z.object({ email: z.string().email(), password: z.string().m
 const tokenHash = (value: string) => createHash("sha256").update(value).digest("hex");
 const clientKey = (request: NextRequest) => getClientIp(request);
 const safe = (message: string, status = 400) => NextResponse.json({ error: message }, { status });
+const DISABLED_ACCOUNT_MESSAGE =
+  "This account is disabled. Please contact admin or support team.";
 function publicAppOrigin(request: NextRequest) {
   const configured = process.env.APP_URL?.trim();
   const isProd = process.env.NODE_ENV === "production";
@@ -808,10 +810,13 @@ export async function POST(
     const user = await db.user.findUnique({ where: { email } });
     if (
       !user?.passwordHash ||
-      !user.isActive ||
       !(await bcrypt.compare(parsed.data.password, user.passwordHash))
     )
       return safe("Invalid email or password.", 401);
+    if (!user.isActive) {
+      clearRateLimit(rateLimitKey);
+      return safe(DISABLED_ACCOUNT_MESSAGE, 403);
+    }
 
     const isFirstLogin = !user.lastLoginAt;
     const skipSetupCookie = request.cookies.get("klick_skip_setup")?.value === "1";
@@ -890,11 +895,14 @@ export async function POST(
       .safeParse(body);
     if (!parsed.success) return safe("Enter a valid phone number.");
     const user = await db.user.findFirst({
-      where: { phone: parsed.data.phone.trim(), isActive: true },
-      select: { role: true },
+      where: { phone: parsed.data.phone.trim() },
+      select: { role: true, isActive: true },
     });
     if (!user || (user.role !== "CLIENT" && user.role !== "PROFESSIONAL")) {
       return NextResponse.json({ success: true });
+    }
+    if (!user.isActive) {
+      return safe(DISABLED_ACCOUNT_MESSAGE, 403);
     }
     const result = await requestPhoneOtp(parsed.data.phone, user.role);
     if (!result.ok) return safe(result.error, result.status);
@@ -912,12 +920,13 @@ export async function POST(
       .safeParse(body);
     if (!parsed.success) return safe("Enter a valid phone number and code.", 401);
     const user = await db.user.findFirst({
-      where: { phone: parsed.data.phone.trim(), isActive: true },
+      where: { phone: parsed.data.phone.trim() },
     });
     if (!user || (user.role !== "CLIENT" && user.role !== "PROFESSIONAL"))
       return safe("Invalid phone number or verification code.", 401);
     const result = await verifyPhoneOtp(parsed.data.phone, parsed.data.code, user.role);
     if (!result.ok) return safe(result.error, result.status);
+    if (!user.isActive) return safe(DISABLED_ACCOUNT_MESSAGE, 403);
     const skipSetupCookie = request.cookies.get("klick_skip_setup")?.value === "1";
     const hasClientProfile =
       user.role !== "CLIENT" ||
@@ -952,7 +961,7 @@ export async function POST(
       .safeParse(body);
     if (!parsed.success) return safe("Enter a valid phone number and password.", 401);
     const user = await db.user.findFirst({
-      where: { phone: parsed.data.phone.trim(), isActive: true },
+      where: { phone: parsed.data.phone.trim() },
     });
     if (
       !user ||
@@ -961,6 +970,7 @@ export async function POST(
       !(await bcrypt.compare(parsed.data.password, user.passwordHash))
     )
       return safe("Invalid phone number or password.", 401);
+    if (!user.isActive) return safe(DISABLED_ACCOUNT_MESSAGE, 403);
     const skipSetupCookie = request.cookies.get("klick_skip_setup")?.value === "1";
     const hasClientProfile =
       user.role !== "CLIENT" ||
