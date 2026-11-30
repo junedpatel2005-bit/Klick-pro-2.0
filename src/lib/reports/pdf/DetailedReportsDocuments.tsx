@@ -362,6 +362,18 @@ const styles = StyleSheet.create({
   },
 });
 
+export type ReportRoleFilter = "ALL" | "CLIENT" | "PROFESSIONAL";
+
+function getRoleLabels(roleFilter?: ReportRoleFilter) {
+  if (roleFilter === "PROFESSIONAL") {
+    return { singular: "Professional", plural: "Professionals", lowerPlural: "professionals" };
+  }
+  if (roleFilter === "ALL") {
+    return { singular: "User", plural: "Users", lowerPlural: "users" };
+  }
+  return { singular: "Client", plural: "Clients", lowerPlural: "clients" };
+}
+
 function formatReportDate(date?: string | Date | null) {
   if (!date) return "—";
   try {
@@ -468,19 +480,22 @@ export function ClientRegistrationsDetailedDocument({
   summaryStats,
   filterSummary,
   pageSize = "A4",
+  roleFilter = "CLIENT",
 }: {
   rows: ClientRegistrationRow[];
   summaryStats?: Array<{ label: string; value: string }>;
   filterSummary?: string;
   pageSize?: ReportPageSize;
+  roleFilter?: ReportRoleFilter;
 }) {
+  const roleCopy = getRoleLabels(roleFilter);
   return (
-    <Document title="Klick-Pro Client Registrations Audit Report">
+    <Document title={`Klick-Pro ${roleCopy.singular} Registrations Audit Report`}>
       <Page size={pageSize} orientation="landscape" style={styles.page}>
         <SharedReportHeader
-          title="New Client Registrations Audit Dossier"
-          subtitle="Enterprise Acquisition Dossier · Demographics · KYC Verification · Job Postings Ledger"
-          filterSummary={filterSummary || `${rows.length} total client records`}
+          title={`New ${roleCopy.singular} Registrations Audit Dossier`}
+          subtitle={`Enterprise Acquisition Dossier · Demographics · KYC Verification · ${roleCopy.singular} Activity Ledger`}
+          filterSummary={filterSummary || `${rows.length} total ${roleCopy.lowerPlural}`}
         />
 
         {summaryStats && summaryStats.length > 0 && (
@@ -516,7 +531,9 @@ export function ClientRegistrationsDetailedDocument({
                   {r.kyc === "Verified" ? "Verified KYC" : "Pending Verification"}
                 </Text>
                 <Text style={[styles.badge, styles.badgeBlue]}>
-                  {r.jobsCount} {r.jobsCount === 1 ? "Job" : "Jobs"} Posted
+                  {r.accountType === "Professional"
+                    ? `${r.jobsCount} ${r.jobsCount === 1 ? "Proposal" : "Proposals"}`
+                    : `${r.jobsCount} ${r.jobsCount === 1 ? "Job" : "Jobs"} Posted`}
                 </Text>
               </View>
             </View>
@@ -541,11 +558,13 @@ export function ClientRegistrationsDetailedDocument({
                   <Text style={styles.value}>{capitalizeWords(r.industry || "General Services")}</Text>
                 </View>
 
-                {/* Operational Job Ledger Sub-Section */}
+                {/* Operational Job / Proposal Ledger Sub-Section */}
                 <View style={styles.gridCellCol1}>
                   <View style={[styles.subCard, { marginTop: 3 }]}>
                     <Text style={styles.sectionTitle}>
-                      Job Postings Ledger & Recent Projects ({r.jobsCount} Total)
+                      {r.accountType === "Professional"
+                        ? `Recent Proposals & Activity (${r.jobsCount} Total)`
+                        : `Job Postings Ledger & Recent Projects (${r.jobsCount} Total)`}
                     </Text>
                     {r.recentJobs && r.recentJobs.length > 0 ? (
                       r.recentJobs.map((j, jIdx) => (
@@ -566,11 +585,15 @@ export function ClientRegistrationsDetailedDocument({
                       ))
                     ) : r.jobsCount > 0 ? (
                       <Text style={styles.itemText}>
-                        {r.jobsCount} jobs created under client portfolio. Escrow tracking active.
+                        {r.accountType === "Professional"
+                          ? `${r.jobsCount} proposals submitted under professional portfolio.`
+                          : `${r.jobsCount} jobs created under client portfolio. Escrow tracking active.`}
                       </Text>
                     ) : (
                       <Text style={styles.emptyNote}>
-                        No job postings created yet. Account profile registered and onboarding verified.
+                        {r.accountType === "Professional"
+                          ? "No proposals submitted yet. Account profile registered and onboarding verified."
+                          : "No job postings created yet. Account profile registered and onboarding verified."}
                       </Text>
                     )}
                   </View>
@@ -613,19 +636,22 @@ export function ClientActivityDetailedDocument({
   summaryStats,
   filterSummary,
   pageSize = "A4",
+  roleFilter = "CLIENT",
 }: {
   rows: ClientActivityDetailedRow[];
   summaryStats?: Array<{ label: string; value: string }>;
   filterSummary?: string;
   pageSize?: ReportPageSize;
+  roleFilter?: ReportRoleFilter;
 }) {
+  const roleCopy = getRoleLabels(roleFilter);
   return (
-    <Document title="Klick-Pro Client Activity & Working Status Report">
+    <Document title={`Klick-Pro ${roleCopy.singular} Activity & Working Status Report`}>
       <Page size={pageSize} orientation="landscape" style={styles.page}>
         <SharedReportHeader
-          title="Client Activity & Working Status Audit"
+          title={`${roleCopy.singular} Activity & Working Status Audit`}
           subtitle="Enterprise Session Analytics · Working Status · Login Timestamps · Platform Time Spent"
-          filterSummary={filterSummary || `${rows.length} tracked client accounts`}
+          filterSummary={filterSummary || `${rows.length} tracked ${roleCopy.lowerPlural}`}
         />
 
         {summaryStats && summaryStats.length > 0 && (
@@ -732,6 +758,7 @@ export function ClientActivityDetailedDocument({
 // ============================================================================
 export type ClientEngagementItemized = {
   id: number | string;
+  role?: string;
   name: string;
   email: string;
   phone: string;
@@ -749,19 +776,28 @@ export function ClientEngagementDetailedDocument({
   summaryStats,
   filterSummary,
   pageSize = "A4",
+  roleFilter = "CLIENT",
 }: {
   clients: ClientEngagementItemized[];
   summaryStats?: Array<{ label: string; value: string }>;
   filterSummary?: string;
   pageSize?: ReportPageSize;
+  roleFilter?: ReportRoleFilter;
 }) {
+  const roleCopy = getRoleLabels(roleFilter);
   return (
-    <Document title="Klick-Pro Client Engagement & Workflow Report">
+    <Document title={`Klick-Pro ${roleCopy.singular} Engagement & Workflow Report`}>
       <Page size={pageSize} orientation="landscape" style={styles.page}>
         <SharedReportHeader
-          title="Client Engagement & Workflow Audit"
-          subtitle="Full Itemized Audit · Uploaded Documents · Submitted Job Forms · Completed Tasks"
-          filterSummary={filterSummary || `${clients.length} active client profiles`}
+          title={`${roleCopy.singular} Engagement & Workflow Audit`}
+          subtitle={
+            roleFilter === "PROFESSIONAL"
+              ? "Full Itemized Audit · Uploaded Deliverables · Submitted Proposals · Completed Milestones"
+              : roleFilter === "ALL"
+                ? "Full Itemized Audit · Uploaded Documents · Jobs & Proposals · Completed Milestones"
+                : "Full Itemized Audit · Uploaded Documents · Submitted Job Forms · Completed Tasks"
+          }
+          filterSummary={filterSummary || `${clients.length} active ${roleCopy.lowerPlural}`}
         />
 
         {summaryStats && summaryStats.length > 0 && (
@@ -818,14 +854,18 @@ export function ClientEngagementDetailedDocument({
                   </View>
                 </View>
 
-                {/* 2. Submitted Job Forms */}
+                {/* 2. Submitted Job Forms / Proposals */}
                 <View style={styles.gridCellCol3}>
                   <View style={styles.subCard}>
                     <Text style={styles.sectionTitle}>
-                      Jobs Posted ({c.forms.length})
+                      {c.role === "PROFESSIONAL"
+                        ? `Proposals Submitted (${c.forms.length})`
+                        : `Jobs Posted (${c.forms.length})`}
                     </Text>
                     {c.forms.length === 0 ? (
-                      <Text style={styles.emptyNote}>No jobs posted</Text>
+                      <Text style={styles.emptyNote}>
+                        {c.role === "PROFESSIONAL" ? "No proposals submitted" : "No jobs posted"}
+                      </Text>
                     ) : (
                       c.forms.map((f, fIdx) => (
                         <View key={fIdx} style={styles.itemRow}>
@@ -1243,20 +1283,23 @@ export function ClientGrowthDetailedDocument({
   summaryStats,
   filterSummary,
   pageSize = "A4",
+  roleFilter = "CLIENT",
 }: {
   cohorts: ClientGrowthCohort[];
   newClientsRoster: ClientRegistrationRow[];
   summaryStats?: Array<{ label: string; value: string }>;
   filterSummary?: string;
   pageSize?: ReportPageSize;
+  roleFilter?: ReportRoleFilter;
 }) {
+  const roleCopy = getRoleLabels(roleFilter);
   return (
-    <Document title="Klick-Pro Client Growth & Cohort Audit Report">
+    <Document title={`Klick-Pro ${roleCopy.singular} Growth & Cohort Audit Report`}>
       <Page size={pageSize} orientation="landscape" style={styles.page}>
         <SharedReportHeader
-          title="Client Growth & Cohort Expansion Audit"
-          subtitle="Weekly Cohorts · Retention Metrics · Complete Itemized New Client Registration Roster"
-          filterSummary={filterSummary || `${newClientsRoster.length} new client accounts`}
+          title={`${roleCopy.singular} Growth & Cohort Expansion Audit`}
+          subtitle={`Weekly Cohorts · Retention Metrics · Complete Itemized New ${roleCopy.singular} Registration Roster`}
+          filterSummary={filterSummary || `${newClientsRoster.length} new ${roleCopy.lowerPlural}`}
         />
 
         {summaryStats && summaryStats.length > 0 && (
@@ -1280,7 +1323,7 @@ export function ClientGrowthDetailedDocument({
               <View style={styles.tableHeader}>
                 <Text style={[styles.tableHeaderCell, { flex: 2 }]}>Cohort Interval</Text>
                 <Text style={[styles.tableHeaderCell, { flex: 1.2, textAlign: "right" }]}>Starting Base</Text>
-                <Text style={[styles.tableHeaderCell, { flex: 1.2, textAlign: "right" }]}>New Clients</Text>
+                <Text style={[styles.tableHeaderCell, { flex: 1.2, textAlign: "right" }]}>{`New ${roleCopy.plural}`}</Text>
                 <Text style={[styles.tableHeaderCell, { flex: 1.2, textAlign: "right" }]}>Inactive</Text>
                 <Text style={[styles.tableHeaderCell, { flex: 1.2, textAlign: "right" }]}>Net Growth</Text>
                 <Text style={[styles.tableHeaderCell, { flex: 1.2, textAlign: "right" }]}>Growth Rate</Text>
@@ -1307,16 +1350,16 @@ export function ClientGrowthDetailedDocument({
           </View>
         </View>
 
-        {/* Part 2: Full Itemized Roster of New Clients */}
+        {/* Part 2: Full Itemized Roster of New Registrations */}
         <View style={styles.card} wrap={false}>
           <View style={styles.cardHeader}>
             <Text style={styles.cardTitle}>
-              Itemized Roster of New Client Registrations ({newClientsRoster.length})
+              {`Itemized Roster of New ${roleCopy.singular} Registrations (${newClientsRoster.length})`}
             </Text>
           </View>
           <View style={styles.cardBody}>
             {newClientsRoster.length === 0 ? (
-              <Text style={styles.emptyNote}>No new client accounts registered in this interval.</Text>
+              <Text style={styles.emptyNote}>{`No new ${roleCopy.lowerPlural} registered in this interval.`}</Text>
             ) : (
               newClientsRoster.map((r, i) => (
                 <View key={i} style={[styles.subCard, { marginBottom: 4 }]} wrap={false}>
@@ -1336,7 +1379,9 @@ export function ClientGrowthDetailedDocument({
                         {r.kyc}
                       </Text>
                       <Text style={[styles.badge, styles.badgeBlue, { fontSize: 6 }]}>
-                        {r.jobsCount} {r.jobsCount === 1 ? "Job" : "Jobs"}
+                        {r.accountType === "Professional"
+                          ? `${r.jobsCount} ${r.jobsCount === 1 ? "Proposal" : "Proposals"}`
+                          : `${r.jobsCount} ${r.jobsCount === 1 ? "Job" : "Jobs"}`}
                       </Text>
                     </View>
                   </View>
