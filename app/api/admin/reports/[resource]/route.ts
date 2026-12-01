@@ -20,8 +20,8 @@ import {
   type PostingGrowthDetailedRow,
 } from "@/lib/reports/pdf/DetailedReportsDocuments";
 import { JobDossierDocument, MultiJobDossierDocument } from "@/lib/reports/pdf/JobDossierDocument";
-import { InvoiceDocument } from "@/lib/reports/pdf/InvoiceDocument";
-import { UserDossierDocument } from "@/lib/reports/pdf/UserDossierDocument";
+import { InvoiceDocument, MultiInvoiceDocument } from "@/lib/reports/pdf/InvoiceDocument";
+import { MultiUserDossierDocument, UserDossierDocument } from "@/lib/reports/pdf/UserDossierDocument";
 import {
   fetchUserDossierData,
   generateUserDossierCsv,
@@ -60,6 +60,49 @@ async function requireAdmin(request: NextRequest) {
   } catch {
     return null;
   }
+}
+
+async function buildSelectedUserDossierResponse(
+  userIds: number[],
+  format: string,
+  filenamePrefix: string,
+): Promise<NextResponse | null> {
+  if (userIds.length === 0 || userIds.length > 25) return null;
+  const singleUserId = userIds[0];
+  if (userIds.length === 1 && typeof singleUserId === "number") {
+    const userDossier = await fetchUserDossierData(singleUserId);
+    if (!userDossier) return null;
+    if (format === "csv") {
+      const csvContent = generateUserDossierCsv(userDossier);
+      return new NextResponse("\uFEFF" + csvContent, {
+        status: 200,
+        headers: {
+          "Content-Type": "text/csv; charset=utf-8",
+          "Content-Disposition": `attachment; filename="klick-pro-${filenamePrefix}-${singleUserId}-complete-dossier.csv"`,
+        },
+      });
+    }
+    const buffer = await renderReportPdf(
+      createElement(UserDossierDocument, { data: userDossier }) as unknown as Parameters<
+        typeof renderReportPdf
+      >[0],
+    );
+    return pdfResponse(buffer, `klick-pro-${filenamePrefix}-${singleUserId}-dossier.pdf`);
+  }
+
+  if (format === "csv") return null;
+
+  const dossiers = (
+    await Promise.all(userIds.map((id) => fetchUserDossierData(id)))
+  ).filter((item): item is NonNullable<typeof item> => item !== null);
+  if (dossiers.length === 0) return null;
+
+  const buffer = await renderReportPdf(
+    createElement(MultiUserDossierDocument, { dossiers }) as unknown as Parameters<
+      typeof renderReportPdf
+    >[0],
+  );
+  return pdfResponse(buffer, `klick-pro-${filenamePrefix}-selected-dossiers.pdf`);
 }
 
 // ---------------------------------------------------------------------------
@@ -408,10 +451,22 @@ export async function POST(
 
     const format = ((rawBody as { format?: string } | null)?.format || "").toLowerCase();
     const roleParam = ((rawBody as { role?: string } | null)?.role || "CLIENT").toUpperCase();
-    const roleWhere =
+    const roleScope: "ALL" | "CLIENT" | "PROFESSIONAL" =
       roleParam === "PROFESSIONAL"
-        ? { role: "PROFESSIONAL" as const }
+        ? "PROFESSIONAL"
         : roleParam === "ALL"
+          ? "ALL"
+          : "CLIENT";
+    const roleLabel =
+      roleScope === "PROFESSIONAL"
+        ? { singular: "Professional", plural: "Professionals", slug: "professionals" }
+        : roleScope === "ALL"
+          ? { singular: "User", plural: "Users", slug: "users" }
+          : { singular: "Client", plural: "Clients", slug: "clients" };
+    const roleWhere =
+      roleScope === "PROFESSIONAL"
+        ? { role: "PROFESSIONAL" as const }
+        : roleScope === "ALL"
           ? { role: { in: ["CLIENT" as const, "PROFESSIONAL" as const] } }
           : { role: "CLIENT" as const };
 
@@ -503,25 +558,57 @@ export async function POST(
       return pdfResponse(buffer, `klick-pro-marketplace-jobs-dossier-audit-${dateStr}.pdf`);
     }
 
-    // Explicit Single Finance Voucher (only if template === "voucher")
-    if (resource === "finance" && selectedOnly && ids.length === 1 && ids[0] !== undefined && template === "voucher") {
-      const rawId = ids[0];
-      const paymentId =
-        typeof rawId === "number"
-          ? rawId
-          : parseInt(String(rawId).replace(/^(tx-|payment-)/, ""), 10);
-      if (!isNaN(paymentId) && paymentId > 0) {
-        const receiptData = await fetchPaymentReceiptData(paymentId, {
-          userId: session.userId,
-          role: "ADMIN",
-        });
-        if (receiptData) {
+    // Detailed Finance / Revenue Vouchers for single or selected (1..25) records
+    if (
+      (resource === "finance" || resource === "revenue") &&
+      selectedOnly &&
+      format !== "csv" &&
+      ids.length >= 1 &&
+      ids.length <= 25 &&
+      template !== "table"
+    ) {
+      const paymentIds = ids
+        .map((rawId) =>
+          typeof rawId === "number"
+            ? rawId
+            : parseInt(String(rawId).replace(/^(tx-|payment-|PAY-|TXN-)/, ""), 10),
+        )
+        .filter((pid) => !isNaN(pid) && pid > 0);
+
+      if (paymentIds.length > 0) {
+        const receipts = (
+          await Promise.all(
+            paymentIds.map((pid) =>
+              fetchPaymentReceiptData(pid, {
+                userId: session.userId,
+                role: "ADMIN",
+              }),
+            ),
+          )
+        ).filter((r): r is NonNullable<typeof r> => r !== null);
+
+        const singleReceipt = receipts[0];
+        if (receipts.length === 1 && singleReceipt) {
           const buffer = await renderReportPdf(
-            createElement(InvoiceDocument, receiptData) as unknown as Parameters<
+            createElement(InvoiceDocument, singleReceipt) as unknown as Parameters<
               typeof renderReportPdf
             >[0],
           );
-          return pdfResponse(buffer, `admin-voucher-${receiptData.invoiceNumber}.pdf`);
+          return pdfResponse(buffer, `admin-voucher-${singleReceipt.invoiceNumber}.pdf`);
+        }
+
+        if (receipts.length >= 2) {
+          const buffer = await renderReportPdf(
+            createElement(MultiInvoiceDocument, {
+              invoices: receipts,
+              title: "Admin Selected Financial Vouchers",
+            }) as unknown as Parameters<typeof renderReportPdf>[0],
+          );
+          const voucherDateStr = new Date().toISOString().slice(0, 10);
+          return pdfResponse(
+            buffer,
+            `admin-vouchers-${receipts.length}-records-${voucherDateStr}.pdf`,
+          );
         }
       }
     }
@@ -535,6 +622,15 @@ export async function POST(
     // Case A: Users Report
     // -------------------------------------------------------------------------
     if (resource === "users") {
+      if (selectedOnly && numericIds.length > 0) {
+        const dossierResponse = await buildSelectedUserDossierResponse(
+          numericIds,
+          format,
+          "user",
+        );
+        if (dossierResponse) return dossierResponse;
+      }
+
       const rawUsers = await db.user.findMany({
         where: {
           ...(selectedOnly ? { id: { in: numericIds } } : {}),
@@ -961,32 +1057,19 @@ export async function POST(
       });
     } else {
       if (resource === "client-registrations") {
-        const singleUserId = numericIds[0];
-        if (selectedOnly && numericIds.length === 1 && typeof singleUserId === "number") {
-          const userDossier = await fetchUserDossierData(singleUserId);
-          if (userDossier) {
-            if (format === "csv") {
-              const csvContent = generateUserDossierCsv(userDossier);
-              return new NextResponse("\uFEFF" + csvContent, {
-                status: 200,
-                headers: {
-                  "Content-Type": "text/csv; charset=utf-8",
-                  "Content-Disposition": `attachment; filename="klick-pro-client-${singleUserId}-complete-dossier.csv"`,
-                },
-              });
-            }
-            const buffer = await renderReportPdf(
-              createElement(UserDossierDocument, { data: userDossier }) as unknown as Parameters<
-                typeof renderReportPdf
-              >[0],
-            );
-            return pdfResponse(buffer, `klick-pro-client-${singleUserId}-dossier.pdf`);
-          }
+        if (selectedOnly && numericIds.length > 0) {
+          const dossierResponse = await buildSelectedUserDossierResponse(
+            numericIds,
+            format,
+            roleLabel.slug === "users" ? "user" : roleLabel.singular.toLowerCase(),
+          );
+          if (dossierResponse) return dossierResponse;
         }
         const clients = await db.user.findMany({
           where: selectedOnly ? { id: { in: numericIds } } : roleWhere,
           include: {
             clientProfiles: true,
+            professionalCategoryRecord: { select: { name: true } },
             clientJobs: {
               select: {
                 id: true,
@@ -997,6 +1080,16 @@ export async function POST(
                 status: true,
                 createdAt: true,
                 locationState: true,
+              },
+              orderBy: { createdAt: "desc" },
+              take: 5,
+            },
+            professionalProjectRequests: {
+              select: {
+                id: true,
+                status: true,
+                bidAmount: true,
+                job: { select: { title: true, category: true } },
               },
               orderBy: { createdAt: "desc" },
               take: 5,
@@ -1019,43 +1112,55 @@ export async function POST(
         const stateMap: Record<string, number> = {};
 
         const rows: ClientRegistrationRow[] = clients.map((c) => {
-          const ind = c.industry?.trim() || c.clientProfiles?.industry?.trim() || "General Services";
+          const isPro = c.role === "PROFESSIONAL";
+          const ind = isPro
+            ? c.professionalCategory?.trim() || c.professionalCategoryRecord?.name || c.industry?.trim() || "Professional Services"
+            : c.industry?.trim() || c.clientProfiles?.industry?.trim() || "General Services";
           industryMap[ind] = (industryMap[ind] || 0) + 1;
 
           const rawLoc =
             c.address?.trim() ||
             c.clientProfiles?.address?.trim() ||
+            c.professionalCity?.trim() ||
             c.clientJobs[0]?.locationState ||
             "";
           const stateLoc = extractStateOnly(rawLoc, c.professionalState || c.clientJobs[0]?.locationState);
           stateMap[stateLoc] = (stateMap[stateLoc] || 0) + 1;
 
-          const fullName = capitalizeWords(`${c.firstName || ""} ${c.lastName || ""}`.trim()) || "Client";
+          const fullName = capitalizeWords(`${c.firstName || ""} ${c.lastName || ""}`.trim()) || (isPro ? "Professional" : "Client");
 
-          const recentJobs = c.clientJobs.map((j) => {
-            const b = j.budgetMax || j.budgetMin || 0;
-            return {
-              id: j.id,
-              title: j.title || "Project Posting",
-              category: j.category || "General Services",
-              budget: b > 0 ? `₹${b.toLocaleString("en-IN")}` : "Negotiable",
-              status: (j.status || "OPEN").toUpperCase(),
-            };
-          });
+          const recentJobs = isPro
+            ? c.professionalProjectRequests.map((p) => ({
+                id: p.id,
+                title: p.job?.title || "Project Proposal",
+                category: p.job?.category || ind,
+                budget: p.bidAmount ? `₹${p.bidAmount.toLocaleString("en-IN")}` : "Negotiable",
+                status: (p.status || "PENDING").toUpperCase(),
+              }))
+            : c.clientJobs.map((j) => {
+                const b = j.budgetMax || j.budgetMin || 0;
+                return {
+                  id: j.id,
+                  title: j.title || "Project Posting",
+                  category: j.category || "General Services",
+                  budget: b > 0 ? `₹${b.toLocaleString("en-IN")}` : "Negotiable",
+                  status: (j.status || "OPEN").toUpperCase(),
+                };
+              });
           const totalSpend = c.clientPayments.reduce((sum, p) => sum + (p.amount || 0), 0);
           const lastActive = c.sessions[0]?.createdAt || c.lastLoginAt || null;
 
           return {
             id: c.id,
             name: fullName,
-            accountType: c.role === "PROFESSIONAL" ? "Professional" : "Client",
+            accountType: isPro ? "Professional" : "Client",
             email: c.email,
             phone: c.phone || "—",
             industry: capitalizeWords(ind),
             location: capitalizeWords(stateLoc),
             state: capitalizeWords(stateLoc),
             kyc: c.isVerified ? "Verified" : "Pending",
-            jobsCount: c.clientJobs.length,
+            jobsCount: isPro ? c.professionalProjectRequests.length : c.clientJobs.length,
             createdAt: c.createdAt,
             lastActive,
             spendAmount: totalSpend > 0 ? `₹${totalSpend.toLocaleString("en-IN")}` : "₹0",
@@ -1115,20 +1220,21 @@ export async function POST(
         }
 
         const summaryStats: ReportSummaryStat[] = [
-          { label: "Total Accounts", value: String(rows.length) },
+          { label: `Total ${roleLabel.plural}`, value: String(rows.length) },
           { label: "Verified KYC", value: String(rows.filter((r) => r.kyc === "Verified").length) },
           { label: "Top Industry", value: capitalizeWords(topInd) },
           { label: "Top State", value: capitalizeWords(topState) },
         ];
 
-        title = "New Client Registrations Report";
-        subtitle = "Enterprise Client Acquisition — Demographics, State Distribution & Verified Profiles";
-        downloadFilename = `klick-pro-client-registrations-${new Date().toISOString().slice(0, 10)}.pdf`;
+        title = `New ${roleLabel.singular} Registrations Report`;
+        subtitle = `Enterprise ${roleLabel.singular} Acquisition — Demographics, State Distribution & Verified Profiles`;
+        downloadFilename = `klick-pro-${roleLabel.slug}-registrations-${new Date().toISOString().slice(0, 10)}.pdf`;
         document = createElement(ClientRegistrationsDetailedDocument, {
           rows,
           summaryStats,
           filterSummary: selectedOnly ? `${rows.length} selected` : `${rows.length} total`,
           pageSize: reportRequest.pageSize,
+          roleFilter: roleScope,
         }) as unknown as Parameters<typeof renderReportPdf>[0];
       } else if (resource === "client-activity") {
         const singleUserId = numericIds[0];
@@ -1160,12 +1266,15 @@ export async function POST(
           where: isSingle ? { id: singleUserId } : (selectedOnly ? { id: { in: numericIds } } : roleWhere),
           select: {
             id: true,
+            role: true,
             firstName: true,
             lastName: true,
             email: true,
             phone: true,
             address: true,
             industry: true,
+            professionalCategory: true,
+            professionalCity: true,
             professionalState: true,
             lastLoginAt: true,
             createdAt: true,
@@ -1178,6 +1287,7 @@ export async function POST(
         });
 
         const rows: ClientActivityDetailedRow[] = clients.map((c) => {
+          const isPro = c.role === "PROFESSIONAL";
           const logins = Math.max(c.sessions.length, c.lastLoginAt ? 1 : 0);
           const days = Math.max(
             1,
@@ -1204,7 +1314,8 @@ export async function POST(
               workingStatus = `Active (${diffDays}d ago)`;
               status = "Active";
             } else {
-              workingStatus = `Idle (${diffDays}d since login)`;
+              workingStatus = `Idle (${days}d since login)`;
+              if (diffDays >= 0) workingStatus = `Idle (${diffDays}d since login)`;
               status = "Idle";
             }
           }
@@ -1212,11 +1323,14 @@ export async function POST(
           const rawLoc =
             c.address?.trim() ||
             c.clientProfiles?.address?.trim() ||
+            c.professionalCity?.trim() ||
             c.clientJobs[0]?.locationState ||
             "";
           const stateLoc = extractStateOnly(rawLoc, c.professionalState || c.clientJobs[0]?.locationState);
-          const fullName = capitalizeWords(`${c.firstName || ""} ${c.lastName || ""}`.trim()) || "Client";
-          const industry = c.industry?.trim() || c.clientProfiles?.industry?.trim() || "General Services";
+          const fullName = capitalizeWords(`${c.firstName || ""} ${c.lastName || ""}`.trim()) || (isPro ? "Professional" : "Client");
+          const industry = isPro
+            ? c.professionalCategory?.trim() || c.industry?.trim() || "Professional Services"
+            : c.industry?.trim() || c.clientProfiles?.industry?.trim() || "General Services";
 
           return {
             id: c.id,
@@ -1297,24 +1411,25 @@ export async function POST(
 
         const activeCount = rows.filter((r) => r.status === "Active" || r.status === "ONLINE").length;
         const summaryStats: ReportSummaryStat[] = [
-          { label: "Total Tracked Clients", value: String(rows.length) },
-          { label: "Active Clients", value: String(activeCount) },
+          { label: `Total Tracked ${roleLabel.plural}`, value: String(rows.length) },
+          { label: `Active ${roleLabel.plural}`, value: String(activeCount) },
           { label: "Avg Visit Frequency", value: "3.2 visits / wk" },
           { label: "Daily Platform Time", value: "28 mins / day" },
         ];
 
-        title = "Client Activity & Platform Engagement Report";
+        title = `${roleLabel.singular} Activity & Platform Engagement Report`;
         subtitle = "Enterprise Working Patterns — Session Times, Online Status & Platform Engagement";
         downloadFilename = isSingle
-          ? `klick-pro-client-activity-${singleUserId}-dossier.pdf`
-          : `klick-pro-client-activity-${new Date().toISOString().slice(0, 10)}.pdf`;
+          ? `klick-pro-${roleLabel.slug}-activity-${singleUserId}-dossier.pdf`
+          : `klick-pro-${roleLabel.slug}-activity-${new Date().toISOString().slice(0, 10)}.pdf`;
         document = createElement(ClientActivityDetailedDocument, {
           rows,
           summaryStats,
           filterSummary: isSingle
-            ? "Individual Client Activity Dossier"
+            ? `Individual ${roleLabel.singular} Activity Dossier`
             : (selectedOnly ? `${rows.length} selected` : `${rows.length} total`),
           pageSize: reportRequest.pageSize,
+          roleFilter: roleScope,
         }) as unknown as Parameters<typeof renderReportPdf>[0];
       } else if (resource === "client-engagement") {
         const singleUserId = numericIds[0];
@@ -1324,11 +1439,13 @@ export async function POST(
           where: isSingle ? { id: singleUserId } : (selectedOnly ? { id: { in: numericIds } } : roleWhere),
           select: {
             id: true,
+            role: true,
             firstName: true,
             lastName: true,
             email: true,
             phone: true,
             address: true,
+            professionalCity: true,
             professionalState: true,
             clientProfiles: true,
             clientJobs: {
@@ -1353,6 +1470,25 @@ export async function POST(
                 workUploads: { select: { id: true, fileName: true, createdAt: true } },
               },
             },
+            professionalProjectTrackings: {
+              select: {
+                id: true,
+                status: true,
+                milestones: {
+                  select: { id: true, title: true, amount: true, status: true, dueDate: true, createdAt: true },
+                },
+                workUploads: { select: { id: true, fileName: true, createdAt: true } },
+              },
+            },
+            professionalProjectRequests: {
+              select: {
+                id: true,
+                status: true,
+                bidAmount: true,
+                createdAt: true,
+                job: { select: { title: true, category: true } },
+              },
+            },
             clientPayments: { select: { id: true } },
           },
           orderBy: { createdAt: "desc" },
@@ -1364,9 +1500,11 @@ export async function POST(
         let totalTasks = 0;
 
         const engagementClients: ClientEngagementItemized[] = clients.map((c) => {
+          const isPro = c.role === "PROFESSIONAL";
           const rawLoc =
             c.address?.trim() ||
             c.clientProfiles?.address?.trim() ||
+            c.professionalCity?.trim() ||
             c.clientJobs[0]?.title ||
             "";
           const stateLoc = extractStateOnly(rawLoc, c.professionalState);
@@ -1383,7 +1521,8 @@ export async function POST(
               });
             });
           });
-          c.clientProjectTrackings.forEach((t) => {
+          const trackings = isPro ? c.professionalProjectTrackings : c.clientProjectTrackings;
+          trackings.forEach((t) => {
             t.workUploads.forEach((w) => {
               docs.push({
                 id: w.id,
@@ -1395,24 +1534,37 @@ export async function POST(
           });
           totalDocs += docs.length;
 
-          // Full Submitted Job Forms
+          // Full Submitted Job Forms / Proposals
           const forms: Array<{ id: string | number; title: string; category?: string; status: string; budget?: string; date?: string }> = [];
-          c.clientJobs.forEach((j) => {
-            const b = j.budgetMax || j.budgetMin || 0;
-            forms.push({
-              id: j.id,
-              title: j.title || "Untitled Job",
-              category: j.category || "General Services",
-              status: (j.status || "OPEN").toUpperCase(),
-              budget: b > 0 ? `INR ${b.toLocaleString("en-IN")}` : "Unspecified",
-              date: j.createdAt ? new Date(j.createdAt).toLocaleDateString("en-IN") : undefined,
+          if (isPro) {
+            c.professionalProjectRequests.forEach((p) => {
+              forms.push({
+                id: p.id,
+                title: p.job?.title || "Project Proposal",
+                category: p.job?.category || "Professional Services",
+                status: (p.status || "PENDING").toUpperCase(),
+                budget: p.bidAmount ? `INR ${p.bidAmount.toLocaleString("en-IN")}` : "Negotiable",
+                date: p.createdAt ? new Date(p.createdAt).toLocaleDateString("en-IN") : undefined,
+              });
             });
-          });
+          } else {
+            c.clientJobs.forEach((j) => {
+              const b = j.budgetMax || j.budgetMin || 0;
+              forms.push({
+                id: j.id,
+                title: j.title || "Untitled Job",
+                category: j.category || "General Services",
+                status: (j.status || "OPEN").toUpperCase(),
+                budget: b > 0 ? `INR ${b.toLocaleString("en-IN")}` : "Unspecified",
+                date: j.createdAt ? new Date(j.createdAt).toLocaleDateString("en-IN") : undefined,
+              });
+            });
+          }
           totalForms += forms.length;
 
           // Full Completed Tasks / Milestones
           const tasks: Array<{ id: string | number; title: string; amount: number | string; projectRef?: string; status?: string }> = [];
-          c.clientProjectTrackings.forEach((t) => {
+          trackings.forEach((t) => {
             t.milestones.forEach((m) => {
               tasks.push({
                 id: m.id,
@@ -1427,17 +1579,19 @@ export async function POST(
 
           // Feature Modules
           const feats: string[] = [];
-          if (forms.length > 0) feats.push("Job Postings");
+          if (c.clientJobs.length > 0) feats.push("Job Postings");
+          if (c.professionalProjectRequests.length > 0) feats.push("Proposal Submissions");
           if (tasks.length > 0) feats.push("Milestone Tracker");
           if (c.clientPayments.length > 0) feats.push("Escrow Settlement");
           if (docs.length > 0) feats.push("Document Repository");
 
-          const primaryFeature = feats[0] || "Catalog Browsing";
+          const primaryFeature = feats[0] || (isPro ? "Pro Proposal Engine" : "Catalog Browsing");
           const engagementScore = Math.min(100, docs.length * 3 + forms.length * 5 + tasks.length * 8 + (c.clientPayments.length > 0 ? 10 : 0));
-          const fullName = capitalizeWords(`${c.firstName || ""} ${c.lastName || ""}`.trim()) || "Client";
+          const fullName = capitalizeWords(`${c.firstName || ""} ${c.lastName || ""}`.trim()) || (isPro ? "Professional" : "Client");
 
           return {
             id: c.id,
+            role: c.role,
             name: fullName,
             email: c.email,
             phone: c.phone || "—",
@@ -1515,16 +1669,29 @@ export async function POST(
 
         const summaryStats: ReportSummaryStat[] = [
           { label: "Total Documents", value: String(totalDocs) },
-          { label: "Jobs Posted", value: String(totalForms) },
+          {
+            label:
+              roleScope === "PROFESSIONAL"
+                ? "Proposals Submitted"
+                : roleScope === "ALL"
+                  ? "Jobs & Proposals"
+                  : "Jobs Posted",
+            value: String(totalForms),
+          },
           { label: "Milestones Completed", value: String(totalTasks) },
           { label: "Active Workflows", value: String(engagementClients.length) },
         ];
 
-        title = "Client Engagement & Workflow Report";
-        subtitle = "Full Itemized Audit — Uploaded Documents, Posted Jobs & Approved Milestones";
+        title = `${roleLabel.singular} Engagement & Workflow Report`;
+        subtitle =
+          roleScope === "PROFESSIONAL"
+            ? "Full Itemized Audit — Uploaded Deliverables, Submitted Proposals & Approved Milestones"
+            : roleScope === "ALL"
+              ? "Full Itemized Audit — Uploaded Documents, Jobs & Proposals & Approved Milestones"
+              : "Full Itemized Audit — Uploaded Documents, Posted Jobs & Approved Milestones";
         downloadFilename = isSingle
-          ? `klick-pro-client-engagement-${singleUserId}-full-audit.pdf`
-          : `klick-pro-client-engagement-${new Date().toISOString().slice(0, 10)}.pdf`;
+          ? `klick-pro-${roleLabel.slug}-engagement-${singleUserId}-full-audit.pdf`
+          : `klick-pro-${roleLabel.slug}-engagement-${new Date().toISOString().slice(0, 10)}.pdf`;
         if (isSingle && engagementClients.length > 0 && engagementClients[0]) {
           document = createElement(SingleClientEngagementDossierDocument, {
             client: engagementClients[0],
@@ -1534,9 +1701,10 @@ export async function POST(
             clients: engagementClients,
             summaryStats,
             filterSummary: isSingle
-              ? "Individual Client Engagement Dossier"
+              ? `Individual ${roleLabel.singular} Engagement Dossier`
               : (selectedOnly ? `${engagementClients.length} selected` : `${engagementClients.length} total`),
             pageSize: reportRequest.pageSize,
+            roleFilter: roleScope,
           }) as unknown as Parameters<typeof renderReportPdf>[0];
         }
       } else if (resource === "support-complaints") {
@@ -1941,27 +2109,13 @@ export async function POST(
           pageSize: reportRequest.pageSize,
         }) as unknown as Parameters<typeof renderReportPdf>[0];
       } else if (resource === "client-growth") {
-        const singleUserId = numericIds[0];
-        if (selectedOnly && numericIds.length === 1 && typeof singleUserId === "number") {
-          const userDossier = await fetchUserDossierData(singleUserId);
-          if (userDossier) {
-            if (format === "csv") {
-              const csvContent = generateUserDossierCsv(userDossier);
-              return new NextResponse("\uFEFF" + csvContent, {
-                status: 200,
-                headers: {
-                  "Content-Type": "text/csv; charset=utf-8",
-                  "Content-Disposition": `attachment; filename="klick-pro-client-${singleUserId}-complete-dossier.csv"`,
-                },
-              });
-            }
-            const buffer = await renderReportPdf(
-              createElement(UserDossierDocument, { data: userDossier }) as unknown as Parameters<
-                typeof renderReportPdf
-              >[0],
-            );
-            return pdfResponse(buffer, `klick-pro-client-${singleUserId}-dossier.pdf`);
-          }
+        if (selectedOnly && numericIds.length > 0) {
+          const dossierResponse = await buildSelectedUserDossierResponse(
+            numericIds,
+            format,
+            roleLabel.slug === "users" ? "user" : roleLabel.singular.toLowerCase(),
+          );
+          if (dossierResponse) return dossierResponse;
         }
 
         const hasValidNumericIds = selectedOnly && numericIds.length > 0;
@@ -1969,12 +2123,15 @@ export async function POST(
           where: hasValidNumericIds ? { id: { in: numericIds }, ...roleWhere } : roleWhere,
           select: {
             id: true,
+            role: true,
             firstName: true,
             lastName: true,
             email: true,
             phone: true,
             address: true,
             industry: true,
+            professionalCategory: true,
+            professionalCity: true,
             professionalState: true,
             createdAt: true,
             lastLoginAt: true,
@@ -1982,6 +2139,7 @@ export async function POST(
             isVerified: true,
             clientProfiles: true,
             clientJobs: { select: { id: true, status: true, locationState: true } },
+            professionalProjectRequests: { select: { id: true } },
           },
           orderBy: { createdAt: "desc" },
           take: hasValidNumericIds ? undefined : 300,
@@ -2006,8 +2164,8 @@ export async function POST(
         const weeklyGrowth = (((newThisWeek) / priorClients) * 100).toFixed(1);
 
         const summaryStats: ReportSummaryStat[] = [
-          { label: "Total Client Base", value: String(total) },
-          { label: "New Clients (7d)", value: String(newThisWeek) },
+          { label: `Total ${roleLabel.singular} Base`, value: String(total) },
+          { label: `New ${roleLabel.plural} (7d)`, value: String(newThisWeek) },
           { label: "30d Active Rate", value: `${activeRate}%` },
           { label: "7d Sign-up Growth", value: `+${weeklyGrowth}%` },
         ];
@@ -2047,25 +2205,30 @@ export async function POST(
         }
 
         const newClientsRoster: ClientRegistrationRow[] = allClients.map((c) => {
+          const isPro = c.role === "PROFESSIONAL";
           const rawLoc =
             c.address?.trim() ||
             c.clientProfiles?.address?.trim() ||
+            c.professionalCity?.trim() ||
             c.clientJobs[0]?.locationState ||
             "";
           const stateLoc = extractStateOnly(rawLoc, c.professionalState || c.clientJobs[0]?.locationState);
-          const fullName = capitalizeWords(`${c.firstName || ""} ${c.lastName || ""}`.trim()) || "Client";
-          const industry = c.industry?.trim() || c.clientProfiles?.industry?.trim() || "General Services";
+          const fullName = capitalizeWords(`${c.firstName || ""} ${c.lastName || ""}`.trim()) || (isPro ? "Professional" : "Client");
+          const industry = isPro
+            ? c.professionalCategory?.trim() || c.industry?.trim() || "Professional Services"
+            : c.industry?.trim() || c.clientProfiles?.industry?.trim() || "General Services";
 
           return {
             id: c.id,
             name: fullName,
+            accountType: isPro ? "Professional" : "Client",
             email: c.email,
             phone: c.phone || "—",
             location: capitalizeWords(stateLoc),
             state: capitalizeWords(stateLoc),
             industry: capitalizeWords(industry),
             kyc: c.isVerified ? "Verified Identity" : "Pending Verification",
-            jobsCount: c.clientJobs.length,
+            jobsCount: isPro ? c.professionalProjectRequests.length : c.clientJobs.length,
             createdAt: c.createdAt,
           };
         });
@@ -2116,15 +2279,16 @@ export async function POST(
           });
         }
 
-        title = "Client Growth & Cohort Expansion Report";
-        subtitle = "Itemized Client Acquisition Audit — Detailed New Registrations, State Demographics & KYC Verification";
-        downloadFilename = `klick-pro-client-growth-${new Date().toISOString().slice(0, 10)}.pdf`;
+        title = `${roleLabel.singular} Growth & Cohort Expansion Report`;
+        subtitle = `Itemized ${roleLabel.singular} Acquisition Audit — Detailed New Registrations, State Demographics & KYC Verification`;
+        downloadFilename = `klick-pro-${roleLabel.slug}-growth-${new Date().toISOString().slice(0, 10)}.pdf`;
         document = createElement(ClientGrowthDetailedDocument, {
           cohorts,
           newClientsRoster,
           summaryStats,
           filterSummary: selectedOnly ? `${newClientsRoster.length} selected` : `${newClientsRoster.length} total`,
           pageSize: reportRequest.pageSize,
+          roleFilter: roleScope,
         }) as unknown as Parameters<typeof renderReportPdf>[0];
       } else if (resource === "posting-growth") {
         const singleJobId = numericIds[0];

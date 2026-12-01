@@ -97,7 +97,9 @@ type LockedMilestone = {
   createdAt: string;
   jobTitle: string;
   jobId: number;
+  jobToken?: string | null;
   projectId: number;
+  projectToken?: string | null;
   professionalName: string;
   hasDispute?: boolean;
   disputeId?: number | null;
@@ -2135,7 +2137,7 @@ export default function ClientEarnings() {
                             </div>
                           </div>
                           <Link
-                            href={`/project/${m.projectId}/tracking`}
+                            href={`/project/${m.projectToken ?? m.projectId}/tracking`}
                             className="inline-flex items-center justify-center p-2 rounded-xl text-primary hover:bg-primary/10 transition"
                             title="View milestone in project tracking"
                           >

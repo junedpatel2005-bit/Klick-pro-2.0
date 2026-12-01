@@ -531,7 +531,23 @@ export async function getDetailedProfessional(id: number): Promise<DetailedProfe
     };
   });
 
-  return toDetailedProfessional(professional, reviewsList);
+  const reviewAgg = await db.projectReview.aggregate({
+    where: { professionalId: id, rating: { not: null } },
+    _avg: { rating: true },
+    _count: { _all: true },
+  });
+  const actualReviewCount = reviewAgg._count._all;
+  const actualAvgRating =
+    actualReviewCount > 0 ? Number((reviewAgg._avg.rating ?? 0).toFixed(1)) : 0;
+
+  return toDetailedProfessional(
+    {
+      ...professional,
+      averageRating: actualAvgRating,
+      reviewCount: actualReviewCount,
+    },
+    reviewsList,
+  );
 }
 
 /**

@@ -72,7 +72,9 @@ type ProjectGroup = {
 type TimelineData = {
   project: {
     id: number;
+    projectToken?: string | null;
     jobId?: number | null;
+    jobToken?: string | null;
     status: string;
     progress: number;
     startedAt?: string | null;
@@ -1284,8 +1286,9 @@ export function AdminNotificationCenter() {
                 <button
                   type="button"
                   onClick={() => {
-                    const url = timelineTarget?.projectId
-                      ? `/project/${timelineTarget.projectId}`
+                    const projectRef = timeline?.project?.projectToken ?? timelineTarget?.projectId;
+                    const url = projectRef
+                      ? `/project/${projectRef}/tracking`
                       : `/admin/operations?job=${timelineTarget?.jobId}`;
                     router.push(url);
                   }}

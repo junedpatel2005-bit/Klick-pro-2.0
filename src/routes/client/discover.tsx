@@ -546,28 +546,6 @@ function DiscoverContent() {
             </label>
           </FilterSection>
 
-          <FilterSection title="City">
-            <Input
-              className="text-sm"
-              value={city}
-              onChange={(event) => {
-                const val = event.target.value;
-                setCity(val);
-                const coords = getCityCoordinates(val);
-                if (coords) {
-                  setOriginLat(coords.lat);
-                  setOriginLng(coords.lng);
-                  userLocationRef.current = coords;
-                  if (distanceKm === "") {
-                    setDistanceKm(25);
-                  }
-                }
-                setPage(1);
-              }}
-              placeholder="e.g., Mumbai, Surat, Ahmedabad, Bengaluru"
-            />
-          </FilterSection>
-
           <FilterSection title="State and district">
             <div className="space-y-2">
               <select
@@ -603,6 +581,28 @@ function DiscoverContent() {
                 ))}
               </select>
             </div>
+          </FilterSection>
+
+          <FilterSection title="City">
+            <Input
+              className="text-sm"
+              value={city}
+              onChange={(event) => {
+                const val = event.target.value;
+                setCity(val);
+                const coords = getCityCoordinates(val);
+                if (coords) {
+                  setOriginLat(coords.lat);
+                  setOriginLng(coords.lng);
+                  userLocationRef.current = coords;
+                  if (distanceKm === "") {
+                    setDistanceKm(25);
+                  }
+                }
+                setPage(1);
+              }}
+              placeholder="e.g., Mumbai, Surat, Ahmedabad, Bengaluru"
+            />
           </FilterSection>
 
           <FilterSection title="Search Radius & Distance">

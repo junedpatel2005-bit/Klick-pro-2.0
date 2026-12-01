@@ -3,25 +3,24 @@
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import { useRealtimeRefresh } from "@/lib/use-realtime-refresh";
 import {
-  Boxes,
   Building2,
-  CheckCircle2,
+  ChevronLeft,
   ChevronRight,
   ExternalLink,
   Factory,
   FolderPlus,
   FolderTree,
+  GraduationCap,
+  HeartHandshake,
+  HeartPulse,
   Home,
   Layers3,
   Pencil,
   Plus,
   Search,
-  Sparkles,
   Trash2,
   Wrench,
-  Zap,
-  HeartPulse,
-  GraduationCap,
+  X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -59,6 +58,7 @@ type Service = {
 
 type Job = {
   id: number;
+  jobToken?: string;
   title: string | null;
   description: string | null;
   category: string | null;
@@ -74,61 +74,17 @@ const domainConfigs: Record<
   {
     label: string;
     icon: typeof Home;
-    badge: string;
-    activeBorder: string;
-    activeBg: string;
-    text: string;
   }
 > = {
-  RESIDENTIAL: {
-    label: "Residential Services",
-    icon: Home,
-    badge: "bg-indigo-50 text-indigo-700 border-indigo-200",
-    activeBorder: "border-indigo-600 ring-2 ring-indigo-100",
-    activeBg: "bg-indigo-50/50",
-    text: "text-indigo-600",
-  },
-  COMMERCIAL: {
-    label: "Commercial Services",
-    icon: Building2,
-    badge: "bg-sky-50 text-sky-700 border-sky-200",
-    activeBorder: "border-sky-600 ring-2 ring-sky-100",
-    activeBg: "bg-sky-50/50",
-    text: "text-sky-600",
-  },
-  INDUSTRIAL: {
-    label: "Industrial Services",
-    icon: Factory,
-    badge: "bg-amber-50 text-amber-700 border-amber-200",
-    activeBorder: "border-amber-600 ring-2 ring-amber-100",
-    activeBg: "bg-amber-50/50",
-    text: "text-amber-600",
-  },
-  HEALTH_CARE: {
-    label: "Health Care",
-    icon: HeartPulse,
-    badge: "bg-emerald-50 text-emerald-700 border-emerald-200",
-    activeBorder: "border-emerald-600 ring-2 ring-emerald-100",
-    activeBg: "bg-emerald-50/50",
-    text: "text-emerald-600",
-  },
-  PERSONAL_CARE: {
-    label: "Personal Care & Home Services",
-    icon: Sparkles,
-    badge: "bg-rose-50 text-rose-700 border-rose-200",
-    activeBorder: "border-rose-600 ring-2 ring-rose-100",
-    activeBg: "bg-rose-50/50",
-    text: "text-rose-600",
-  },
-  EDUCATION: {
-    label: "Education",
-    icon: GraduationCap,
-    badge: "bg-violet-50 text-violet-700 border-violet-200",
-    activeBorder: "border-violet-600 ring-2 ring-violet-100",
-    activeBg: "bg-violet-50/50",
-    text: "text-violet-600",
-  },
+  RESIDENTIAL: { label: "Residential", icon: Home },
+  COMMERCIAL: { label: "Commercial", icon: Building2 },
+  INDUSTRIAL: { label: "Industrial", icon: Factory },
+  HEALTH_CARE: { label: "Health Care", icon: HeartPulse },
+  PERSONAL_CARE: { label: "Personal Care", icon: HeartHandshake },
+  EDUCATION: { label: "Education", icon: GraduationCap },
 };
+
+const PAGE_SIZE = 12;
 
 export default function AdminServicesPage() {
   const [services, setServices] = useState<Service[]>([]);
@@ -163,6 +119,9 @@ export default function AdminServicesPage() {
   } | null>(null);
   const [deleting, setDeleting] = useState(false);
 
+  const [categoryPage, setCategoryPage] = useState(1);
+  const [jobsPage, setJobsPage] = useState(1);
+
   const load = async () => {
     setLoading(true);
     try {
@@ -171,15 +130,15 @@ export default function AdminServicesPage() {
       if (!response.ok || !data.services) throw new Error(data.error ?? "Could not load services.");
       setServices(data.services);
 
-      // Auto-select first parent and its first category
+      // Auto-select first parent and category on initial load when none chosen yet
       const rootParents = data.services.filter((s) => s.parentId === null);
-      if (rootParents.length > 0) {
-        const firstParent = rootParents[0]!;
-        setSelectedParentId(firstParent.id);
-
+      const firstParent = rootParents[0];
+      if (firstParent) {
+        setSelectedParentId((prev) => prev ?? firstParent.id);
         const firstCats = data.services.filter((s) => s.parentId === firstParent.id);
-        if (firstCats.length > 0) {
-          setSelectedCategoryId(firstCats[0]!.id);
+        const firstCat = firstCats[0];
+        if (firstCat) {
+          setSelectedCategoryId((prev) => prev ?? firstCat.id);
         }
       }
     } catch (error) {
@@ -198,7 +157,7 @@ export default function AdminServicesPage() {
     () => void load(),
   );
 
-  // 1. Level 1: Parent Domains (parentId === null)
+  // Level 1: Parent Domains (parentId === null)
   const parents = useMemo(() => services.filter((item) => item.parentId === null), [services]);
 
   // Children lookup map: parentId -> children list
@@ -214,13 +173,17 @@ export default function AdminServicesPage() {
     return map;
   }, [services]);
 
-  // Active Parent
   const activeParent = useMemo(() => {
-    if (!selectedParentId && parents.length > 0) return parents[0];
-    return parents.find((p) => p.id === selectedParentId) ?? parents[0];
+    if (!selectedParentId && parents.length > 0) return parents[0] ?? null;
+    return parents.find((p) => p.id === selectedParentId) ?? parents[0] ?? null;
   }, [parents, selectedParentId]);
 
-  // Categories under Active Parent
+  // Level 2: Categories under Active Parent
+  const totalDomainCategories = useMemo(
+    () => (activeParent ? (childrenByParentId.get(activeParent.id) ?? []).length : 0),
+    [activeParent, childrenByParentId],
+  );
+
   const activeCategories = useMemo(() => {
     if (!activeParent) return [];
     const list = childrenByParentId.get(activeParent.id) ?? [];
@@ -231,10 +194,6 @@ export default function AdminServicesPage() {
     );
   }, [activeParent, categorySearch, childrenByParentId]);
 
-  const PAGE_SIZE = 12;
-  const [categoryPage, setCategoryPage] = useState(1);
-  const [jobsPage, setJobsPage] = useState(1);
-
   useEffect(() => {
     setCategoryPage(1);
   }, [activeParent, categorySearch]);
@@ -243,17 +202,20 @@ export default function AdminServicesPage() {
     setJobsPage(1);
   }, [jobsService]);
 
+  const totalCategoryPages = Math.max(1, Math.ceil(activeCategories.length / PAGE_SIZE));
+  const safeCategoryPage = Math.min(categoryPage, totalCategoryPages);
+
   const paginatedCategories = useMemo(() => {
-    const start = (categoryPage - 1) * PAGE_SIZE;
+    const start = (safeCategoryPage - 1) * PAGE_SIZE;
     return activeCategories.slice(start, start + PAGE_SIZE);
-  }, [activeCategories, categoryPage]);
+  }, [activeCategories, safeCategoryPage]);
 
   const paginatedJobs = useMemo(() => {
     const start = (jobsPage - 1) * PAGE_SIZE;
     return categoryJobs.slice(start, start + PAGE_SIZE);
   }, [categoryJobs, jobsPage]);
 
-  // Active Category (Level 2)
+  // Level 2 active selection
   const activeCategory = useMemo(() => {
     if (selectedCategoryId) {
       const found = services.find((s) => s.id === selectedCategoryId);
@@ -262,7 +224,12 @@ export default function AdminServicesPage() {
     return activeCategories[0] ?? null;
   }, [activeCategories, activeParent, selectedCategoryId, services]);
 
-  // Subcategories under Active Category (Level 3)
+  // Level 3: Subcategories under Active Category
+  const totalCategorySubcategories = useMemo(
+    () => (activeCategory ? (childrenByParentId.get(activeCategory.id) ?? []).length : 0),
+    [activeCategory, childrenByParentId],
+  );
+
   const activeSubcategories = useMemo(() => {
     if (!activeCategory) return [];
     const list = childrenByParentId.get(activeCategory.id) ?? [];
@@ -273,20 +240,31 @@ export default function AdminServicesPage() {
     );
   }, [activeCategory, childrenByParentId, subcategorySearch]);
 
-  // Select a Parent Domain
+  // Overall catalog totals for header summary
+  const catalogTotals = useMemo(() => {
+    let categoryCount = 0;
+    let subcategoryCount = 0;
+    for (const parent of parents) {
+      const cats = childrenByParentId.get(parent.id) ?? [];
+      categoryCount += cats.length;
+      for (const cat of cats) {
+        subcategoryCount += (childrenByParentId.get(cat.id) ?? []).length;
+      }
+    }
+    return { domains: parents.length, categories: categoryCount, subcategories: subcategoryCount };
+  }, [parents, childrenByParentId]);
+
+  const activeDomainSegment = activeParent?.segment ?? "RESIDENTIAL";
+  const ActiveDomainIcon = domainConfigs[activeDomainSegment]?.icon ?? Wrench;
+
   const handleSelectParent = (parentId: number) => {
     setSelectedParentId(parentId);
     const cats = childrenByParentId.get(parentId) ?? [];
-    if (cats.length > 0) {
-      setSelectedCategoryId(cats[0]!.id);
-    } else {
-      setSelectedCategoryId(null);
-    }
+    setSelectedCategoryId(cats[0]?.id ?? null);
     setCategorySearch("");
     setSubcategorySearch("");
   };
 
-  // Open Create Dialog
   const openCreateModal = (
     level: "PARENT" | "CATEGORY" | "SUBCATEGORY",
     targetParentId?: number,
@@ -310,7 +288,6 @@ export default function AdminServicesPage() {
         parentId: pid,
       });
     } else {
-      // SUBCATEGORY
       const cid = targetParentId ?? activeCategory?.id ?? activeCategories[0]?.id ?? null;
       const cat = services.find((s) => s.id === cid);
       setCreateForm({
@@ -341,11 +318,12 @@ export default function AdminServicesPage() {
       const data = (await response.json()) as { service?: Service; error?: string };
       if (!response.ok || !data.service) throw new Error(data.error ?? "Could not create service.");
 
-      setServices((prev) => [...prev, { ...data.service!, jobCount: 0 }]);
+      const created = data.service;
+      setServices((prev) => [...prev, { ...created, jobCount: 0 }]);
       setCreateModalOpen(false);
 
       if (createLevel === "CATEGORY") {
-        setSelectedCategoryId(data.service.id);
+        setSelectedCategoryId(created.id);
       }
 
       const label =
@@ -354,7 +332,7 @@ export default function AdminServicesPage() {
           : createLevel === "CATEGORY"
             ? "Category"
             : "Subcategory";
-      toast.success(`${label} "${data.service.name}" created successfully!`);
+      toast.success(`${label} "${created.name}" created.`);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Creation failed.");
     } finally {
@@ -385,13 +363,14 @@ export default function AdminServicesPage() {
       const data = (await response.json()) as { service?: Service; error?: string };
       if (!response.ok || !data.service) throw new Error(data.error ?? "Could not update service.");
 
+      const updated = data.service;
       setServices((prev) =>
         prev.map((item) =>
-          item.id === data.service!.id ? { ...data.service!, jobCount: item.jobCount } : item,
+          item.id === updated.id ? { ...updated, jobCount: item.jobCount } : item,
         ),
       );
       setEditModalOpen(false);
-      toast.success("Updated successfully!");
+      toast.success("Service updated.");
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Update failed.");
     } finally {
@@ -450,177 +429,201 @@ export default function AdminServicesPage() {
     }
   };
 
+  const categoryStartIdx = activeCategories.length === 0 ? 0 : (safeCategoryPage - 1) * PAGE_SIZE + 1;
+  const categoryEndIdx = Math.min(safeCategoryPage * PAGE_SIZE, activeCategories.length);
+
   return (
-    <div className="space-y-6">
-      {/* Top Header */}
-      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+    <div className="space-y-6 pb-8">
+      {/* Page Header */}
+      <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
         <div>
-          <div className="flex items-center gap-2">
-            <p className="text-xs font-bold uppercase tracking-[0.2em] text-indigo-600">
-              Admin Control Suite
-            </p>
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-800">
-              <span className="h-1.5 w-1.5 rounded-full bg-emerald-600 animate-pulse" />
-              Live Marketplace Taxonomy
-            </span>
-          </div>
-          <h1 className="mt-1 font-display text-2xl sm:text-3xl font-bold text-slate-900 tracking-tight">
-            Service Catalog &amp; Taxonomy
+          <h1 className="font-display text-2xl font-semibold tracking-tight text-slate-900 sm:text-3xl">
+            Service Catalog
           </h1>
-          <p className="mt-1 text-sm text-slate-500 max-w-2xl">
-            Configure parent domains, main categories, and actionable subcategories for marketplace
-            jobs and search.
+          <p className="mt-1 text-sm text-slate-500">
+            Organize marketplace domains, categories, and service subcategories
+            {!loading && (
+              <span className="ml-2 text-xs text-slate-400 tabular-nums">
+                · {catalogTotals.domains} domains · {catalogTotals.categories} categories ·{" "}
+                {catalogTotals.subcategories} subcategories
+              </span>
+            )}
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
           <Button
+            type="button"
             variant="outline"
             onClick={() => openCreateModal("CATEGORY", activeParent?.id)}
-            className="gap-1.5 text-xs font-semibold border-slate-200 bg-white hover:bg-slate-50 shadow-2xs"
+            className="h-9 gap-1.5 rounded-lg border-slate-200 bg-white px-3.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
           >
-            <FolderPlus className="h-3.5 w-3.5 text-indigo-600" />+ New Category
+            <FolderPlus className="h-4 w-4 text-slate-500" strokeWidth={1.75} />
+            New category
           </Button>
           <Button
+            type="button"
             onClick={() => openCreateModal("SUBCATEGORY", activeCategory?.id)}
-            className="gap-1.5 text-xs font-semibold bg-indigo-600 text-white hover:bg-indigo-500 shadow-sm"
+            className="h-9 gap-1.5 rounded-lg bg-indigo-600 px-3.5 text-xs font-medium text-white hover:bg-indigo-500"
           >
-            <Plus className="h-3.5 w-3.5" />+ New Subcategory
+            <Plus className="h-4 w-4" strokeWidth={1.75} />
+            New subcategory
           </Button>
         </div>
-      </div>
+      </header>
 
-      {/* 3 Main Interactive Parent Category Selector Buttons */}
-      <div
-        className="grid grid-cols-1 gap-3 sm:grid-cols-3"
-        role="tablist"
-        aria-label="Service domains"
-      >
-        {parents.map((parent) => {
-          const pCats = childrenByParentId.get(parent.id) ?? [];
-          const pSubCount = pCats.reduce(
-            (acc, cat) => acc + (childrenByParentId.get(cat.id)?.length ?? 0),
-            0,
-          );
-          const pJobCount = pCats.reduce((acc, cat) => {
-            const subs = childrenByParentId.get(cat.id) ?? [];
-            return (
-              acc + (cat.jobCount ?? 0) + subs.reduce((sAcc, s) => sAcc + (s.jobCount ?? 0), 0)
+      {/* Level 1: Uniform Domain Switcher Grid */}
+      <section aria-label="Service domains">
+        <div
+          className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3"
+          role="tablist"
+          aria-label="Service domains"
+        >
+          {parents.map((parent) => {
+            const pCats = childrenByParentId.get(parent.id) ?? [];
+            const pSubCount = pCats.reduce(
+              (acc, cat) => acc + (childrenByParentId.get(cat.id)?.length ?? 0),
+              0,
             );
-          }, parent.jobCount ?? 0);
+            const pJobCount = pCats.reduce((acc, cat) => {
+              const subs = childrenByParentId.get(cat.id) ?? [];
+              return (
+                acc + (cat.jobCount ?? 0) + subs.reduce((sAcc, s) => sAcc + (s.jobCount ?? 0), 0)
+              );
+            }, parent.jobCount ?? 0);
 
-          const domainSegment = parent.segment ?? "RESIDENTIAL";
-          const domainMeta = domainConfigs[domainSegment] ?? domainConfigs.RESIDENTIAL;
-          const DomainIcon = domainMeta.icon;
-          const isSelected = activeParent?.id === parent.id;
+            const domainSegment = parent.segment ?? "RESIDENTIAL";
+            const domainMeta = domainConfigs[domainSegment] ?? domainConfigs.RESIDENTIAL;
+            const DomainIcon = domainMeta.icon;
+            const isSelected = activeParent?.id === parent.id;
 
-          return (
-            <button
-              key={parent.id}
-              type="button"
-              role="tab"
-              aria-selected={isSelected}
-              onClick={() => handleSelectParent(parent.id)}
-              className={`group relative flex items-start justify-between rounded-2xl border p-4 text-left transition-all duration-200 ${
-                isSelected
-                  ? `${domainMeta.activeBorder} ${domainMeta.activeBg} shadow-sm`
-                  : "border-slate-200/90 bg-white hover:border-slate-300 hover:bg-slate-50/70 shadow-2xs"
-              }`}
-            >
-              <div className="flex items-start gap-3.5">
-                <div
-                  className={`grid h-12 w-12 shrink-0 place-items-center rounded-2xl border transition ${
-                    isSelected ? "bg-white shadow-xs border-white" : domainMeta.badge
-                  }`}
-                >
-                  <DomainIcon className="h-6 w-6" />
-                </div>
-                <div>
-                  <div className="flex items-center gap-2">
-                    <h3 className="font-display text-base font-bold text-slate-900 tracking-tight">
-                      {parent.name}
-                    </h3>
-                  </div>
-                  <p className="mt-1 text-xs font-semibold text-slate-600">
-                    {pCats.length} Categories · {pSubCount} Subcategories
-                  </p>
-                  <div className="mt-1.5 flex items-center gap-2 text-[11px] font-medium text-slate-400">
-                    <span className="inline-flex items-center gap-1 text-emerald-600 font-semibold">
-                      <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                      {pJobCount} Live Jobs
-                    </span>
-                    <span>·</span>
-                    <span className="font-mono text-[10px]">/{parent.slug}</span>
-                  </div>
-                </div>
-              </div>
-
-              <span
-                className={`rounded-full px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider transition ${
+            return (
+              <button
+                key={parent.id}
+                type="button"
+                role="tab"
+                aria-selected={isSelected}
+                onClick={() => handleSelectParent(parent.id)}
+                className={`group flex items-center gap-3.5 rounded-xl border p-4 text-left transition-colors duration-150 ${
                   isSelected
-                    ? "bg-slate-900 text-white shadow-xs"
-                    : "bg-slate-100 text-slate-500 group-hover:bg-slate-200"
+                    ? "border-indigo-600 bg-indigo-50/40 shadow-2xs"
+                    : "border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/60"
                 }`}
               >
-                {isSelected ? "Active" : "Select"}
-              </span>
-            </button>
-          );
-        })}
-      </div>
+                <div
+                  className={`grid h-10 w-10 shrink-0 place-items-center rounded-lg border transition-colors ${
+                    isSelected
+                      ? "border-indigo-200 bg-indigo-600 text-white"
+                      : "border-slate-200 bg-slate-50 text-slate-600 group-hover:bg-white"
+                  }`}
+                >
+                  <DomainIcon className="h-4 w-4" strokeWidth={1.75} />
+                </div>
 
-      {/* Senior Master-Detail 2-Column Taxonomy Explorer */}
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-12 items-start">
-        {/* Left Column: Categories List (4 cols) */}
-        <div className="lg:col-span-4 rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden">
-          {/* Categories Search & Header */}
-          <div className="p-4 border-b border-slate-100 bg-white space-y-3">
-            <div className="flex items-center justify-between">
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="truncate text-sm font-semibold text-slate-900">
+                      {parent.name}
+                    </span>
+                    <span
+                      className={`inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-medium tabular-nums ${
+                        pJobCount > 0
+                          ? "bg-emerald-50 text-emerald-700"
+                          : "bg-slate-100 text-slate-500"
+                      }`}
+                    >
+                      <span
+                        className={`h-1.5 w-1.5 rounded-full ${
+                          pJobCount > 0 ? "bg-emerald-500" : "bg-slate-400"
+                        }`}
+                      />
+                      {pJobCount} {pJobCount === 1 ? "job" : "jobs"}
+                    </span>
+                  </div>
+
+                  <p className="mt-1 truncate text-xs text-slate-500 tabular-nums">
+                    {pCats.length} {pCats.length === 1 ? "category" : "categories"} · {pSubCount}{" "}
+                    {pSubCount === 1 ? "subcategory" : "subcategories"}
+                  </p>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Level 2 & 3: Master-Detail Taxonomy Explorer */}
+      <section className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12">
+        {/* Left Column: Level 2 Categories (4 cols) */}
+        <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white lg:col-span-4">
+          <div className="space-y-3 border-b border-slate-200 p-4">
+            <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <FolderTree className="h-4 w-4 text-indigo-600" />
-                <h3 className="text-sm font-bold text-slate-900">
-                  Categories ({activeCategories.length})
-                </h3>
+                <FolderTree className="h-4 w-4 text-slate-500" strokeWidth={1.75} />
+                <h2 className="text-sm font-semibold text-slate-900">
+                  Categories{" "}
+                  <span className="font-normal text-slate-500 tabular-nums">
+                    ({totalDomainCategories})
+                  </span>
+                </h2>
               </div>
               <Button
+                type="button"
                 variant="ghost"
                 size="sm"
                 onClick={() => openCreateModal("CATEGORY", activeParent?.id)}
-                className="h-7 px-2 text-xs font-bold text-indigo-600 hover:bg-indigo-50"
+                className="h-7 gap-1 rounded-md px-2 text-xs font-medium text-indigo-600 hover:bg-indigo-50 hover:text-indigo-700"
               >
-                <Plus className="h-3 w-3 mr-1" /> Add
+                <Plus className="h-3.5 w-3.5" strokeWidth={1.75} />
+                Add
               </Button>
             </div>
 
-            <div className="relative w-full">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+            <div className="relative">
+              <Search
+                className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400"
+                strokeWidth={1.75}
+              />
               <Input
                 value={categorySearch}
                 onChange={(e) => setCategorySearch(e.target.value)}
-                placeholder={`Search ${activeParent?.name ?? ""} categories…`}
-                className="h-8 pl-8 pr-3 text-xs rounded-xl bg-white border-slate-200 shadow-2xs"
+                placeholder="Search categories"
+                className="h-9 rounded-lg border-slate-200 bg-slate-50/70 pl-8 pr-8 text-xs placeholder:text-slate-400 focus:bg-white"
               />
+              {categorySearch && (
+                <button
+                  type="button"
+                  onClick={() => setCategorySearch("")}
+                  aria-label="Clear category search"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-slate-400 hover:text-slate-700"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
             </div>
           </div>
 
-          {/* Categories List Body */}
-          <div className="divide-y divide-slate-100 max-h-[640px] overflow-y-auto">
+          <div className="divide-y divide-slate-100">
             {loading ? (
-              <div className="p-4 space-y-2">
-                {[1, 2, 3, 4, 5].map((i) => (
-                  <div key={i} className="h-12 animate-pulse rounded-xl bg-slate-100" />
+              <div className="space-y-2 p-4">
+                {[1, 2, 3, 4, 5, 6].map((i) => (
+                  <div key={i} className="h-12 animate-pulse rounded-lg bg-slate-100" />
                 ))}
               </div>
             ) : activeCategories.length === 0 ? (
               <div className="p-8 text-center">
-                <p className="text-xs text-slate-400">No categories found.</p>
+                <p className="text-xs text-slate-500">
+                  {categorySearch ? `No categories matching "${categorySearch}"` : "No categories yet"}
+                </p>
                 <Button
+                  type="button"
                   variant="outline"
                   size="sm"
                   onClick={() => openCreateModal("CATEGORY", activeParent?.id)}
-                  className="mt-2 text-xs"
+                  className="mt-3 h-8 rounded-lg text-xs"
                 >
-                  <Plus className="mr-1 h-3 w-3" /> Add First Category
+                  <Plus className="mr-1.5 h-3.5 w-3.5" />
+                  Add category
                 </Button>
               </div>
             ) : (
@@ -641,45 +644,48 @@ export default function AdminServicesPage() {
                         setSelectedCategoryId(cat.id);
                       }
                     }}
-                    className={`group flex items-center justify-between p-3 px-4 cursor-pointer transition-colors ${
+                    className={`group flex cursor-pointer items-center justify-between gap-2 border-l-2 px-4 py-3 transition-colors ${
                       isSelected
-                        ? "border-l-2 border-indigo-600 bg-indigo-50/70 text-indigo-900 font-semibold"
-                        : "border-l-2 border-transparent text-slate-700 hover:bg-slate-50"
+                        ? "border-indigo-600 bg-indigo-50/50"
+                        : "border-transparent hover:bg-slate-50"
                     }`}
                   >
-                    <div className="min-w-0 flex-1 pr-2">
-                      <div className="flex items-center gap-2">
-                        <span
-                          className={`text-xs truncate ${isSelected ? "font-bold text-indigo-950" : "font-medium"}`}
-                        >
-                          {cat.name}
-                        </span>
-                      </div>
-                      <p className="text-[10px] font-mono text-slate-400 truncate">/{cat.slug}</p>
-                    </div>
-
-                    <div className="flex items-center gap-2">
-                      <span
-                        className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                          isSelected
-                            ? "bg-indigo-200/80 text-indigo-900"
-                            : "bg-slate-100 text-slate-600 group-hover:bg-slate-200"
+                    <div className="min-w-0 flex-1">
+                      <p
+                        className={`truncate text-xs ${
+                          isSelected ? "font-semibold text-indigo-950" : "font-medium text-slate-800"
                         }`}
                       >
-                        {subCount} subs
+                        {cat.name}
+                      </p>
+                      <p className="mt-0.5 truncate font-mono text-[11px] text-slate-400">
+                        /{cat.slug}
+                      </p>
+                    </div>
+
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <span
+                        className={`rounded-md px-2 py-0.5 text-[11px] font-medium tabular-nums ${
+                          isSelected
+                            ? "bg-indigo-100 text-indigo-800"
+                            : "bg-slate-100 text-slate-600"
+                        }`}
+                      >
+                        {subCount}
                       </span>
 
-                      <div className="flex items-center opacity-0 group-hover:opacity-100 transition">
+                      <div className="flex items-center gap-0.5 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100 transition-opacity">
                         <button
                           type="button"
                           onClick={(e) => {
                             e.stopPropagation();
                             openEditModal(cat);
                           }}
-                          className="rounded p-1 text-slate-400 hover:text-indigo-600 hover:bg-white"
-                          title="Edit Category"
+                          className="rounded-md p-1 text-slate-400 hover:bg-white hover:text-indigo-600"
+                          aria-label={`Edit ${cat.name}`}
+                          title="Edit category"
                         >
-                          <Pencil className="h-3 w-3" />
+                          <Pencil className="h-3.5 w-3.5" strokeWidth={1.75} />
                         </button>
                         <button
                           type="button"
@@ -687,15 +693,18 @@ export default function AdminServicesPage() {
                             e.stopPropagation();
                             handleDelete(cat, "Category");
                           }}
-                          className="rounded p-1 text-slate-400 hover:text-rose-600 hover:bg-rose-50"
-                          title="Delete Category"
+                          className="rounded-md p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                          aria-label={`Delete ${cat.name}`}
+                          title="Delete category"
                         >
-                          <Trash2 className="h-3 w-3" />
+                          <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} />
                         </button>
                       </div>
 
                       <ChevronRight
-                        className={`h-3.5 w-3.5 transition ${isSelected ? "text-indigo-600" : "text-slate-300"}`}
+                        className={`h-3.5 w-3.5 ${
+                          isSelected ? "text-indigo-600" : "text-slate-300"
+                        }`}
                       />
                     </div>
                   </div>
@@ -703,178 +712,270 @@ export default function AdminServicesPage() {
               })
             )}
           </div>
-          {activeCategories.length > 0 && (
-            <AdminPagination
-              currentPage={categoryPage}
-              totalItems={activeCategories.length}
-              pageSize={PAGE_SIZE}
-              onPageChange={setCategoryPage}
-            />
+
+          {activeCategories.length > PAGE_SIZE && (
+            <div className="flex items-center justify-between gap-2 border-t border-slate-200 bg-slate-50/70 px-4 py-3 text-xs text-slate-600">
+              <span className="tabular-nums">
+                {categoryStartIdx}–{categoryEndIdx} of {activeCategories.length}
+              </span>
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => setCategoryPage((p) => Math.max(1, p - 1))}
+                  disabled={safeCategoryPage <= 1}
+                  className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+                  aria-label="Previous categories page"
+                >
+                  <ChevronLeft className="h-3.5 w-3.5" />
+                </button>
+                {Array.from({ length: totalCategoryPages }, (_, idx) => idx + 1).map((pageNum) => (
+                  <button
+                    key={pageNum}
+                    type="button"
+                    onClick={() => setCategoryPage(pageNum)}
+                    className={`h-7 min-w-7 rounded-md px-2 text-xs font-medium tabular-nums transition-colors ${
+                      safeCategoryPage === pageNum
+                        ? "bg-indigo-600 text-white"
+                        : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+                    }`}
+                  >
+                    {pageNum}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  onClick={() => setCategoryPage((p) => Math.min(totalCategoryPages, p + 1))}
+                  disabled={safeCategoryPage >= totalCategoryPages}
+                  className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-slate-200 bg-white text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+                  aria-label="Next categories page"
+                >
+                  <ChevronRight className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            </div>
           )}
         </div>
 
-        {/* Right Column: Subcategories & Management (8 cols) */}
-        <div className="lg:col-span-8 rounded-2xl border border-slate-200 bg-white shadow-sm overflow-hidden">
+        {/* Right Column: Category Inspector & Subcategory Cards (8 cols) */}
+        <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white lg:col-span-8">
           {activeCategory ? (
             <div>
-              {/* Category Detail Header */}
-              <div className="p-5 border-b border-slate-100 bg-white">
-                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <h2 className="text-lg font-bold text-slate-900 tracking-tight">
-                        {activeCategory.name}
-                      </h2>
-                      <span className="rounded-md bg-slate-200/60 px-2 py-0.5 text-[11px] font-mono text-slate-600 font-semibold">
-                        /{activeCategory.slug}
-                      </span>
-                      <span className="rounded-full bg-indigo-50 border border-indigo-200 px-2.5 py-0.5 text-[11px] font-bold text-indigo-700">
-                        {activeSubcategories.length} Subcategories
-                      </span>
-                    </div>
-                    <p className="mt-1 text-xs text-slate-500">
+              {/* Inspector Header */}
+              <div className="border-b border-slate-200 p-5 sm:p-6">
+                {/* Quiet Breadcrumb Trail */}
+                <div className="flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
+                  <span>{activeParent?.name ?? "Catalog"}</span>
+                  <ChevronRight className="h-3.5 w-3.5 text-slate-400" />
+                  <span className="font-medium text-slate-700">{activeCategory.name}</span>
+                  <span className="ml-1 rounded-md bg-slate-100 px-2 py-0.5 font-mono text-[11px] text-slate-500">
+                    /{activeCategory.slug}
+                  </span>
+                  <span className="rounded-md bg-indigo-50 px-2 py-0.5 text-[11px] font-medium text-indigo-700 tabular-nums">
+                    {totalCategorySubcategories}{" "}
+                    {totalCategorySubcategories === 1 ? "subcategory" : "subcategories"}
+                  </span>
+                </div>
+
+                {/* Title + Single-Line Actions Row */}
+                <div className="mt-3 flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+                  <div className="min-w-0 flex-1">
+                    <h2 className="font-display text-xl font-semibold tracking-tight text-slate-900">
+                      {activeCategory.name}
+                    </h2>
+                    <p className="mt-1.5 text-sm text-slate-500">
                       {activeCategory.description ||
-                        "Manage specific actionable service subcategories below."}
+                        "Manage actionable subcategories listed under this category"}
                     </p>
                   </div>
 
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
                     <button
                       type="button"
                       onClick={() => openJobsModal(activeCategory)}
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-white border border-slate-200 px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:text-indigo-600 shadow-2xs transition"
+                      className="inline-flex h-9 items-center gap-2 whitespace-nowrap rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-50"
                     >
-                      <span className="h-2 w-2 rounded-full bg-emerald-500" />
-                      {activeCategory.jobCount ?? 0} Tagged Jobs
-                      <ExternalLink className="h-3 w-3 opacity-60" />
+                      <span
+                        className={`h-2 w-2 rounded-full ${
+                          (activeCategory.jobCount ?? 0) > 0 ? "bg-emerald-500" : "bg-slate-300"
+                        }`}
+                      />
+                      <span className="tabular-nums">
+                        {activeCategory.jobCount ?? 0}{" "}
+                        {(activeCategory.jobCount ?? 0) === 1 ? "tagged job" : "tagged jobs"}
+                      </span>
+                      <ExternalLink className="h-3.5 w-3.5 text-slate-400" strokeWidth={1.75} />
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => openEditModal(activeCategory)}
+                      className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-600 transition-colors hover:bg-slate-50 hover:text-slate-900"
+                      title="Edit category"
+                      aria-label={`Edit ${activeCategory.name}`}
+                    >
+                      <Pencil className="h-4 w-4" strokeWidth={1.75} />
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => handleDelete(activeCategory, "Category")}
+                      className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 bg-white text-slate-500 transition-colors hover:border-rose-200 hover:bg-rose-50 hover:text-rose-600"
+                      title="Delete category"
+                      aria-label={`Delete ${activeCategory.name}`}
+                    >
+                      <Trash2 className="h-4 w-4" strokeWidth={1.75} />
                     </button>
 
                     <Button
+                      type="button"
                       onClick={() => openCreateModal("SUBCATEGORY", activeCategory.id)}
-                      className="gap-1.5 text-xs font-semibold bg-indigo-600 text-white hover:bg-indigo-500 shadow-xs"
+                      className="h-9 gap-1.5 whitespace-nowrap rounded-lg bg-indigo-600 px-3.5 text-xs font-medium text-white hover:bg-indigo-500"
                     >
-                      <Plus className="h-3.5 w-3.5" />
-                      Add Subcategory
+                      <Plus className="h-4 w-4" strokeWidth={1.75} />
+                      Add subcategory
                     </Button>
                   </div>
                 </div>
 
-                {/* Subcategory Filter Input */}
-                <div className="mt-4 relative max-w-sm">
-                  <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
-                  <Input
-                    value={subcategorySearch}
-                    onChange={(e) => setSubcategorySearch(e.target.value)}
-                    placeholder={`Filter subcategories in ${activeCategory.name}…`}
-                    className="h-8 pl-8 pr-3 text-xs rounded-xl bg-white border-slate-200 shadow-2xs"
-                  />
-                  {subcategorySearch && (
-                    <button
-                      onClick={() => setSubcategorySearch("")}
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs font-semibold text-slate-400 hover:text-slate-600"
-                    >
-                      ✕
-                    </button>
-                  )}
+                {/* Subcategory Filter Bar */}
+                <div className="mt-5 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="relative w-full sm:max-w-xs">
+                    <Search
+                      className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400"
+                      strokeWidth={1.75}
+                    />
+                    <Input
+                      value={subcategorySearch}
+                      onChange={(e) => setSubcategorySearch(e.target.value)}
+                      placeholder="Filter subcategories"
+                      className="h-9 rounded-lg border-slate-200 bg-slate-50/70 pl-8 pr-8 text-xs placeholder:text-slate-400 focus:bg-white"
+                    />
+                    {subcategorySearch && (
+                      <button
+                        type="button"
+                        onClick={() => setSubcategorySearch("")}
+                        aria-label="Clear subcategory filter"
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded p-0.5 text-slate-400 hover:text-slate-700"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                  </div>
+
+                  <p className="text-xs text-slate-500 tabular-nums">
+                    Showing {activeSubcategories.length} of {totalCategorySubcategories}{" "}
+                    {totalCategorySubcategories === 1 ? "subcategory" : "subcategories"}
+                  </p>
                 </div>
               </div>
 
-              {/* Subcategories Grid */}
+              {/* Subcategories Grid (2 spacious columns so full titles never clip) */}
               <div className="p-5 sm:p-6">
                 {activeSubcategories.length === 0 ? (
-                  <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/50 p-10 text-center">
-                    <Layers3 className="mx-auto h-8 w-8 text-slate-300" />
-                    <p className="mt-2 text-xs font-semibold text-slate-500">
+                  <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50/50 p-10 text-center">
+                    <Layers3 className="mx-auto h-8 w-8 text-slate-300" strokeWidth={1.5} />
+                    <p className="mt-3 text-sm font-medium text-slate-700">
                       {subcategorySearch
-                        ? `No subcategories match "${subcategorySearch}".`
-                        : `No subcategories added to "${activeCategory.name}" yet.`}
+                        ? `No subcategories match "${subcategorySearch}"`
+                        : `No subcategories added to "${activeCategory.name}" yet`}
+                    </p>
+                    <p className="mt-1 text-xs text-slate-500">
+                      Create an actionable service item so clients and professionals can select it.
                     </p>
                     <Button
+                      type="button"
                       variant="outline"
                       size="sm"
                       onClick={() => openCreateModal("SUBCATEGORY", activeCategory.id)}
-                      className="mt-3 text-xs font-semibold"
+                      className="mt-4 h-9 rounded-lg text-xs font-medium"
                     >
-                      <Plus className="mr-1 h-3 w-3" /> Create First Subcategory
+                      <Plus className="mr-1.5 h-3.5 w-3.5" />
+                      Create first subcategory
                     </Button>
                   </div>
                 ) : (
-                  <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                  <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
                     {activeSubcategories.map((sub) => (
                       <div
                         key={sub.id}
-                        className="group flex min-h-[148px] flex-col justify-between rounded-2xl border border-slate-200 bg-slate-50/30 p-4 shadow-2xs transition hover:-translate-y-0.5 hover:border-indigo-300 hover:bg-white hover:shadow-sm"
+                        className="group flex h-full flex-col justify-between rounded-xl border border-slate-200 bg-white p-4 transition-colors hover:border-indigo-300 hover:bg-slate-50/40"
                       >
                         <div>
-                          <div className="flex items-start justify-between gap-1.5">
-                            <div className="flex items-center gap-2 min-w-0 flex-1">
-                              <div className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-slate-100 text-slate-600 group-hover:bg-indigo-50 group-hover:text-indigo-600 transition">
-                                <Wrench className="h-3.5 w-3.5" />
+                          <div className="flex items-start justify-between gap-2.5">
+                            <div className="flex min-w-0 flex-1 items-start gap-3">
+                              <div className="grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-slate-200 bg-slate-50 text-slate-600 transition-colors group-hover:border-indigo-200 group-hover:bg-indigo-50 group-hover:text-indigo-600">
+                                <ActiveDomainIcon className="h-4 w-4" strokeWidth={1.75} />
                               </div>
                               <div className="min-w-0 flex-1">
-                                <p className="text-xs font-bold text-slate-900 group-hover:text-indigo-600 transition truncate">
+                                <h3 className="text-sm font-semibold leading-snug text-slate-900">
                                   {sub.name}
-                                </p>
-                                <p className="text-[10px] font-mono text-slate-400 truncate">
+                                </h3>
+                                <p className="mt-0.5 truncate font-mono text-[11px] text-slate-400">
                                   /{sub.slug}
                                 </p>
                               </div>
                             </div>
 
-                            <div className="flex items-center gap-0.5 opacity-0 group-hover:opacity-100 transition">
+                            <div className="flex shrink-0 items-center gap-0.5">
                               <button
                                 type="button"
                                 onClick={() => openEditModal(sub)}
-                                className="rounded p-1 text-slate-400 hover:bg-slate-100 hover:text-indigo-600"
-                                title="Edit Subcategory"
+                                className="rounded-md p-1.5 text-slate-400 transition-colors hover:bg-slate-100 hover:text-indigo-600"
+                                title="Edit subcategory"
+                                aria-label={`Edit ${sub.name}`}
                               >
-                                <Pencil className="h-2.5 w-2.5" />
+                                <Pencil className="h-3.5 w-3.5" strokeWidth={1.75} />
                               </button>
                               <button
                                 type="button"
                                 onClick={() => handleDelete(sub, "Subcategory")}
-                                className="rounded p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
-                                title="Delete Subcategory"
+                                className="rounded-md p-1.5 text-slate-400 transition-colors hover:bg-rose-50 hover:text-rose-600"
+                                title="Delete subcategory"
+                                aria-label={`Delete ${sub.name}`}
                               >
-                                <Trash2 className="h-2.5 w-2.5" />
+                                <Trash2 className="h-3.5 w-3.5" strokeWidth={1.75} />
                               </button>
                             </div>
                           </div>
 
                           {sub.description && (
-                            <p className="mt-2 text-[11px] text-slate-500 line-clamp-2">
+                            <p className="mt-2.5 line-clamp-2 text-xs leading-relaxed text-slate-500">
                               {sub.description}
                             </p>
                           )}
                         </div>
 
-                        <div className="mt-3 flex items-center justify-between border-t border-slate-100 pt-2 text-[10px]">
+                        <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3 text-xs">
                           <button
                             type="button"
                             onClick={() => openJobsModal(sub)}
-                            className="font-semibold text-slate-500 hover:text-indigo-600 transition flex items-center gap-1"
+                            className="inline-flex items-center gap-1.5 font-medium text-slate-600 transition-colors hover:text-indigo-600"
                           >
-                            <span className="rounded-full bg-slate-100 px-1.5 py-0.2 font-bold text-slate-700">
+                            <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-700 tabular-nums">
                               {sub.jobCount ?? 0}
                             </span>
-                            <span>{sub.jobCount === 1 ? "Job" : "Jobs"}</span>
-                            <ExternalLink className="h-2 w-2 opacity-50" />
+                            <span>{sub.jobCount === 1 ? "job" : "jobs"}</span>
+                            <ExternalLink className="h-3 w-3 text-slate-400" strokeWidth={1.75} />
                           </button>
-                          <span className="text-[10px] font-medium text-emerald-600 flex items-center gap-1">
-                            <CheckCircle2 className="h-3 w-3" /> Active
+
+                          <span className="inline-flex items-center gap-1.5 text-[11px] font-medium text-emerald-700">
+                            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                            Active
                           </span>
                         </div>
                       </div>
                     ))}
 
-                    {/* Inline Add Card */}
+                    {/* Inline Add Subcategory Tile */}
                     <button
                       type="button"
                       onClick={() => openCreateModal("SUBCATEGORY", activeCategory.id)}
-                      className="flex flex-col items-center justify-center gap-1.5 rounded-xl border border-dashed border-slate-200 bg-slate-50/40 p-4 text-xs font-semibold text-slate-500 hover:border-indigo-400 hover:bg-indigo-50/40 hover:text-indigo-600 transition"
+                      className="flex min-h-32 h-full flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-slate-200 bg-slate-50/40 p-4 text-xs font-medium text-slate-500 transition-colors hover:border-indigo-400 hover:bg-indigo-50/30 hover:text-indigo-600"
                     >
-                      <Plus className="h-4 w-4" />
-                      <span>Add Subcategory</span>
+                      <span className="grid h-8 w-8 place-items-center rounded-lg border border-slate-200 bg-white text-slate-500">
+                        <Plus className="h-4 w-4" strokeWidth={1.75} />
+                      </span>
+                      <span>Add subcategory</span>
                     </button>
                   </div>
                 )}
@@ -882,15 +983,17 @@ export default function AdminServicesPage() {
             </div>
           ) : (
             <div className="p-16 text-center">
-              <FolderTree className="mx-auto h-10 w-10 text-slate-300" />
-              <p className="mt-3 text-sm font-bold text-slate-700">Select a category on the left</p>
-              <p className="mt-1 text-xs text-slate-400">
-                Click any category on the left panel to inspect and manage its subcategories.
+              <FolderTree className="mx-auto h-10 w-10 text-slate-300" strokeWidth={1.5} />
+              <p className="mt-3 text-sm font-semibold text-slate-800">
+                Select a category on the left
+              </p>
+              <p className="mt-1 text-xs text-slate-500">
+                Choose any category from the directory to inspect and manage its subcategories.
               </p>
             </div>
           )}
         </div>
-      </div>
+      </section>
 
       {/* Modal: Create Category / Subcategory */}
       <Dialog open={createModalOpen} onOpenChange={setCreateModalOpen}>
@@ -898,10 +1001,10 @@ export default function AdminServicesPage() {
           <DialogHeader>
             <DialogTitle>
               {createLevel === "PARENT"
-                ? "Create Parent Domain"
+                ? "Create parent domain"
                 : createLevel === "CATEGORY"
-                  ? "Create Category"
-                  : "Create Subcategory"}
+                  ? "Create category"
+                  : "Create subcategory"}
             </DialogTitle>
             <DialogDescription>
               {createLevel === "PARENT"
@@ -914,12 +1017,12 @@ export default function AdminServicesPage() {
 
           <form onSubmit={handleCreateSubmit} className="space-y-4 pt-2">
             <div>
-              <label className="text-xs font-bold text-slate-700">
+              <label className="text-xs font-medium text-slate-700">
                 {createLevel === "PARENT"
-                  ? "Parent Domain Name"
+                  ? "Parent domain name"
                   : createLevel === "CATEGORY"
-                    ? "Category Name"
-                    : "Subcategory Name"}{" "}
+                    ? "Category name"
+                    : "Subcategory name"}{" "}
                 *
               </label>
               <Input
@@ -933,15 +1036,14 @@ export default function AdminServicesPage() {
                       ? "e.g. Solar Energy Services"
                       : "e.g. Solar Panel Cleaning"
                 }
-                className="mt-1.5"
+                className="mt-1.5 rounded-lg"
               />
             </div>
 
-            {/* Target Selector */}
             {createLevel === "CATEGORY" && (
               <div>
-                <label className="text-xs font-bold text-slate-700">
-                  Assign to Parent Domain *
+                <label className="text-xs font-medium text-slate-700">
+                  Assign to parent domain *
                 </label>
                 <select
                   value={createForm.parentId ?? ""}
@@ -954,11 +1056,11 @@ export default function AdminServicesPage() {
                       segment: p?.segment ?? createForm.segment,
                     });
                   }}
-                  className="mt-1.5 h-10 w-full rounded-xl border border-input bg-background px-3 text-xs font-semibold focus:outline-hidden"
+                  className="mt-1.5 h-10 w-full rounded-lg border border-input bg-background px-3 text-xs font-medium focus:outline-hidden"
                 >
                   {parents.map((p) => (
                     <option key={p.id} value={p.id}>
-                      {p.name} ({p.segment})
+                      {p.name}
                     </option>
                   ))}
                 </select>
@@ -967,7 +1069,7 @@ export default function AdminServicesPage() {
 
             {createLevel === "SUBCATEGORY" && (
               <div>
-                <label className="text-xs font-bold text-slate-700">Assign to Category *</label>
+                <label className="text-xs font-medium text-slate-700">Assign to category *</label>
                 <select
                   value={createForm.parentId ?? ""}
                   onChange={(e) => {
@@ -979,7 +1081,7 @@ export default function AdminServicesPage() {
                       segment: cat?.segment ?? createForm.segment,
                     });
                   }}
-                  className="mt-1.5 h-10 w-full rounded-xl border border-input bg-background px-3 text-xs font-semibold focus:outline-hidden"
+                  className="mt-1.5 h-10 w-full rounded-lg border border-input bg-background px-3 text-xs font-medium focus:outline-hidden"
                 >
                   {activeCategories.map((c) => (
                     <option key={c.id} value={c.id}>
@@ -992,16 +1094,14 @@ export default function AdminServicesPage() {
 
             {createLevel === "PARENT" && (
               <div>
-                <label className="text-xs font-bold text-slate-700">
-                  Marketplace Domain / Segment
-                </label>
-                <div className="mt-1.5 grid grid-cols-3 gap-1.5 rounded-xl border border-slate-200 bg-slate-50 p-1">
+                <label className="text-xs font-medium text-slate-700">Marketplace domain</label>
+                <div className="mt-1.5 grid grid-cols-3 gap-1.5 rounded-lg border border-slate-200 bg-slate-50 p-1">
                   {(["RESIDENTIAL", "COMMERCIAL", "INDUSTRIAL"] as Segment[]).map((s) => (
                     <button
                       key={s}
                       type="button"
                       onClick={() => setCreateForm({ ...createForm, segment: s })}
-                      className={`flex items-center justify-center gap-1 rounded-lg py-1.5 text-xs font-bold transition ${
+                      className={`flex items-center justify-center rounded-md py-1.5 text-xs font-medium transition-colors ${
                         createForm.segment === s
                           ? "bg-white text-indigo-600 shadow-2xs"
                           : "text-slate-600 hover:text-slate-900"
@@ -1015,13 +1115,13 @@ export default function AdminServicesPage() {
             )}
 
             <div>
-              <label className="text-xs font-bold text-slate-700">Description (Optional)</label>
+              <label className="text-xs font-medium text-slate-700">Description (optional)</label>
               <textarea
                 value={createForm.description}
                 onChange={(e) => setCreateForm({ ...createForm, description: e.target.value })}
-                placeholder="Brief summary of services included under this node…"
+                placeholder="Brief summary of services included under this item"
                 rows={3}
-                className="mt-1.5 w-full rounded-xl border border-input bg-background p-3 text-xs focus:outline-hidden"
+                className="mt-1.5 w-full rounded-lg border border-input bg-background p-3 text-xs focus:outline-hidden"
               />
             </div>
 
@@ -1034,14 +1134,14 @@ export default function AdminServicesPage() {
                 disabled={saving}
                 className="bg-indigo-600 text-white hover:bg-indigo-500"
               >
-                {saving ? "Creating…" : "Create Service"}
+                {saving ? "Creating…" : "Create service"}
               </Button>
             </DialogFooter>
           </form>
         </DialogContent>
       </Dialog>
 
-      {/* Modal: Edit Category */}
+      {/* Modal: Edit Service */}
       <Dialog open={editModalOpen} onOpenChange={setEditModalOpen}>
         <DialogContent className="max-w-md">
           <DialogHeader>
@@ -1053,22 +1153,22 @@ export default function AdminServicesPage() {
 
           <form onSubmit={handleEditSubmit} className="space-y-4 pt-2">
             <div>
-              <label className="text-xs font-bold text-slate-700">Name *</label>
+              <label className="text-xs font-medium text-slate-700">Name *</label>
               <Input
                 required
                 value={editForm.name}
                 onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
-                className="mt-1.5"
+                className="mt-1.5 rounded-lg"
               />
             </div>
 
             <div>
-              <label className="text-xs font-bold text-slate-700">Description</label>
+              <label className="text-xs font-medium text-slate-700">Description</label>
               <textarea
                 value={editForm.description}
                 onChange={(e) => setEditForm({ ...editForm, description: e.target.value })}
                 rows={3}
-                className="mt-1.5 w-full rounded-xl border border-input bg-background p-3 text-xs focus:outline-hidden"
+                className="mt-1.5 w-full rounded-lg border border-input bg-background p-3 text-xs focus:outline-hidden"
               />
             </div>
 
@@ -1081,7 +1181,7 @@ export default function AdminServicesPage() {
                 disabled={saving}
                 className="bg-indigo-600 text-white hover:bg-indigo-500"
               >
-                {saving ? "Saving…" : "Save Changes"}
+                {saving ? "Saving…" : "Save changes"}
               </Button>
             </DialogFooter>
           </form>
@@ -1093,15 +1193,15 @@ export default function AdminServicesPage() {
         <DialogContent className="max-w-xl">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
-              <Wrench className="h-5 w-5 text-indigo-600" />
-              <span>Jobs in "{jobsService?.name}"</span>
+              <Wrench className="h-4 w-4 text-indigo-600" strokeWidth={1.75} />
+              <span>Jobs in &ldquo;{jobsService?.name}&rdquo;</span>
             </DialogTitle>
             <DialogDescription>
               Live marketplace jobs currently categorized under this service.
             </DialogDescription>
           </DialogHeader>
 
-          <div className="mt-3 max-h-96 overflow-y-auto space-y-2.5 pr-1">
+          <div className="mt-3 max-h-96 space-y-2.5 overflow-y-auto pr-1">
             {jobsLoading ? (
               <div className="space-y-2">
                 {[1, 2, 3].map((i) => (
@@ -1109,9 +1209,9 @@ export default function AdminServicesPage() {
                 ))}
               </div>
             ) : categoryJobs.length === 0 ? (
-              <div className="rounded-2xl border border-slate-100 bg-slate-50 p-8 text-center">
-                <p className="text-sm font-semibold text-slate-600">No jobs tagged yet</p>
-                <p className="mt-1 text-xs text-slate-400">
+              <div className="rounded-xl border border-slate-100 bg-slate-50 p-8 text-center">
+                <p className="text-sm font-medium text-slate-700">No jobs tagged yet</p>
+                <p className="mt-1 text-xs text-slate-500">
                   When clients post jobs under this category, they will appear here.
                 </p>
               </div>
@@ -1119,29 +1219,29 @@ export default function AdminServicesPage() {
               paginatedJobs.map((job) => (
                 <a
                   key={job.id}
-                  href={`/job/${job.id}`}
+                  href={`/job/${job.jobToken ?? job.id}`}
                   target="_blank"
                   rel="noreferrer"
-                  className="group block rounded-xl border border-slate-200/90 bg-white p-3.5 transition hover:border-indigo-300 hover:bg-slate-50/50 shadow-2xs"
+                  className="group block rounded-xl border border-slate-200 bg-white p-3.5 transition-colors hover:border-indigo-300 hover:bg-slate-50/50"
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div>
-                      <p className="text-xs font-bold text-slate-900 group-hover:text-indigo-600 transition">
+                      <p className="text-xs font-semibold text-slate-900 transition-colors group-hover:text-indigo-600">
                         {job.title || "Untitled Job"}
                       </p>
-                      <p className="mt-0.5 text-[11px] text-slate-500 line-clamp-1">
-                        {job.description || "No description provided."}
+                      <p className="mt-0.5 line-clamp-1 text-[11px] text-slate-500">
+                        {job.description || "No description provided"}
                       </p>
                     </div>
-                    <span className="rounded-md bg-indigo-50 px-2 py-0.5 text-[10px] font-bold text-indigo-700 shrink-0">
+                    <span className="shrink-0 rounded-md bg-indigo-50 px-2 py-0.5 text-[10px] font-medium text-indigo-700">
                       {job.status}
                     </span>
                   </div>
-                  <div className="mt-2.5 flex items-center justify-between text-[10px] text-slate-400 font-medium">
+                  <div className="mt-2.5 flex items-center justify-between text-[11px] text-slate-500 tabular-nums">
                     <span>{job.locationLabel ?? "Location pending"}</span>
                     <span>
                       {job.budgetMin || job.budgetMax
-                        ? `₹${job.budgetMin?.toLocaleString("en-IN") ?? 0} - ₹${job.budgetMax?.toLocaleString("en-IN") ?? "Open"}`
+                        ? `₹${job.budgetMin?.toLocaleString("en-IN") ?? 0} – ₹${job.budgetMax?.toLocaleString("en-IN") ?? "Open"}`
                         : "Budget not specified"}
                     </span>
                   </div>

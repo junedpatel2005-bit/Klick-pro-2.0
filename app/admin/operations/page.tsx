@@ -1034,24 +1034,19 @@ function OperationsContent() {
 
   return (
     <div key="operations-queue-view" className="pb-5">
-      <div className="relative overflow-hidden rounded-3xl border border-indigo-200/80 bg-gradient-to-br from-indigo-50 via-white to-indigo-50/30 px-6 py-7 sm:px-8 shadow-xs">
-        <div className="relative flex flex-wrap items-end justify-between gap-5">
-          <div>
-            <p className="text-xs font-bold uppercase tracking-[.22em] text-indigo-600">
-              Marketplace operations
-            </p>
-            <h1 className="mt-2 font-display text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl">
-              {SHOW_DISPUTE_OPERATIONS ? "Jobs & disputes" : "Operations & Jobs"}
-            </h1>
-            <p className="mt-1.5 max-w-xl text-sm leading-6 text-slate-500">
-              Monitor marketplace demand and keep operations running smoothly.
-            </p>
-          </div>
+      <div className="flex flex-col gap-3 pt-1 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="font-display text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
+            Jobs & Disputes
+          </h1>
+          <p className="mt-1 text-xs text-slate-500 sm:text-sm">
+            Monitor marketplace job postings, active running projects, and dispute resolutions.
+          </p>
         </div>
       </div>
 
       {message && (
-        <p className="mt-5 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800">
+        <p className="mt-4 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800">
           {message}
         </p>
       )}

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { sessionCookie, verifySession } from "@/lib/auth";
+import { encryptRouteToken } from "@/lib/secure-link";
 
 async function isAdmin(request: NextRequest) {
   const token = request.cookies.get(sessionCookie)?.value;
@@ -61,7 +62,14 @@ export async function GET(request: NextRequest) {
       },
       orderBy: { createdAt: "desc" },
     });
-    return NextResponse.json({ category, descendants, jobs });
+    return NextResponse.json({
+      category,
+      descendants,
+      jobs: jobs.map((job) => ({
+        ...job,
+        jobToken: encryptRouteToken("job", job.id),
+      })),
+    });
   }
   const services = await db.serviceCategory.findMany({
     orderBy: [{ sortOrder: "asc" }, { name: "asc" }],

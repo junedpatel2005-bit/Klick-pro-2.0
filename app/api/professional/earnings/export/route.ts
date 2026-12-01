@@ -3,8 +3,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { sessionCookie, verifySession } from "@/lib/auth";
 import { ReportDocument } from "@/lib/reports/pdf/ReportDocument";
-import { InvoiceDocument } from "@/lib/reports/pdf/InvoiceDocument";
+import { InvoiceDocument, MultiInvoiceDocument } from "@/lib/reports/pdf/InvoiceDocument";
 import { fetchPaymentReceiptData } from "@/lib/reports/pdf/payment-receipt-builder";
+import { isCommissionEnabled } from "@/lib/platform-settings";
 import { renderReportPdf, pdfResponse } from "@/lib/reports/pdf/render";
 import { parseReportRequest } from "@/lib/reports/pdf/request";
 import { maskDestinationString } from "@/lib/account-formatting";
@@ -150,6 +151,29 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    if (
+      transactions.length >= 2 &&
+      withdrawals.length === 0 &&
+      (reportRequest.scope === "selected" || transactions.length <= 25)
+    ) {
+      const receipts = (
+        await Promise.all(
+          transactions.map((t) =>
+            fetchPaymentReceiptData(t.id, { userId: user.id, role: "PROFESSIONAL" }),
+          ),
+        )
+      ).filter((item): item is NonNullable<typeof item> => item !== null);
+      if (receipts.length > 0) {
+        const buffer = await renderReportPdf(
+          createElement(MultiInvoiceDocument, {
+            invoices: receipts,
+            title: "Klick-Pro Professional Payout Vouchers",
+          }) as unknown as Parameters<typeof renderReportPdf>[0],
+        );
+        return pdfResponse(buffer, `professional-earnings-${reportRequest.scope}-vouchers.pdf`);
+      }
+    }
+
     // Load related projects, milestones, clients, and payments
     const trackingIds = [...new Set(transactions.map((t) => t.trackingId))];
     const milestoneIds = [
@@ -189,6 +213,7 @@ export async function POST(request: NextRequest) {
     const clientMap = new Map(clients.map((c) => [c.id, `${c.firstName} ${c.lastName}`.trim()]));
     const paymentMap = new Map(payments.map((p) => [p.milestoneId, p]));
 
+    const commissionEnabled = await isCommissionEnabled();
     const transactionRows: EarningsRow[] = transactions.map((item) => {
       const tracking = trackingMap.get(item.trackingId);
       const milestone = item.milestoneId ? milestoneMap.get(item.milestoneId) : null;
@@ -196,8 +221,10 @@ export async function POST(request: NextRequest) {
       const payment = item.milestoneId ? paymentMap.get(item.milestoneId) : null;
 
       const gross = payment?.baseAmount ?? item.amount;
-      const commission = payment?.commissionAmount ?? 0;
-      const net = payment?.professionalPayoutAmount ?? item.amount - commission;
+      const commission = commissionEnabled ? (payment?.commissionAmount ?? 0) : 0;
+      const net = commissionEnabled
+        ? (payment?.professionalPayoutAmount ?? item.amount - commission)
+        : item.amount;
 
       return {
         id: item.id,

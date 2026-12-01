@@ -94,6 +94,7 @@ const segmentOptions: [string, string][] = [
 
 type JobListItem = {
   id: number;
+  jobToken?: string;
   title: string;
   category: string | null;
   status: string;
@@ -118,6 +119,7 @@ type JobListItem = {
 type RequestItem = {
   id: number;
   jobId: number;
+  jobToken?: string;
   jobTitle: string;
   clientName: string;
   bidAmount: number;
@@ -148,22 +150,30 @@ function requestStatusStyle(status: string) {
   return "bg-destructive/10 text-destructive";
 }
 
-function formatBudgetAmount(value: number | null | undefined, timingType?: string | null) {
-  if (timingType === "HOURLY" && value != null) return `₹${value.toLocaleString()}/hr`;
-  if (value == null) return "Budget on request";
-  return `₹${value.toLocaleString()}`;
-}
-
-function formatBudgetRange(
-  min: number | null | undefined,
-  max: number | null | undefined,
-  timingType?: string | null,
-) {
-  if (timingType === "HOURLY") {
-    return min == null ? "Hourly rate not set" : `₹${min.toLocaleString()}/hr`;
+function formatJobPricing(job: Pick<JobListItem, "budgetMin" | "budgetMax" | "hourlyRate" | "timingType">) {
+  if (job.timingType === "HOURLY") {
+    return {
+      label: "Hourly rate",
+      value:
+        job.hourlyRate != null
+          ? `₹${job.hourlyRate.toLocaleString("en-IN")}/hr`
+          : "Rate on request",
+      typeBadge: "Hourly",
+    };
   }
-  if (min == null && max == null) return "Budget on request";
-  return `₹${min?.toLocaleString() ?? "—"} – ₹${max?.toLocaleString() ?? "—"}`;
+  const hasMin = job.budgetMin != null;
+  const hasMax = job.budgetMax != null;
+  let value = "Budget on request";
+  if (hasMin && hasMax && job.budgetMin === job.budgetMax) {
+    value = `₹${job.budgetMin!.toLocaleString("en-IN")}`;
+  } else if (hasMin || hasMax) {
+    value = `₹${job.budgetMin?.toLocaleString("en-IN") ?? "—"} – ₹${job.budgetMax?.toLocaleString("en-IN") ?? "—"}`;
+  }
+  return {
+    label: "Estimated budget",
+    value,
+    typeBadge: "Fixed",
+  };
 }
 
 function ProfessionalJobsContent() {
@@ -955,7 +965,7 @@ function ProfessionalJobsContent() {
                           size="sm"
                           className="hover:bg-muted font-medium h-8 px-3 text-xs"
                         >
-                          <Link href={`/professional/job/${item.jobId}`}>
+                          <Link href={`/professional/job/${item.jobToken ?? item.jobId}`}>
                             <ArrowUpDown className="h-3.5 w-3.5 mr-1" /> Modify
                           </Link>
                         </Button>
@@ -1001,7 +1011,7 @@ function ProfessionalJobsContent() {
                         size="sm"
                         className="ml-auto h-8 px-2.5 text-xs"
                       >
-                        <Link href={`/professional/job/${item.jobId}`}>View Job</Link>
+                        <Link href={`/professional/job/${item.jobToken ?? item.jobId}`}>View Job</Link>
                       </Button>
                     </div>
                   </div>
@@ -1023,7 +1033,7 @@ function ProfessionalJobsContent() {
                 <h2 className="text-lg font-bold tracking-tight text-foreground">Filters</h2>
                 <button
                   type="button"
-                  className="text-xs text-primary hover:underline"
+                  className="text-xs font-medium text-primary hover:underline"
                   onClick={() => {
                     setQuery("");
                     setSegment("");
@@ -1036,73 +1046,90 @@ function ProfessionalJobsContent() {
                     setNearMe(false);
                     setLocationError(null);
                     setRadiusKm(DEFAULT_NEAR_ME_RADIUS_KM);
+                    if (view === "saved") setView("all");
                   }}
                 >
                   Clear all
                 </button>
               </div>
 
-              <div className="space-y-6">
-                <div>
-                  <p className="mb-3 text-xs font-medium uppercase tracking-[0.2em] text-muted-foreground">
-                    State and district
-                  </p>
-                  <div className="space-y-2">
-                    <select
-                      value={state}
-                      onChange={(event) => {
-                        setState(event.target.value);
-                        setDistrict("");
-                      }}
-                      className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
-                    >
-                      <option value="">All states</option>
-                      {getAllStates().map((item) => (
-                        <option key={item} value={item}>
-                          {item}
-                        </option>
-                      ))}
-                    </select>
-                    <select
-                      value={district}
-                      onChange={(event) => setDistrict(event.target.value)}
-                      disabled={!state}
-                      className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm disabled:cursor-not-allowed disabled:opacity-60"
-                    >
-                      <option value="">All districts</option>
-                      {(getDistrictsByState(state) ?? []).map((item) => (
-                        <option key={item} value={item}>
-                          {item}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                </div>
-
-                <div>
-                  <p className="mb-3 text-xs font-medium uppercase tracking-[0.2em] text-muted-foreground">
-                    Category
-                  </p>
-                  <div className="mb-3">
-                    <ServiceTypeDropdown
-                      allowAll
-                      value={segment}
-                      onChange={(nextSegment) => {
-                        setSegment(nextSegment);
-                        setCategory("");
-                      }}
+              <div className="mb-4 rounded-xl border border-border bg-muted/20 p-3 transition-colors hover:border-rose-300 dark:hover:border-rose-800">
+                <label className="flex cursor-pointer items-center justify-between text-sm font-medium">
+                  <span className="flex items-center gap-2 text-foreground">
+                    <Heart
+                      className={`h-4 w-4 ${
+                        view === "saved" ? "fill-rose-500 text-rose-500" : "text-rose-500"
+                      }`}
                     />
-                  </div>
-                  {segment && topCategories.length > 0 && (
-                    <div className="space-y-2 pt-1">
+                    Saved jobs
+                  </span>
+                  <input
+                    type="checkbox"
+                    checked={view === "saved"}
+                    onChange={(event) => {
+                      setView(event.target.checked ? "saved" : "all");
+                      setCurrentPage(1);
+                    }}
+                    className="h-4 w-4 rounded border-border accent-rose-500"
+                  />
+                </label>
+                {savedJobs.length > 0 && (
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    {savedJobs.length} {savedJobs.length === 1 ? "job" : "jobs"} saved in your list
+                  </p>
+                )}
+              </div>
+
+              <FilterSection title="Service type">
+                <div className="mb-2">
+                  <ServiceTypeDropdown
+                    allowAll
+                    value={segment}
+                    onChange={(nextSegment) => {
+                      setSegment(nextSegment);
+                      setCategory("");
+                      setCurrentPage(1);
+                    }}
+                  />
+                </div>
+                {segment && topCategories.length > 0 && (
+                  <div className="space-y-2 pt-1">
+                    <div className="relative">
+                      <select
+                        value={activeTopCategory?.name ?? ""}
+                        onChange={(e) => {
+                          setCategory(e.target.value);
+                          setCurrentPage(1);
+                        }}
+                        className="h-10 w-full appearance-none rounded-xl border border-input bg-background px-3 pr-8 text-xs font-medium text-foreground transition-colors hover:border-foreground/30 focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary shadow-xs capitalize"
+                      >
+                        <option value="">All Categories</option>
+                        {topCategories.map((item) => (
+                          <option key={item.id} value={item.name}>
+                            {capitalizeWords(item.name)}
+                          </option>
+                        ))}
+                      </select>
+                      <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+                    </div>
+
+                    {subCategories.length > 0 && (
                       <div className="relative">
                         <select
-                          value={activeTopCategory?.name ?? ""}
-                          onChange={(e) => setCategory(e.target.value)}
+                          value={category === activeTopCategory?.name ? "" : category}
+                          onChange={(e) => {
+                            setCategory(e.target.value || (activeTopCategory?.name ?? ""));
+                            setCurrentPage(1);
+                          }}
                           className="h-10 w-full appearance-none rounded-xl border border-input bg-background px-3 pr-8 text-xs font-medium text-foreground transition-colors hover:border-foreground/30 focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary shadow-xs capitalize"
                         >
-                          <option value="">All Categories</option>
-                          {topCategories.map((item) => (
+                          <option value="">
+                            All{" "}
+                            {activeTopCategory?.name
+                              ? capitalizeWords(activeTopCategory.name)
+                              : "Subcategories"}
+                          </option>
+                          {subCategories.map((item) => (
                             <option key={item.id} value={item.name}>
                               {capitalizeWords(item.name)}
                             </option>
@@ -1110,191 +1137,215 @@ function ProfessionalJobsContent() {
                         </select>
                         <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
                       </div>
-
-                      {subCategories.length > 0 && (
-                        <div className="relative">
-                          <select
-                            value={category === activeTopCategory?.name ? "" : category}
-                            onChange={(e) =>
-                              setCategory(e.target.value || (activeTopCategory?.name ?? ""))
-                            }
-                            className="h-10 w-full appearance-none rounded-xl border border-input bg-background px-3 pr-8 text-xs font-medium text-foreground transition-colors hover:border-foreground/30 focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary shadow-xs capitalize"
-                          >
-                            <option value="">
-                              All {activeTopCategory?.name ? capitalizeWords(activeTopCategory.name) : "Subcategories"}
-                            </option>
-                            {subCategories.map((item) => (
-                              <option key={item.id} value={item.name}>
-                                {capitalizeWords(item.name)}
-                              </option>
-                            ))}
-                          </select>
-                          <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-                        </div>
-                      )}
-                    </div>
-                  )}
-                </div>
-
-                <div>
-                  <p className="mb-3 text-xs font-medium uppercase tracking-[0.2em] text-muted-foreground">
-                    Search Radius & Distance
-                  </p>
-                  <div className="space-y-3">
-                    <div className="flex flex-col gap-2">
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        className="h-9 w-full justify-center gap-2 rounded-xl text-xs font-medium hover:border-primary/50 hover:bg-primary/5 hover:text-primary transition-all shadow-xs"
-                        onClick={() => toggleNearMe(true)}
-                      >
-                        <LocateFixed className="h-3.5 w-3.5 text-primary" />
-                        Current Location
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        className="h-9 w-full justify-center gap-2 rounded-xl text-xs font-medium hover:border-primary/50 hover:bg-primary/5 hover:text-primary transition-all shadow-xs"
-                        onClick={useServiceLocation}
-                      >
-                        <Home className="h-3.5 w-3.5 text-primary" />
-                        Service Location
-                      </Button>
-                    </div>
-
-                    {locating && <p className="text-xs text-muted-foreground">Locating…</p>}
-                    {locationError && (
-                      <p className="text-xs text-destructive">{locationError}</p>
                     )}
+                  </div>
+                )}
+              </FilterSection>
 
-                    {/* Active Center Indicator */}
-                    <div className="rounded-lg border bg-muted/40 p-2.5 text-xs">
-                      <div className="flex items-center justify-between text-muted-foreground">
-                        <span>Center:</span>
-                        <span className="font-semibold text-foreground truncate max-w-[140px]">
-                          {nearMe && userLocation ? "Location Active" : "Pick Location"}
-                        </span>
-                      </div>
+              <FilterSection title="Verified only">
+                <label className="flex cursor-pointer items-center justify-between text-sm">
+                  <span>Verified clients</span>
+                  <input
+                    type="checkbox"
+                    checked={verifiedOnly}
+                    onChange={(event) => {
+                      setVerifiedOnly(event.target.checked);
+                      setCurrentPage(1);
+                    }}
+                    className="h-4 w-4 rounded border-border accent-primary"
+                  />
+                </label>
+              </FilterSection>
+
+              <FilterSection title="State and district">
+                <select
+                  value={state}
+                  onChange={(event) => {
+                    setState(event.target.value);
+                    setDistrict("");
+                    setCurrentPage(1);
+                  }}
+                  className="h-10 w-full rounded-xl border border-input bg-background px-3 text-sm"
+                >
+                  <option value="">All states</option>
+                  {getAllStates().map((item) => (
+                    <option key={item} value={item}>
+                      {item}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  value={district}
+                  onChange={(event) => {
+                    setDistrict(event.target.value);
+                    setCurrentPage(1);
+                  }}
+                  disabled={!state}
+                  className="h-10 w-full rounded-xl border border-input bg-background px-3 text-sm disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  <option value="">All districts</option>
+                  {(getDistrictsByState(state) ?? []).map((item) => (
+                    <option key={item} value={item}>
+                      {item}
+                    </option>
+                  ))}
+                </select>
+              </FilterSection>
+
+              <FilterSection title="City">
+                <Input
+                  className="rounded-xl text-sm"
+                  value={city}
+                  onChange={(event) => {
+                    setCity(event.target.value);
+                    setCurrentPage(1);
+                  }}
+                  placeholder="e.g., Mumbai, Surat, Ahmedabad, Bengaluru"
+                />
+              </FilterSection>
+
+              <FilterSection title="Search Radius & Distance">
+                <div className="space-y-3">
+                  <div className="flex flex-col gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="h-9 w-full justify-center gap-2 rounded-xl text-xs font-medium hover:border-primary/50 hover:bg-primary/5 hover:text-primary transition-all shadow-xs"
+                      onClick={() => toggleNearMe(true)}
+                    >
+                      <LocateFixed className="h-3.5 w-3.5 text-primary" />
+                      Current Location
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="h-9 w-full justify-center gap-2 rounded-xl text-xs font-medium hover:border-primary/50 hover:bg-primary/5 hover:text-primary transition-all shadow-xs"
+                      onClick={useServiceLocation}
+                    >
+                      <Home className="h-3.5 w-3.5 text-primary" />
+                      Service Location
+                    </Button>
+                  </div>
+
+                  {locating && <p className="text-xs text-muted-foreground">Locating…</p>}
+                  {locationError && <p className="text-xs text-destructive">{locationError}</p>}
+
+                  <div className="rounded-lg border bg-muted/40 p-2.5 text-xs">
+                    <div className="flex items-center justify-between text-muted-foreground">
+                      <span>Center:</span>
+                      <span className="max-w-[140px] truncate font-semibold text-foreground">
+                        {nearMe && userLocation ? "Location Active" : "Pick Location"}
+                      </span>
                     </div>
+                  </div>
 
-                    {/* Radius Drag Slider System */}
-                    <div className="space-y-2 pt-1">
-                      <div className="flex items-center justify-between text-xs font-medium">
-                        <span className="text-foreground">
-                          Radius:{" "}
-                          <span className="font-semibold text-primary">
-                            {nearMe ? `${radiusKm} km` : "Select radius"}
-                          </span>
+                  <div className="space-y-2 pt-1">
+                    <div className="flex items-center justify-between text-xs font-medium">
+                      <span className="text-foreground">
+                        Radius:{" "}
+                        <span className="font-semibold text-primary">
+                          {nearMe ? `${radiusKm} km` : "Select radius"}
                         </span>
-                        {nearMe && (
-                          <button
-                            type="button"
-                            className="text-[11px] font-medium text-primary hover:underline"
-                            onClick={() => {
-                              setNearMe(false);
-                            }}
-                          >
-                            Reset
-                          </button>
-                        )}
-                      </div>
-
-                      <div className="pt-1">
-                        <div className="flex items-center gap-2">
-                          <input
-                            type="range"
-                            min={MIN_NEAR_ME_RADIUS_KM}
-                            max={MAX_NEAR_ME_RADIUS_KM}
-                            value={radiusKm}
-                            onChange={(event) => {
-                              const val = Number(event.target.value);
-                              setRadiusKm(val);
-                              setNearMe(true);
-                              setShowMap(true);
-                              if (!userLocation) {
-                                if (serviceLocation) {
-                                  setUserLocation(serviceLocation);
-                                } else {
-                                  const fallback = getCityCoordinates(city) ?? { lat: 19.076, lng: 72.8777 };
-                                  setUserLocation([fallback.lat, fallback.lng]);
-                                }
-                              }
-                            }}
-                            className="h-2 w-full cursor-pointer appearance-none rounded-lg bg-muted accent-primary"
-                          />
-                          <span className="w-14 text-right text-xs font-bold text-primary">
-                            {nearMe ? `${radiusKm} km` : `${radiusKm} km`}
-                          </span>
-                        </div>
-                        <div className="flex justify-between text-[10px] text-muted-foreground font-medium">
-                          <span>1 km</span>
-                          <span>25 km</span>
-                          <span>50 km</span>
-                          <span>100 km</span>
-                        </div>
-                      </div>
-
+                      </span>
                       {nearMe && (
                         <button
                           type="button"
-                          className="pt-1 text-xs text-muted-foreground hover:text-destructive hover:underline"
-                          onClick={() => {
-                            setNearMe(false);
-                          }}
+                          className="text-[11px] font-medium text-primary hover:underline"
+                          onClick={() => setNearMe(false)}
                         >
-                          Clear location filter
+                          Reset
                         </button>
                       )}
                     </div>
+
+                    <div className="pt-1">
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="range"
+                          min={MIN_NEAR_ME_RADIUS_KM}
+                          max={MAX_NEAR_ME_RADIUS_KM}
+                          value={radiusKm}
+                          onChange={(event) => {
+                            const val = Number(event.target.value);
+                            setRadiusKm(val);
+                            setNearMe(true);
+                            setShowMap(true);
+                            if (!userLocation) {
+                              if (serviceLocation) {
+                                setUserLocation(serviceLocation);
+                              } else {
+                                const fallback = getCityCoordinates(city) ?? {
+                                  lat: 19.076,
+                                  lng: 72.8777,
+                                };
+                                setUserLocation([fallback.lat, fallback.lng]);
+                              }
+                            }
+                          }}
+                          className="h-2 w-full cursor-pointer appearance-none rounded-lg bg-muted accent-primary"
+                        />
+                        <span className="w-14 text-right text-xs font-bold text-primary">
+                          {nearMe ? `${radiusKm} km` : "Any"}
+                        </span>
+                      </div>
+                      <div className="flex justify-between text-[10px] font-medium text-muted-foreground">
+                        <span>1 km</span>
+                        <span>25 km</span>
+                        <span>50 km</span>
+                        <span>100 km</span>
+                      </div>
+                    </div>
+
+                    {nearMe && (
+                      <button
+                        type="button"
+                        className="pt-1 text-xs text-muted-foreground hover:text-destructive hover:underline"
+                        onClick={() => setNearMe(false)}
+                      >
+                        Clear location filter
+                      </button>
+                    )}
                   </div>
                 </div>
+              </FilterSection>
 
-                <div>
-                  <p className="mb-3 text-xs font-medium uppercase tracking-[0.2em] text-muted-foreground">
-                    Verified only
-                  </p>
-                  <label className="flex items-center justify-between text-sm">
-                    <span>Verified professionals</span>
+              <FilterSection title="Minimum rating">
+                <div className="space-y-2">
+                  {[4.5, 4, 3.5, 3].map((rating) => (
+                    <label
+                      key={rating}
+                      className="flex cursor-pointer items-center gap-2 text-sm"
+                    >
+                      <input
+                        type="radio"
+                        name="job-min-rating"
+                        checked={minRating === rating}
+                        onChange={() => {
+                          setMinRating(rating);
+                          setCurrentPage(1);
+                        }}
+                        className="h-4 w-4 rounded border-border accent-primary"
+                      />
+                      <span>{rating}+ stars</span>
+                    </label>
+                  ))}
+                  <label className="flex cursor-pointer items-center gap-2 text-sm">
                     <input
-                      type="checkbox"
-                      checked={verifiedOnly}
-                      onChange={(event) => setVerifiedOnly(event.target.checked)}
-                      className="h-4 w-4 accent-primary"
+                      type="radio"
+                      name="job-min-rating"
+                      checked={minRating === ""}
+                      onChange={() => {
+                        setMinRating("");
+                        setCurrentPage(1);
+                      }}
+                      className="h-4 w-4 rounded border-border accent-primary"
                     />
+                    <span>Any rating</span>
                   </label>
                 </div>
-
-                <div>
-                  <p className="mb-3 text-xs font-medium uppercase tracking-[0.2em] text-muted-foreground">
-                    City
-                  </p>
-                  <Input
-                    value={city}
-                    onChange={(event) => setCity(event.target.value)}
-                    placeholder="e.g. Mumbai, Delhi, Bengaluru, Surat"
-                  />
-                </div>
-
-                <div>
-                  <p className="mb-3 text-xs font-medium uppercase tracking-[0.2em] text-muted-foreground">
-                    Minimum rating
-                  </p>
-                  <select
-                    value={minRating}
-                    onChange={(event) =>
-                      setMinRating(event.target.value === "" ? "" : Number(event.target.value))
-                    }
-                    className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
-                  >
-                    <option value="">Any rating</option>
-                    <option value={4}>4.0+ stars</option>
-                    <option value={4.5}>4.5+ stars</option>
-                    <option value={4.8}>4.8+ stars</option>
-                  </select>
-                </div>
-              </div>
+              </FilterSection>
             </aside>
 
             <section className="space-y-4">
@@ -1458,51 +1509,43 @@ function ProfessionalJobsContent() {
                   <div className="grid gap-4 lg:grid-cols-2">
                     {visibleJobs.map((job) => {
                       const saved = savedIds.has(job.id);
+                      const pricing = formatJobPricing(job);
+                      const isOpen = job.status.toUpperCase() === "OPEN";
                       return (
                         <article
                           key={job.id}
-                          onClick={() => router.push(`/professional/job/${job.id}`)}
-                          className={`cursor-pointer rounded-2xl border bg-background p-4 transition hover:border-primary/40 ${
+                          onClick={() => router.push(`/professional/job/${job.jobToken ?? job.id}`)}
+                          className={`group flex h-full cursor-pointer flex-col justify-between rounded-2xl border bg-card p-5 shadow-xs transition-all hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md ${
                             selectedJobId === job.id
-                              ? "border-primary shadow-soft"
-                              : "border-border"
+                              ? "border-primary ring-1 ring-primary/20"
+                              : "border-border/75"
                           }`}
                         >
-                          <div className="flex items-start justify-between gap-3">
-                            <div className="min-w-0">
-                              <p className="text-[10px] font-medium uppercase tracking-[0.24em] text-muted-foreground">
-                                {capitalizeWords(job.category ?? "General")}
-                              </p>
-                              <h3 className="mt-2 text-[17px] font-semibold leading-tight text-foreground">
-                                {capitalizeWords(job.title)}
-                              </h3>
-                              <div className="mt-2 flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
-                                <span>{capitalizeWords(job.locationAddress) || "Remote"}</span>
-                                {job.distanceKm !== null && (
-                                  <span className="inline-flex items-center gap-1 font-medium text-primary">
-                                    <MapPin className="h-3.5 w-3.5" />
-                                    {job.distanceKm < 1
-                                      ? "Less than 1 km away"
-                                      : `${job.distanceKm.toFixed(1)} km away`}
-                                  </span>
-                                )}
-                                {job.clientName ? <span>{capitalizeWords(job.clientName)}</span> : null}
-                                <span className="inline-flex items-center gap-1">
-                                  <Star className="h-3.5 w-3.5 fill-current text-amber-500" />
-                                  {job.clientRating.toFixed(1)}
+                          <div>
+                            <div className="flex items-center justify-between gap-2">
+                              <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                                <span className="truncate rounded-md bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
+                                  {capitalizeWords(job.category ?? "General")}
                                 </span>
-                                {job.clientVerified && (
-                                  <span className="inline-flex items-center gap-1 text-primary">
-                                    <ShieldCheck className="h-3.5 w-3.5" />
-                                    Verified
-                                  </span>
-                                )}
+                                <span
+                                  className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold ${
+                                    isOpen
+                                      ? "border-emerald-500/25 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+                                      : "border-border bg-muted text-muted-foreground"
+                                  }`}
+                                >
+                                  <span
+                                    className={`h-1.5 w-1.5 rounded-full ${
+                                      isOpen ? "bg-emerald-500" : "bg-muted-foreground"
+                                    }`}
+                                  />
+                                  {formatReadableLabel(job.status)}
+                                </span>
+                                <span className="rounded-md border border-border/70 bg-background px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+                                  {pricing.typeBadge}
+                                </span>
                               </div>
-                            </div>
-                            <div className="flex shrink-0 items-center gap-2">
-                              <span className="rounded-full bg-muted px-2 py-1 text-[10px] font-medium uppercase tracking-[0.18em] text-muted-foreground">
-                                {formatReadableLabel(job.status)}
-                              </span>
+
                               <button
                                 type="button"
                                 aria-label={saved ? "Remove from saved jobs" : "Save this job"}
@@ -1510,60 +1553,99 @@ function ProfessionalJobsContent() {
                                   event.stopPropagation();
                                   void toggleSave(job, saved);
                                 }}
-                                className={`grid h-8 w-8 shrink-0 place-items-center rounded-full transition ${
+                                className={`grid h-8 w-8 shrink-0 place-items-center rounded-full border transition ${
                                   saved
-                                    ? "bg-cta/10 text-cta"
-                                    : "text-muted-foreground hover:bg-muted hover:text-foreground"
+                                    ? "border-rose-200 bg-rose-50 text-rose-600 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-400"
+                                    : "border-transparent text-muted-foreground hover:border-border hover:bg-muted/60 hover:text-rose-500"
                                 }`}
                               >
                                 <Heart className={`h-4 w-4 ${saved ? "fill-current" : ""}`} />
                               </button>
                             </div>
-                          </div>
 
-                          {job.description ? (
-                            <p className="mt-3 line-clamp-3 text-sm leading-6 text-muted-foreground">
-                              {job.description}
+                            <h3 className="mt-3 line-clamp-2 font-display text-base font-semibold leading-snug text-foreground group-hover:text-primary transition-colors">
+                              {capitalizeWords(job.title)}
+                            </h3>
+
+                            <div className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-muted-foreground">
+                              <span className="inline-flex items-center gap-1">
+                                <MapPin className="h-3.5 w-3.5 shrink-0" />
+                                {capitalizeWords(job.locationAddress) || "Remote"}
+                              </span>
+                              {job.distanceKm !== null && (
+                                <>
+                                  <span className="h-1 w-1 rounded-full bg-border" />
+                                  <span className="font-semibold text-primary">
+                                    {job.distanceKm < 1
+                                      ? "< 1 km away"
+                                      : `${job.distanceKm.toFixed(1)} km away`}
+                                  </span>
+                                </>
+                              )}
+                              {job.clientName && (
+                                <>
+                                  <span className="h-1 w-1 rounded-full bg-border" />
+                                  <span className="inline-flex items-center gap-1 text-foreground/85 font-medium">
+                                    {capitalizeWords(job.clientName)}
+                                    {job.clientVerified && (
+                                      <ShieldCheck className="h-3.5 w-3.5 text-primary" />
+                                    )}
+                                  </span>
+                                </>
+                              )}
+                              {job.clientRating > 0 && (
+                                <>
+                                  <span className="h-1 w-1 rounded-full bg-border" />
+                                  <span className="inline-flex items-center gap-1 font-medium text-foreground tabular-nums">
+                                    <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-500" />
+                                    {job.clientRating.toFixed(1)}
+                                  </span>
+                                </>
+                              )}
+                            </div>
+
+                            <p className="mt-3 line-clamp-2 min-h-[2.5rem] text-sm leading-5 text-muted-foreground">
+                              {job.description
+                                ? capitalizeFirst(job.description)
+                                : "No additional job description provided."}
                             </p>
-                          ) : null}
-
-                          <div className="mt-4 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-                            <span className="font-medium text-foreground">
-                              {formatBudgetRange(job.budgetMin, job.budgetMax, job.timingType)}
-                            </span>
-                            <span>•</span>
-                            <span>{formatBudgetAmount(job.hourlyRate, job.timingType)}</span>
                           </div>
 
-                          <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
+                          <div className="mt-4 flex flex-wrap items-end justify-between gap-3 border-t border-border/60 pt-3.5">
+                            <div>
+                              <p className="text-[11px] font-medium text-muted-foreground">
+                                {pricing.label}
+                              </p>
+                              <p className="font-display text-lg font-bold tracking-tight text-foreground tabular-nums">
+                                {pricing.value}
+                              </p>
+                            </div>
+
                             <div className="flex items-center gap-2">
-                              <Button asChild size="sm">
-                                <Link
-                                  href={`/professional/job/${job.id}`}
-                                  onClick={(event) => event.stopPropagation()}
-                                >
-                                  View details
-                                </Link>
-                              </Button>
                               {job.locationLat !== null && job.locationLng !== null && (
                                 <Button
                                   type="button"
                                   variant="outline"
                                   size="sm"
-                                  className="gap-1.5"
+                                  className="h-8 gap-1.5 text-xs"
                                   onClick={(event) => {
                                     event.stopPropagation();
                                     showJobLocation(job.id);
                                   }}
                                 >
                                   <MapPin className="h-3.5 w-3.5" />
-                                  Show location
+                                  Show on map
                                 </Button>
                               )}
+                              <Button asChild size="sm" className="h-8 text-xs font-semibold">
+                                <Link
+                                  href={`/professional/job/${job.jobToken ?? job.id}`}
+                                  onClick={(event) => event.stopPropagation()}
+                                >
+                                  View details
+                                </Link>
+                              </Button>
                             </div>
-                            <span className="text-xs text-muted-foreground">
-                              {job.proposalCount} {job.proposalCount === 1 ? "professional" : "professionals"} saved
-                            </span>
                           </div>
                         </article>
                       );
@@ -1706,5 +1788,36 @@ export default function ProfessionalMyJobs() {
     <Suspense fallback={null}>
       <ProfessionalJobsContent />
     </Suspense>
+  );
+}
+
+function FilterSection({
+  title,
+  children,
+  defaultOpen = true,
+}: {
+  title: string;
+  children: React.ReactNode;
+  defaultOpen?: boolean;
+}) {
+  const [open, setOpen] = useState(defaultOpen);
+  return (
+    <div className="border-t border-border py-4 first:border-t-0 first:pt-0">
+      <button
+        type="button"
+        onClick={() => setOpen((prev) => !prev)}
+        className="flex w-full items-center justify-between text-left"
+      >
+        <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+          {title}
+        </h3>
+        {open ? (
+          <ChevronUp className="h-3.5 w-3.5 text-muted-foreground" />
+        ) : (
+          <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" />
+        )}
+      </button>
+      {open && <div className="mt-3 space-y-2">{children}</div>}
+    </div>
   );
 }

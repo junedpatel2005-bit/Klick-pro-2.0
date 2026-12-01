@@ -13,11 +13,17 @@ import { countryCodes } from "@/lib/country-codes";
 import { isValidPhoneNumber, phoneValidationMessage } from "@/lib/phone-validation";
 import { FullPageLogoLoader } from "@/components/FullPageLogoLoader";
 import { LegalDocumentDialog } from "@/components/LegalDocumentDialog";
+import { buildGoogleOAuthStartUrl, sanitizeAuthNextPath } from "@/lib/google-auth-client";
 import type { LegalDocumentKey } from "@/lib/legal-content";
 
 export default function Login() {
   const [oauthError, setOauthError] = useState<string | null>(null);
+  const [oauthEmail, setOauthEmail] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [googlePasswordNotice, setGooglePasswordNotice] = useState<{
+    email: string;
+    message: string;
+  } | null>(null);
   const [pending, setPending] = useState(false);
   const [fieldErrors, setFieldErrors] = useState({ email: "", password: "" });
   const [buttonScale, setButtonScale] = useState(1);
@@ -34,7 +40,16 @@ export default function Login() {
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
-    setOauthError(params.get("oauthError"));
+    const errParam = params.get("oauthError");
+    const emailParam = params.get("email")?.trim() || null;
+    setOauthError(errParam);
+    setOauthEmail(emailParam);
+    if (emailParam && emailRef.current && !emailRef.current.value) {
+      emailRef.current.value = emailParam;
+    }
+    if (errParam === "use-password-login") {
+      window.requestAnimationFrame(() => passwordRef.current?.focus());
+    }
     const requestedPath = params.get("next");
     let reminderTimeout: number | undefined;
     if (
@@ -46,16 +61,9 @@ export default function Login() {
       setProfileSetupReminder(true);
       reminderTimeout = window.setTimeout(() => setProfileSetupReminder(false), 10_000);
     }
-    if (
-      requestedPath &&
-      requestedPath.startsWith("/") &&
-      !requestedPath.startsWith("//") &&
-      !requestedPath.includes("\\") &&
-      !/[\r\n\t\0:]/.test(requestedPath) &&
-      !requestedPath.startsWith("/api/") &&
-      !requestedPath.startsWith("/_next/")
-    ) {
-      setNextPath(requestedPath);
+    const safeNext = sanitizeAuthNextPath(requestedPath);
+    if (safeNext) {
+      setNextPath(safeNext);
     }
     return () => {
       if (reminderTimeout) window.clearTimeout(reminderTimeout);
@@ -68,6 +76,16 @@ export default function Login() {
   }
 
   const [googleLoading, setGoogleLoading] = useState(false);
+
+  function startGoogleLogin() {
+    setGoogleLoading(true);
+    setError(null);
+    setGooglePasswordNotice(null);
+    window.location.href = buildGoogleOAuthStartUrl({
+      intent: "login",
+      nextPath,
+    });
+  }
 
   async function submit(event?: React.FormEvent<HTMLFormElement>) {
     if (event) event.preventDefault();
@@ -98,8 +116,9 @@ export default function Login() {
     setTimeout(() => setButtonScale(1), 150);
     setPending(true);
     setError(null);
+    setGooglePasswordNotice(null);
     const controller = new AbortController();
-    const timeout = window.setTimeout(() => controller.abort(), 15_000);
+    const timeout = window.setTimeout(() => controller.abort(), 30_000);
 
     try {
       const response = await fetch("/api/v1/auth/login", {
@@ -108,10 +127,22 @@ export default function Login() {
         body: JSON.stringify({ email, password }),
         signal: controller.signal,
       });
-      const result = (await response.json()) as { error?: string; redirect?: string };
+      const result = (await response.json().catch(() => null)) as
+        | { code?: string; error?: string; message?: string; redirect?: string }
+        | null;
       if (!response.ok) {
-        setError(result.error ?? "Unable to sign in.");
-        if (result.redirect === "/verify")
+        if (result?.code === "GOOGLE_ACCOUNT_NO_PASSWORD") {
+          setGooglePasswordNotice({
+            email,
+            message:
+              result.error ??
+              "You registered with Google. Please continue with Google to sign in, or set/change your password using Forgot password.",
+          });
+          setError(null);
+          return;
+        }
+        setError(result?.error ?? result?.message ?? "Unable to sign in.");
+        if (result?.redirect === "/verify")
           window.setTimeout(() => window.location.assign("/verify"), 900);
         return;
       }
@@ -120,7 +151,7 @@ export default function Login() {
       } catch {
         // Ignore storage access errors
       }
-      window.location.assign(getPostLoginRedirect(result.redirect));
+      window.location.assign(getPostLoginRedirect(result?.redirect));
     } catch (caught) {
       setError(
         caught instanceof DOMException && caught.name === "AbortError"
@@ -268,6 +299,7 @@ export default function Login() {
             onClick={() => {
               setLoginMode("email");
               setError(null);
+              setGooglePasswordNotice(null);
             }}
             className={cn(
               "rounded-lg px-4 py-2.5 text-sm font-semibold transition-all",
@@ -281,6 +313,7 @@ export default function Login() {
             onClick={() => {
               setLoginMode("phone");
               setError(null);
+              setGooglePasswordNotice(null);
             }}
             className={cn(
               "rounded-lg px-4 py-2.5 text-sm font-semibold transition-all",
@@ -297,13 +330,7 @@ export default function Login() {
               variant="outline"
               disabled={pending || googleLoading}
               className="h-11 w-full transition-transform hover:-translate-y-0.5"
-              onClick={() => {
-                setGoogleLoading(true);
-                const googleUrl = new URL("/api/auth/google", window.location.origin);
-                googleUrl.searchParams.set("intent", "login");
-                if (nextPath) googleUrl.searchParams.set("next", nextPath);
-                window.location.href = googleUrl.toString();
-              }}
+              onClick={startGoogleLogin}
             >
               {googleLoading ? (
                 <span className="inline-flex items-center gap-2">
@@ -336,9 +363,39 @@ export default function Login() {
                 .
               </p>
             ) : null}
+            {oauthError === "use-password-login" ? (
+              <div
+                role="alert"
+                className="rounded-xl border border-amber-300 bg-amber-50 p-3.5 text-sm text-amber-950"
+              >
+                <p className="font-medium">
+                  This email is registered with a password. Please enter your password below to log
+                  in.
+                </p>
+                <p className="mt-1 text-xs text-amber-800">
+                  Forgot your password?{" "}
+                  <Link
+                    href={
+                      oauthEmail
+                        ? `/forgot-password?email=${encodeURIComponent(oauthEmail)}`
+                        : "/forgot-password"
+                    }
+                    className="font-semibold underline underline-offset-2"
+                  >
+                    Reset it here
+                  </Link>
+                  .
+                </p>
+              </div>
+            ) : null}
+            {oauthError === "admin-oauth-disabled" ? (
+              <p className="text-sm text-destructive">
+                Administrator accounts cannot sign in with Google. Please use the Admin Portal.
+              </p>
+            ) : null}
             {oauthError === "account-inactive" ? (
               <p className="text-sm text-destructive">
-                This account has been deactivated. Please contact support.
+                This account is disabled. Please contact admin or support team.
               </p>
             ) : null}
             {oauthError &&
@@ -346,6 +403,8 @@ export default function Login() {
               "google-not-configured",
               "access_denied",
               "account-not-registered",
+              "use-password-login",
+              "admin-oauth-disabled",
               "account-inactive",
             ].includes(oauthError) ? (
               <p className="text-sm text-destructive">
@@ -367,6 +426,7 @@ export default function Login() {
                 onChange={() => {
                   if (fieldErrors.email) setFieldErrors((prev) => ({ ...prev, email: "" }));
                   if (error) setError(null);
+                  if (googlePasswordNotice) setGooglePasswordNotice(null);
                 }}
               />
               {fieldErrors.email ? (
@@ -393,12 +453,38 @@ export default function Login() {
                 onChange={() => {
                   if (fieldErrors.password) setFieldErrors((prev) => ({ ...prev, password: "" }));
                   if (error) setError(null);
+                  if (googlePasswordNotice) setGooglePasswordNotice(null);
                 }}
               />
               {fieldErrors.password ? (
                 <p className="text-xs text-destructive">{fieldErrors.password}</p>
               ) : null}
             </div>
+            {googlePasswordNotice ? (
+              <div
+                role="alert"
+                className="space-y-2.5 rounded-xl border border-amber-300 bg-amber-50 p-3.5 text-sm text-amber-950"
+              >
+                <p className="font-medium">{googlePasswordNotice.message}</p>
+                <div className="flex flex-wrap items-center gap-3 text-xs font-semibold">
+                  <button
+                    type="button"
+                    disabled={pending || googleLoading}
+                    onClick={startGoogleLogin}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-white px-3 py-1.5 text-foreground shadow-sm ring-1 ring-border hover:bg-muted"
+                  >
+                    <GoogleMark />
+                    Continue with Google
+                  </button>
+                  <Link
+                    href={`/forgot-password?email=${encodeURIComponent(googlePasswordNotice.email)}`}
+                    className="text-primary underline underline-offset-2 hover:text-primary/80"
+                  >
+                    Set / Change Password via Forgot password
+                  </Link>
+                </div>
+              </div>
+            ) : null}
             {error ? <p className="text-sm text-destructive">{error}</p> : null}
             <Button
               type="submit"

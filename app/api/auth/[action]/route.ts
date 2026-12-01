@@ -43,53 +43,58 @@ const credentials = z.object({ email: z.string().email(), password: z.string().m
 const tokenHash = (value: string) => createHash("sha256").update(value).digest("hex");
 const clientKey = (request: NextRequest) => getClientIp(request);
 const safe = (message: string, status = 400) => NextResponse.json({ error: message }, { status });
+const DISABLED_ACCOUNT_MESSAGE =
+  "This account is disabled. Please contact admin or support team.";
+function parseOriginCandidate(raw: string | undefined | null): string | null {
+  const trimmed = raw?.trim();
+  if (!trimmed) return null;
+  try {
+    return new URL(trimmed).origin;
+  } catch {
+    return null;
+  }
+}
+
+function isLocalhostOrigin(origin: string): boolean {
+  try {
+    const { hostname } = new URL(origin);
+    return hostname === "localhost" || hostname === "127.0.0.1" || hostname === "0.0.0.0";
+  } catch {
+    return true;
+  }
+}
+
 function publicAppOrigin(request: NextRequest) {
-  const configured = process.env.APP_URL?.trim();
   const isProd = process.env.NODE_ENV === "production";
+  const configuredOrigin =
+    parseOriginCandidate(process.env.APP_URL) ??
+    parseOriginCandidate(process.env.NEXT_PUBLIC_APP_URL);
 
-  if (configured && isProd) {
-    try {
-      return new URL(configured).origin;
-    } catch {
-      // Fall through
+  if (configuredOrigin && (!isProd || !isLocalhostOrigin(configuredOrigin))) {
+    return configuredOrigin;
+  }
+
+  const forwardedProto = request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim();
+  const forwardedHost = request.headers.get("x-forwarded-host")?.split(",")[0]?.trim();
+  if (forwardedHost && !forwardedHost.includes(":5000") && !forwardedHost.startsWith("0.0.0.0")) {
+    const proto = forwardedProto || (isProd ? "https" : "http");
+    const candidate = parseOriginCandidate(`${proto}://${forwardedHost}`);
+    if (candidate && (!isProd || !isLocalhostOrigin(candidate))) {
+      return candidate;
     }
   }
 
-  // Check for proxy-forwarded host from frontend in local/non-production environments only
-  if (!isProd) {
-    const forwardedHost = request.headers.get("x-forwarded-host")?.split(",")[0]?.trim();
-    const forwardedProto =
-      request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim() || "http";
-    if (forwardedHost && !forwardedHost.includes(":5000")) {
-      try {
-        return new URL(`${forwardedProto}://${forwardedHost}`).origin;
-      } catch {
-        // Fall through
-      }
+  const requestHost = request.headers.get("host")?.trim();
+  if (requestHost && !requestHost.startsWith("0.0.0.0") && !requestHost.includes(":5000")) {
+    const proto = forwardedProto || (isProd ? "https" : request.nextUrl.protocol.replace(":", "") || "http");
+    const candidate = parseOriginCandidate(`${proto}://${requestHost}`);
+    if (candidate && (!isProd || !isLocalhostOrigin(candidate))) {
+      return candidate;
     }
   }
 
-  if (configured) {
-    try {
-      return new URL(configured).origin;
-    } catch {
-      // Fall through
-    }
-  }
-
-  if (!isProd) {
-    const requestHost = request.headers.get("host")?.trim();
-    const requestProtocol =
-      request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim() ||
-      request.nextUrl.protocol.replace(":", "");
-
-    if (requestHost && requestHost !== "0.0.0.0:3000" && !requestHost.includes(":5000")) {
-      try {
-        return new URL(`${requestProtocol}://${requestHost}`).origin;
-      } catch {
-        // Fall through
-      }
-    }
+  if (configuredOrigin) {
+    return configuredOrigin;
   }
 
   return "http://localhost:3000";
@@ -421,9 +426,9 @@ export async function GET(
         }
         // Prevent silent takeover of an existing LOCAL password account via email match alone
         if (!user.googleId && user.authProvider === "LOCAL") {
-          const response = NextResponse.redirect(
-            new URL(`${errorRedirectPath}?oauthError=use-password-login`, appOrigin),
-          );
+          const redirectUrl = new URL(`${errorRedirectPath}?oauthError=use-password-login`, appOrigin);
+          redirectUrl.searchParams.set("email", user.email);
+          const response = NextResponse.redirect(redirectUrl);
           response.cookies.set("servio_google_oauth", "", { httpOnly: true, path: "/", maxAge: 0 });
           return response;
         }
@@ -806,12 +811,30 @@ export async function POST(
     if (!parsed.success) return safe("Invalid email or password.", 401);
     const email = parsed.data.email.trim().toLowerCase();
     const user = await db.user.findUnique({ where: { email } });
-    if (
-      !user?.passwordHash ||
-      !user.isActive ||
-      !(await bcrypt.compare(parsed.data.password, user.passwordHash))
-    )
+    if (!user) return safe("Invalid email or password.", 401);
+    if (!user.passwordHash) {
+      if (!user.isActive) {
+        clearRateLimit(rateLimitKey);
+        return safe(DISABLED_ACCOUNT_MESSAGE, 403);
+      }
+      if (user.authProvider === "GOOGLE" || Boolean(user.googleId)) {
+        return NextResponse.json(
+          {
+            code: "GOOGLE_ACCOUNT_NO_PASSWORD",
+            error:
+              "You registered with Google. Please continue with Google to sign in, or set/change your password using Forgot password.",
+          },
+          { status: 400 },
+        );
+      }
       return safe("Invalid email or password.", 401);
+    }
+    if (!(await bcrypt.compare(parsed.data.password, user.passwordHash)))
+      return safe("Invalid email or password.", 401);
+    if (!user.isActive) {
+      clearRateLimit(rateLimitKey);
+      return safe(DISABLED_ACCOUNT_MESSAGE, 403);
+    }
 
     const isFirstLogin = !user.lastLoginAt;
     const skipSetupCookie = request.cookies.get("klick_skip_setup")?.value === "1";
@@ -890,11 +913,14 @@ export async function POST(
       .safeParse(body);
     if (!parsed.success) return safe("Enter a valid phone number.");
     const user = await db.user.findFirst({
-      where: { phone: parsed.data.phone.trim(), isActive: true },
-      select: { role: true },
+      where: { phone: parsed.data.phone.trim() },
+      select: { role: true, isActive: true },
     });
     if (!user || (user.role !== "CLIENT" && user.role !== "PROFESSIONAL")) {
       return NextResponse.json({ success: true });
+    }
+    if (!user.isActive) {
+      return safe(DISABLED_ACCOUNT_MESSAGE, 403);
     }
     const result = await requestPhoneOtp(parsed.data.phone, user.role);
     if (!result.ok) return safe(result.error, result.status);
@@ -912,12 +938,13 @@ export async function POST(
       .safeParse(body);
     if (!parsed.success) return safe("Enter a valid phone number and code.", 401);
     const user = await db.user.findFirst({
-      where: { phone: parsed.data.phone.trim(), isActive: true },
+      where: { phone: parsed.data.phone.trim() },
     });
     if (!user || (user.role !== "CLIENT" && user.role !== "PROFESSIONAL"))
       return safe("Invalid phone number or verification code.", 401);
     const result = await verifyPhoneOtp(parsed.data.phone, parsed.data.code, user.role);
     if (!result.ok) return safe(result.error, result.status);
+    if (!user.isActive) return safe(DISABLED_ACCOUNT_MESSAGE, 403);
     const skipSetupCookie = request.cookies.get("klick_skip_setup")?.value === "1";
     const hasClientProfile =
       user.role !== "CLIENT" ||
@@ -952,7 +979,7 @@ export async function POST(
       .safeParse(body);
     if (!parsed.success) return safe("Enter a valid phone number and password.", 401);
     const user = await db.user.findFirst({
-      where: { phone: parsed.data.phone.trim(), isActive: true },
+      where: { phone: parsed.data.phone.trim() },
     });
     if (
       !user ||
@@ -961,6 +988,7 @@ export async function POST(
       !(await bcrypt.compare(parsed.data.password, user.passwordHash))
     )
       return safe("Invalid phone number or password.", 401);
+    if (!user.isActive) return safe(DISABLED_ACCOUNT_MESSAGE, 403);
     const skipSetupCookie = request.cookies.get("klick_skip_setup")?.value === "1";
     const hasClientProfile =
       user.role !== "CLIENT" ||

@@ -3,7 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { sessionCookie, verifySession } from "@/lib/auth";
 import { ReportDocument } from "@/lib/reports/pdf/ReportDocument";
-import { InvoiceDocument } from "@/lib/reports/pdf/InvoiceDocument";
+import { InvoiceDocument, MultiInvoiceDocument } from "@/lib/reports/pdf/InvoiceDocument";
 import { fetchPaymentReceiptData } from "@/lib/reports/pdf/payment-receipt-builder";
 import { renderReportPdf, pdfResponse } from "@/lib/reports/pdf/render";
 import { parseReportRequest } from "@/lib/reports/pdf/request";
@@ -135,6 +135,28 @@ export async function POST(request: NextRequest) {
           .replace(/[^a-z0-9]+/g, "-")
           .replace(/^-+|-+$/g, "");
         return pdfResponse(buffer, `klick-pro-${safeJobName}-${receiptData.invoiceNumber}.pdf`);
+      }
+    }
+
+    if (
+      transactions.length >= 2 &&
+      (reportRequest.scope === "selected" || transactions.length <= 25)
+    ) {
+      const receipts = (
+        await Promise.all(
+          transactions.map((t) =>
+            fetchPaymentReceiptData(t.id, { userId: user.id, role: "CLIENT" }),
+          ),
+        )
+      ).filter((item): item is NonNullable<typeof item> => item !== null);
+      if (receipts.length > 0) {
+        const buffer = await renderReportPdf(
+          createElement(MultiInvoiceDocument, {
+            invoices: receipts,
+            title: "Klick-Pro Client Payment Invoices",
+          }) as unknown as Parameters<typeof renderReportPdf>[0],
+        );
+        return pdfResponse(buffer, `client-payments-${reportRequest.scope}-invoices.pdf`);
       }
     }
 

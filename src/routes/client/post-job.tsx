@@ -417,9 +417,17 @@ export default function PostJob() {
         } else {
           setForm((current) => ({ ...current, jobDate: today }));
         }
-        // Always start at Section 1 (step 0: "Details") when opening or navigating to the page
-        setStep(0);
-        if (typeof draft?.maxStep === "number") setMaxStep(draft.maxStep);
+        // Restore the last active section when returning to an in-progress draft
+        const savedStep =
+          typeof draft?.step === "number" && Number.isInteger(draft.step)
+            ? Math.min(Math.max(draft.step, 0), steps.length - 1)
+            : 0;
+        const savedMaxStep =
+          typeof draft?.maxStep === "number" && Number.isInteger(draft.maxStep)
+            ? Math.min(Math.max(draft.maxStep, savedStep), steps.length - 1)
+            : savedStep;
+        setStep(savedStep);
+        setMaxStep(savedMaxStep);
       } catch {
         // Ignore an invalid local draft and start with a blank form.
       }
@@ -431,6 +439,15 @@ export default function PostJob() {
         .then(({ job }) => {
           setId(job.id);
           setMaxStep(5);
+          try {
+            const rawEditStep = localStorage.getItem(`klick-pro:post-job-edit-step:${edit}`);
+            const parsedEditStep = rawEditStep !== null ? Number(rawEditStep) : NaN;
+            if (Number.isInteger(parsedEditStep)) {
+              setStep(Math.min(Math.max(parsedEditStep, 0), steps.length - 1));
+            }
+          } catch {
+            // ignore storage read error
+          }
           setForm({
             title: job.title ?? "",
             category: job.category ?? "",
@@ -477,6 +494,15 @@ export default function PostJob() {
     if (!hydrated || editJobId) return;
     localStorage.setItem(postJobDraftKey, JSON.stringify({ form, step, maxStep }));
   }, [editJobId, form, hydrated, maxStep, step]);
+
+  useEffect(() => {
+    if (!hydrated || !editJobId || !/^\d+$/.test(editJobId) || id === null) return;
+    try {
+      localStorage.setItem(`klick-pro:post-job-edit-step:${editJobId}`, String(step));
+    } catch {
+      // ignore storage write error
+    }
+  }, [editJobId, hydrated, id, step]);
 
   useEffect(() => {
     if (typeof window !== "undefined") {
@@ -846,6 +872,13 @@ export default function PostJob() {
       }
       if (mode === "publish") {
         localStorage.removeItem(postJobDraftKey);
+        if (editJobId && /^\d+$/.test(editJobId)) {
+          try {
+            localStorage.removeItem(`klick-pro:post-job-edit-step:${editJobId}`);
+          } catch {
+            // ignore storage remove error
+          }
+        }
         try {
           sessionStorage.setItem("klickpro:job-posted", "1");
         } catch {

@@ -76,7 +76,9 @@ type ProjectGroup = {
 type TimelineData = {
   project: {
     id: number;
+    projectToken?: string | null;
     jobId?: number | null;
+    jobToken?: string | null;
     status: string;
     progress: number;
     startedAt?: string | null;
@@ -1427,9 +1429,11 @@ export function NotificationInbox({ admin: _isAdmin = false }: { admin?: boolean
                 <button
                   type="button"
                   onClick={() => {
-                    const url = timelineTarget?.projectId
-                      ? `/project/${timelineTarget.projectId}/tracking?tab=timeline#timeline`
-                      : `/job/${timelineTarget?.jobId}`;
+                    const projectRef = timeline?.project?.projectToken ?? timelineTarget?.projectId;
+                    const jobRef = timeline?.project?.jobToken ?? timelineTarget?.jobId;
+                    const url = projectRef
+                      ? `/project/${projectRef}/tracking?tab=timeline#timeline`
+                      : `/job/${jobRef}`;
                     router.push(url);
                   }}
                   className="w-full flex items-center justify-center gap-2 rounded-xl bg-indigo-600 py-3 text-xs font-bold text-white hover:bg-indigo-500 transition shadow-2xs cursor-pointer"

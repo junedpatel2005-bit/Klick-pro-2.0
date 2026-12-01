@@ -3,8 +3,11 @@ import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { sessionCookie, verifySession } from "@/lib/auth";
 import { ReportDocument } from "@/lib/reports/pdf/ReportDocument";
-import { JobDossierDocument } from "@/lib/reports/pdf/JobDossierDocument";
-import { fetchJobDossierData } from "@/lib/reports/pdf/job-dossier-builder";
+import { JobDossierDocument, MultiJobDossierDocument } from "@/lib/reports/pdf/JobDossierDocument";
+import {
+  fetchBatchJobDossierData,
+  fetchJobDossierData,
+} from "@/lib/reports/pdf/job-dossier-builder";
 import { renderReportPdf, pdfResponse } from "@/lib/reports/pdf/render";
 import { parseReportRequest } from "@/lib/reports/pdf/request";
 import type { ReportColumn } from "@/lib/reports/pdf/types";
@@ -143,6 +146,21 @@ export async function POST(request: NextRequest) {
           >[0],
         );
         return pdfResponse(buffer, formatProjectPdfFilename(dossierData.title, `job-${firstJob.id}`));
+      }
+    }
+
+    if (jobs.length >= 2 && (reportRequest.scope === "selected" || jobs.length <= 25)) {
+      const dossiers = await fetchBatchJobDossierData(
+        jobs.map((job) => job.id),
+        { userId: user.id, role: "CLIENT" },
+      );
+      if (dossiers.length > 0) {
+        const buffer = await renderReportPdf(
+          createElement(MultiJobDossierDocument, { dossiers }) as unknown as Parameters<
+            typeof renderReportPdf
+          >[0],
+        );
+        return pdfResponse(buffer, `client-jobs-${reportRequest.scope}-dossiers.pdf`);
       }
     }
 
