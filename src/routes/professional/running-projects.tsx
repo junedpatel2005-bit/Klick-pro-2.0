@@ -11,10 +11,8 @@ import {
   CircleDollarSign,
   Clock3,
   Heart,
-  MapPin,
   Search,
-  Sparkles,
-  FileDown,
+  UserRound,
   FileText,
   Download,
 } from "lucide-react";
@@ -64,6 +62,7 @@ type ClosedProject = {
 type AppliedJob = {
   id: number;
   jobId: number;
+  jobToken?: string;
   jobTitle: string;
   clientName: string;
   bidAmount: number | null;
@@ -258,50 +257,73 @@ export default function RunningProjectsPage() {
     ? Math.round(projects.reduce((sum, project) => sum + project.progress, 0) / projects.length)
     : 0;
 
+  const tabs: Array<{
+    key: FilterTab;
+    label: string;
+    count: number;
+  }> = [
+    { key: "all_active", label: "All Active", count: projects.length },
+    { key: "in_progress", label: "In Progress", count: inProgress },
+    { key: "needs_action", label: "Needs Action", count: needsActionCount },
+    { key: "applied", label: "Applied Jobs", count: appliedJobs.length },
+    { key: "completed", label: "Completed", count: completedProjects.length },
+    { key: "closed", label: "Closed", count: closedProjects.length },
+  ];
+
   return (
-    <div className="space-y-7">
-      <section className="relative overflow-hidden rounded-3xl bg-[linear-gradient(120deg,var(--color-ink),var(--color-primary))] px-6 py-7 text-white shadow-card sm:px-8 sm:py-8">
-        <div className="absolute -right-10 -top-24 h-64 w-64 rounded-full bg-cta/20 blur-3xl" />
-        <div className="relative flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
+    <div className="space-y-6">
+      {/* Workspace Header */}
+      <section className="rounded-2xl border border-border/80 bg-gradient-to-r from-slate-950 via-slate-900 to-indigo-950 p-6 text-white shadow-xs">
+        <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
           <div>
-            <p className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-[0.2em] text-white/65">
-              <Sparkles className="h-3.5 w-3.5" /> Professional workspace
-            </p>
-            <h1 className="mt-3 font-display text-3xl font-bold tracking-tight sm:text-4xl">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-2.5 py-0.5 text-[11px] font-medium text-white/90">
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+                Active Projects
+              </span>
+              {projects.length > 0 && (
+                <span className="inline-flex items-center rounded-full border border-white/15 bg-white/10 px-2.5 py-0.5 text-[11px] font-medium text-white/85 tabular-nums">
+                  {averageProgress}% avg progress
+                </span>
+              )}
+            </div>
+            <h1 className="mt-2 font-display text-2xl font-bold tracking-tight text-white sm:text-3xl">
               Keep your work moving.
             </h1>
-            <p className="mt-2 max-w-xl text-sm leading-6 text-white/75">
-              Track delivery, stay ahead of deadlines, and give every client a clear view of
-              progress.
+            <p className="mt-1 max-w-xl text-sm text-white/75">
+              Track delivery, stay ahead of deadlines, and manage every client milestone cleanly.
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <Button
+              asChild
+              className="bg-primary text-primary-foreground hover:bg-primary/90 font-semibold"
+            >
+              <Link href="/professional/my-jobs">
+                <Search className="mr-1.5 h-4 w-4" /> Find Jobs
+              </Link>
+            </Button>
             <Button
               asChild
               variant="outline"
-              className="border-white/30 bg-white/10 text-white hover:bg-white/20"
+              className="border-white/20 bg-white/10 text-white hover:bg-white/20"
             >
               <Link href="/professional/reports">
-                <FileText className="mr-2 h-4 w-4" /> Reports & Statements
+                <FileText className="mr-1.5 h-4 w-4" /> Reports &amp; Statements
               </Link>
             </Button>
-            <div className="rounded-2xl border border-white/15 bg-white/10 px-4 py-3 backdrop-blur-sm">
-              <p className="text-xs text-white/65">Portfolio progress</p>
-              <p className="mt-1 text-xl font-bold">
-                {averageProgress}%{" "}
-                <span className="text-sm font-medium text-white/70">average completion</span>
-              </p>
-            </div>
           </div>
         </div>
       </section>
 
-      <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
+      {/* KPI Metrics Row */}
+      <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Metric
-          icon={BriefcaseBusiness}
-          label="Active projects"
-          value={projects.length}
-          tint="bg-primary/10 text-primary"
+          icon={CircleDollarSign}
+          label="Active value"
+          value={`₹${totalValue.toLocaleString("en-IN")}`}
+          note={`${projects.length} active · ${completedProjects.length} completed`}
+          tint="bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
           onClick={() => setFilterTab("all_active")}
           loading={loading}
         />
@@ -309,22 +331,17 @@ export default function RunningProjectsPage() {
           icon={Clock3}
           label="In progress"
           value={inProgress}
-          tint="bg-amber-500/10 text-amber-600"
+          note={`${needsActionCount} needing action`}
+          tint="bg-indigo-500/10 text-indigo-600 dark:text-indigo-400"
           onClick={() => setFilterTab("in_progress")}
-          loading={loading}
-        />
-        <Metric
-          icon={CircleDollarSign}
-          label="Active value"
-          value={`₹${totalValue.toLocaleString()}`}
-          tint="bg-emerald-500/10 text-emerald-600"
           loading={loading}
         />
         <Metric
           icon={FileText}
           label="Applied jobs"
           value={appliedJobs.length}
-          tint="bg-indigo-500/10 text-indigo-600"
+          note="Submitted proposals"
+          tint="bg-sky-500/10 text-sky-600 dark:text-sky-400"
           onClick={() => setFilterTab("applied")}
           loading={loading}
         />
@@ -332,108 +349,51 @@ export default function RunningProjectsPage() {
           icon={Heart}
           label="Saved jobs"
           value={savedJobsCount}
-          tint="bg-rose-500/10 text-rose-600"
+          note="Bookmarked postings"
+          tint="bg-rose-500/10 text-rose-600 dark:text-rose-400"
           href="/professional/my-jobs?view=saved"
           loading={loading}
         />
       </section>
 
       <section>
-        {/* Unified single-line filter and search bar */}
-        <div className="flex flex-col gap-3.5 border-b border-border pb-4 lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex max-w-full items-center gap-1 overflow-x-auto rounded-xl border border-border bg-muted/50 p-1 no-scrollbar">
-            <button
-              type="button"
-              onClick={() => setFilterTab("all_active")}
-              className={`whitespace-nowrap rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-all sm:text-sm ${
-                filterTab === "all_active"
-                  ? "bg-card text-foreground shadow-xs"
-                  : "text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              All Active ({projects.length})
-            </button>
-            <button
-              type="button"
-              onClick={() => setFilterTab("in_progress")}
-              className={`whitespace-nowrap rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-all sm:text-sm ${
-                filterTab === "in_progress"
-                  ? "bg-card text-primary shadow-xs"
-                  : "text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              In Progress ({inProgress})
-            </button>
-            <button
-              type="button"
-              onClick={() => setFilterTab("needs_action")}
-              className={`inline-flex whitespace-nowrap items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-all sm:text-sm ${
-                filterTab === "needs_action"
-                  ? "bg-card text-amber-700 dark:text-amber-400 shadow-xs"
-                  : "text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              <span>Needs Action</span>
-              <span
-                className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
-                  needsActionCount > 0
-                    ? "bg-amber-500/15 text-amber-700 dark:text-amber-300"
-                    : "bg-muted text-muted-foreground"
-                }`}
-              >
-                {needsActionCount}
-              </span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setFilterTab("applied")}
-              className={`inline-flex whitespace-nowrap items-center gap-1.5 rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-all sm:text-sm ${
-                filterTab === "applied"
-                  ? "bg-card text-indigo-600 dark:text-indigo-400 shadow-xs"
-                  : "text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              <span>Applied Jobs</span>
-              <span
-                className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
-                  appliedJobs.length > 0
-                    ? "bg-indigo-500/15 text-indigo-700 dark:text-indigo-300"
-                    : "bg-muted text-muted-foreground"
-                }`}
-              >
-                {appliedJobs.length}
-              </span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setFilterTab("completed")}
-              className={`whitespace-nowrap rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-all sm:text-sm ${
-                filterTab === "completed"
-                  ? "bg-card text-emerald-600 dark:text-emerald-400 shadow-xs"
-                  : "text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              Completed ({completedProjects.length})
-            </button>
-            <button
-              type="button"
-              onClick={() => setFilterTab("closed")}
-              className={`whitespace-nowrap rounded-lg px-3.5 py-1.5 text-xs font-semibold transition-all sm:text-sm ${
-                filterTab === "closed"
-                  ? "bg-card text-slate-700 dark:text-slate-300 shadow-xs"
-                  : "text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              Closed ({closedProjects.length})
-            </button>
+        {/* Unified filter tabs and search bar */}
+        <div className="flex flex-col gap-3.5 border-b border-border/70 pb-4 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex max-w-full items-center gap-1 overflow-x-auto rounded-xl border border-border/80 bg-muted/50 p-1 no-scrollbar">
+            {tabs.map((tab) => {
+              const isActive = filterTab === tab.key;
+              return (
+                <button
+                  key={tab.key}
+                  type="button"
+                  onClick={() => setFilterTab(tab.key)}
+                  className={`inline-flex whitespace-nowrap items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+                    isActive
+                      ? "bg-card text-primary shadow-2xs"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  <span>{tab.label}</span>
+                  <span
+                    className={`rounded-full px-1.5 py-0.2 text-[10px] tabular-nums ${
+                      isActive
+                        ? "bg-primary/10 text-primary font-bold"
+                        : "bg-muted text-muted-foreground"
+                    }`}
+                  >
+                    {tab.count}
+                  </span>
+                </button>
+              );
+            })}
           </div>
 
-          <div className="relative w-full sm:max-w-xs">
+          <div className="relative w-full lg:max-w-xs">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <input
               value={search}
               onChange={(event) => setSearch(event.target.value)}
-              className="h-10 w-full rounded-xl border border-input bg-card pl-9 pr-3 text-sm outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/15"
+              className="h-9 w-full rounded-xl border border-input bg-card pl-9 pr-3 text-sm outline-none transition focus:border-primary focus:ring-2 focus:ring-primary/15"
               placeholder="Search projects or clients"
             />
           </div>
@@ -453,35 +413,35 @@ export default function RunningProjectsPage() {
               <article
                 key={project.id}
                 onClick={() => router.push(`/project/${project.projectToken ?? project.id}/tracking`)}
-                className="group cursor-pointer overflow-hidden rounded-2xl border border-border bg-card shadow-soft transition-all hover:border-primary/25 hover:shadow-card"
+                className="group cursor-pointer overflow-hidden rounded-2xl border border-border/80 bg-card shadow-xs transition-colors hover:border-primary/40"
               >
                 <div className="p-5 sm:p-6">
                   <div className="flex flex-col gap-5 lg:flex-row lg:items-center">
                     <div className="flex min-w-0 flex-1 gap-4">
-                      <div className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-primary/10 text-primary">
+                      <div className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary">
                         <BriefcaseBusiness className="h-5 w-5" />
                       </div>
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-2">
-                          <h3 className="truncate text-lg font-semibold">
+                          <h3 className="truncate font-display text-base font-bold text-foreground group-hover:text-primary transition-colors sm:text-lg">
                             {capitalizeWords(project.jobTitle ?? "Active Project")}
                           </h3>
                           <span
-                            className={`rounded-full border px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.13em] ${
+                            className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
                               project.status === "REVISION_REQUESTED"
-                                ? "border-red-200 bg-red-50 text-red-700"
-                                : "border-primary/20 bg-primary/10 text-primary"
+                                ? "border-rose-500/25 bg-rose-500/10 text-rose-700 dark:text-rose-300"
+                                : "border-primary/25 bg-primary/10 text-primary"
                             }`}
                           >
                             {displayStatus(project.status)}
                           </span>
                         </div>
-                        <p className="mt-1 text-sm text-muted-foreground">
+                        <p className="mt-1 text-xs text-muted-foreground sm:text-sm">
                           {capitalizeFirst(project.currentStage ?? "Project setup and planning")}
                         </p>
-                        <div className="mt-3 flex flex-wrap gap-x-4 gap-y-2 text-sm text-muted-foreground">
+                        <div className="mt-2.5 flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-muted-foreground">
                           <span className="inline-flex items-center gap-1.5">
-                            <MapPin className="h-3.5 w-3.5" />
+                            <UserRound className="h-3.5 w-3.5" />
                             {capitalizeWords(project.clientName ?? "Client")}
                           </span>
                           <span className="inline-flex items-center gap-1.5">
@@ -493,15 +453,17 @@ export default function RunningProjectsPage() {
                         </div>
                       </div>
                     </div>
-                    <div className="flex items-center justify-between gap-5 border-t border-border pt-4 lg:border-l lg:border-t-0 lg:pl-6 lg:pt-0">
+                    <div className="flex items-center justify-between gap-5 border-t border-border/60 pt-4 lg:border-l lg:border-t-0 lg:pl-6 lg:pt-0">
                       <div>
-                        <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground">
+                        <p className="text-[11px] font-medium text-muted-foreground">
                           Agreed value
                         </p>
-                        <p className="mt-1 font-semibold">{money(project)}</p>
+                        <p className="mt-0.5 font-display text-base font-bold text-foreground tabular-nums">
+                          {money(project)}
+                        </p>
                       </div>
                       <div className="flex items-center gap-2">
-                        <Button asChild>
+                        <Button asChild size="sm">
                           <Link
                             href={`/project/${project.projectToken ?? project.id}/tracking`}
                             onClick={(event) => event.stopPropagation()}
@@ -521,29 +483,29 @@ export default function RunningProjectsPage() {
                                 <span className="sm:hidden">View</span>
                               </>
                             )}
-                            <ArrowRight className="ml-2 h-4 w-4 transition-transform group-hover:translate-x-0.5" />
+                            <ArrowRight className="ml-1.5 h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
                           </Link>
                         </Button>
                       </div>
                     </div>
                   </div>
-                  <div className="mt-5">
-                    <div className="mb-2 flex items-center justify-between text-xs">
+                  <div className="mt-4">
+                    <div className="mb-1.5 flex items-center justify-between text-xs">
                       <span className="font-medium text-muted-foreground">Project progress</span>
-                      <span className="font-bold text-primary">{project.progress}%</span>
+                      <span className="font-bold text-primary tabular-nums">{project.progress}%</span>
                     </div>
                     <div className="h-2 overflow-hidden rounded-full bg-muted">
                       <div
-                        className="h-full rounded-full bg-[linear-gradient(90deg,var(--color-primary),var(--color-cta))] transition-all duration-700"
+                        className="h-full rounded-full bg-primary transition-all duration-500"
                         style={{ width: `${Math.min(Math.max(project.progress, 0), 100)}%` }}
                       />
                     </div>
                     {project.milestones.length > 0 && (
-                      <div className="mt-4 rounded-xl border border-border/70 bg-muted/25 p-3 sm:p-3.5 space-y-2.5">
+                      <div className="mt-4 rounded-xl border border-border/70 bg-muted/20 p-3 sm:p-3.5 space-y-2.5">
                         <div className="flex items-center justify-between text-xs font-semibold">
                           <span className="text-muted-foreground flex items-center gap-2">
                             <span>Milestones</span>
-                            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[11px] font-bold text-emerald-700 dark:text-emerald-400 border border-emerald-500/20">
+                            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 border border-emerald-500/20">
                               <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
                               {project.milestones.filter((m) => m.isCompleted).length} of{" "}
                               {project.milestones.length} Done
@@ -560,12 +522,12 @@ export default function RunningProjectsPage() {
                           {project.milestones.map((milestone, idx) => (
                             <div key={milestone.id} className="flex flex-1 items-center gap-1.5">
                               <div
-                                className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[10px] font-bold transition-all ${
+                                className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[10px] font-bold ${
                                   milestone.isCompleted
-                                    ? "bg-emerald-500 text-white shadow-xs shadow-emerald-500/50 ring-2 ring-emerald-500/20"
+                                    ? "bg-emerald-500 text-white"
                                     : milestone.status === "AWAITING_CLIENT_REVIEW" ||
                                         milestone.status === "IN_PROGRESS"
-                                      ? "bg-amber-500 text-white shadow-xs ring-2 ring-amber-500/20"
+                                      ? "bg-amber-500 text-white"
                                       : "bg-muted text-muted-foreground border border-border"
                                 }`}
                                 title={`${milestone.title} - ${milestone.isCompleted ? "Done" : milestone.status}`}
@@ -583,7 +545,7 @@ export default function RunningProjectsPage() {
                           ))}
                         </div>
 
-                        {/* Milestone rows with Green Dot */}
+                        {/* Milestone rows */}
                         <div className="space-y-1.5 pt-1.5 border-t border-border/50">
                           {project.milestones.map((milestone, index) => (
                             <div
@@ -592,22 +554,22 @@ export default function RunningProjectsPage() {
                             >
                               <div className="flex items-center gap-2 min-w-0">
                                 <span
-                                  className={`h-2.5 w-2.5 shrink-0 rounded-full transition-all ${
+                                  className={`h-2 w-2 shrink-0 rounded-full ${
                                     milestone.isCompleted
-                                      ? "bg-emerald-500 ring-4 ring-emerald-500/25 shadow-xs"
+                                      ? "bg-emerald-500"
                                       : milestone.status === "AWAITING_CLIENT_REVIEW" ||
                                           milestone.status === "IN_PROGRESS"
-                                        ? "bg-amber-400 ring-2 ring-amber-400/20"
+                                        ? "bg-amber-500"
                                         : "bg-muted-foreground/30"
                                   }`}
                                 />
                                 <span className="truncate font-medium text-foreground">
-                                  {index + 1}. {milestone.title}
+                                  {index + 1}. {capitalizeWords(milestone.title)}
                                 </span>
                               </div>
                               <div className="shrink-0">
                                 {milestone.isCompleted ? (
-                                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[11px] font-bold text-emerald-700 dark:text-emerald-400 border border-emerald-500/20">
+                                  <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 border border-emerald-500/20">
                                     <CheckCircle2 className="h-3 w-3" />
                                     Done
                                   </span>
@@ -634,7 +596,7 @@ export default function RunningProjectsPage() {
               return (
                 <article
                   key={proposal.id}
-                  onClick={() => router.push(`/professional/job/${proposal.jobId}`)}
+                  onClick={() => router.push(`/professional/job/${proposal.jobToken ?? proposal.jobId}`)}
                   className="group cursor-pointer overflow-hidden rounded-2xl border border-border bg-card shadow-soft transition-all hover:border-primary/40 hover:shadow-card"
                 >
                   <div className="flex flex-col gap-4 p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6">
@@ -695,7 +657,7 @@ export default function RunningProjectsPage() {
                       </div>
                       <Button variant="outline" size="sm" asChild>
                         <Link
-                          href={`/professional/job/${proposal.jobId}`}
+                          href={`/professional/job/${proposal.jobToken ?? proposal.jobId}`}
                           onClick={(e) => e.stopPropagation()}
                         >
                           View Job Details <ArrowRight className="ml-1.5 h-4 w-4" />
@@ -736,7 +698,7 @@ export default function RunningProjectsPage() {
                   <div className="flex items-center gap-2">
                     <Button variant="outline" size="sm" asChild title="Download Full Project PDF">
                       <a
-                        href={`/api/v1/portal/projects/${project.id}/export`}
+                        href={`/api/v1/portal/projects/${project.projectToken ?? project.id}/export`}
                         target="_blank"
                         rel="noopener noreferrer"
                         onClick={(event) => event.stopPropagation()}
@@ -744,12 +706,12 @@ export default function RunningProjectsPage() {
                         <Download className="mr-1.5 h-4 w-4 text-primary" /> PDF
                       </a>
                     </Button>
-                    <Button asChild>
+                    <Button asChild size="sm">
                       <Link
                         href={`/project/${project.projectToken ?? project.id}/tracking`}
                         onClick={(event) => event.stopPropagation()}
                       >
-                        View project <ArrowRight className="ml-2 h-4 w-4" />
+                        View project <ArrowRight className="ml-1.5 h-3.5 w-3.5" />
                       </Link>
                     </Button>
                   </div>
@@ -880,6 +842,7 @@ function Metric({
   icon: Icon,
   label,
   value,
+  note,
   tint,
   href,
   loading,
@@ -888,6 +851,7 @@ function Metric({
   icon: typeof BriefcaseBusiness;
   label: string;
   value: string | number;
+  note?: string;
   tint: string;
   href?: string;
   loading?: boolean;
@@ -896,23 +860,31 @@ function Metric({
   const content = (
     <>
       <div className="flex items-center justify-between">
-        <div className={`grid h-10 w-10 place-items-center rounded-xl ${tint}`}>
-          <Icon className="h-5 w-5" />
+        <span className="text-xs font-medium text-muted-foreground">{label}</span>
+        <div className={`grid h-9 w-9 place-items-center rounded-xl ${tint}`}>
+          <Icon className="h-4 w-4" />
         </div>
-        {loading ? (
-          <span className="h-7 w-12 animate-pulse rounded-md bg-muted/80" />
-        ) : (
-          <p className="text-2xl font-bold tracking-tight">{value}</p>
+      </div>
+      {loading ? (
+        <div className="mt-2 h-8 w-20 animate-pulse rounded-md bg-muted/80" />
+      ) : (
+        <p className="mt-2 font-display text-2xl font-bold tracking-tight text-foreground tabular-nums">
+          {value}
+        </p>
+      )}
+      <div className="mt-2 flex items-center justify-between text-xs text-muted-foreground">
+        <span>{note ?? ""}</span>
+        {(href || onClick) && (
+          <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5 group-hover:text-primary" />
         )}
       </div>
-      <p className="mt-3 text-sm font-medium text-muted-foreground">{label}</p>
     </>
   );
   if (href)
     return (
       <Link
         href={href}
-        className="block rounded-2xl border border-border bg-card p-4 shadow-soft transition-all hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-card"
+        className="group block rounded-2xl border border-border/80 bg-card p-5 shadow-xs transition-colors hover:border-primary/40"
       >
         {content}
       </Link>
@@ -922,10 +894,10 @@ function Metric({
       <button
         type="button"
         onClick={onClick}
-        className="block text-left w-full rounded-2xl border border-border bg-card p-4 shadow-soft transition-all hover:-translate-y-0.5 hover:border-primary/30 hover:shadow-card cursor-pointer"
+        className="group block w-full cursor-pointer rounded-2xl border border-border/80 bg-card p-5 text-left shadow-xs transition-colors hover:border-primary/40"
       >
         {content}
       </button>
     );
-  return <div className="rounded-2xl border border-border bg-card p-4 shadow-soft">{content}</div>;
+  return <div className="rounded-2xl border border-border/80 bg-card p-5 shadow-xs">{content}</div>;
 }

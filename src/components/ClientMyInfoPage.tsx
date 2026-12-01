@@ -566,7 +566,7 @@ export function ClientMyInfoPage({ data }: { data: ClientAccountSummaryResponse 
 
         {/* Main Content Grid: Balanced 50/50 Columns */}
         <div className="grid gap-6 lg:grid-cols-2 items-start">
-          {/* Left Column (Primary Details, Locations, Saved Pros & Security) */}
+          {/* Left Column (Primary Details & Locations) */}
           <div className="space-y-6">
             {/* BOX 1: Personal Information */}
             <Card className="border border-border/80 shadow-xs">
@@ -1116,57 +1116,6 @@ export function ClientMyInfoPage({ data }: { data: ClientAccountSummaryResponse 
                 {locationError && <p className="text-xs text-destructive">{locationError}</p>}
               </CardContent>
             </Card>
-
-            {/* BOX 6: Saved Professionals */}
-            <Card className="border border-rose-200/60 dark:border-rose-950/40 shadow-xs">
-              <CardHeader className="flex flex-row items-center justify-between pb-3">
-                <div className="flex items-center gap-2">
-                  <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-rose-50 text-rose-500 dark:bg-rose-950/40">
-                    <Heart className="h-4 w-4 fill-rose-500" />
-                  </div>
-                  <div>
-                    <CardTitle className="text-base font-semibold">Saved Professionals</CardTitle>
-                    <CardDescription className="text-xs">Bookmarked experts</CardDescription>
-                  </div>
-                </div>
-                <Button
-                  asChild
-                  variant="outline"
-                  size="sm"
-                  className="gap-1 border-rose-200 text-rose-600 hover:bg-rose-50 dark:border-rose-900/50 h-7 text-xs"
-                >
-                  <Link href="/discover?saved=true">
-                    <span>View All</span>
-                    <ExternalLink className="h-3 w-3" />
-                  </Link>
-                </Button>
-              </CardHeader>
-              <CardContent className="pt-1">
-                <p className="text-xs text-muted-foreground leading-relaxed">
-                  Quickly hire or send proposals to professionals you have previously bookmarked on
-                  Klick-Pro.
-                </p>
-              </CardContent>
-            </Card>
-
-            {/* BOX 7: Security & Password */}
-            <Card className="border border-border/80 shadow-xs">
-              <CardHeader className="pb-3">
-                <CardTitle className="text-base font-semibold">Security</CardTitle>
-                <CardDescription>Password and authentication settings.</CardDescription>
-              </CardHeader>
-              <CardContent className="pt-2">
-                <div className="flex items-center justify-between rounded-xl border border-border/70 bg-muted/20 px-3.5 py-3">
-                  <div>
-                    <p className="text-xs font-semibold text-foreground">Password</p>
-                    <p className="text-xs text-muted-foreground mt-0.5">••••••••••••••</p>
-                  </div>
-                  <Button asChild variant="outline" size="sm" className="h-7 text-xs">
-                    <Link href="/forgot-password">Change password</Link>
-                  </Button>
-                </div>
-              </CardContent>
-            </Card>
           </div>
 
           {/* Right Column (Contact, Linked Accounts & Project Activity) */}
@@ -1265,6 +1214,60 @@ export function ClientMyInfoPage({ data }: { data: ClientAccountSummaryResponse 
               </CardFooter>
             </Card>
           </div>
+        </div>
+
+        {/* Bottom Row: Saved Professionals (Left) & Security (Right) */}
+        <div className="grid gap-6 lg:grid-cols-2 items-stretch">
+          {/* BOX 6: Saved Professionals */}
+          <Card className="flex flex-col justify-between border border-rose-200/60 dark:border-rose-950/40 shadow-xs">
+            <CardHeader className="flex flex-row items-center justify-between pb-3">
+              <div className="flex items-center gap-2">
+                <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-rose-50 text-rose-500 dark:bg-rose-950/40">
+                  <Heart className="h-4 w-4 fill-rose-500" />
+                </div>
+                <div>
+                  <CardTitle className="text-base font-semibold">Saved Professionals</CardTitle>
+                  <CardDescription className="text-xs">Bookmarked experts</CardDescription>
+                </div>
+              </div>
+              <Button
+                asChild
+                variant="outline"
+                size="sm"
+                className="gap-1 border-rose-200 text-rose-600 hover:bg-rose-50 dark:border-rose-900/50 h-7 text-xs"
+              >
+                <Link href="/discover?saved=true">
+                  <span>View All</span>
+                  <ExternalLink className="h-3 w-3" />
+                </Link>
+              </Button>
+            </CardHeader>
+            <CardContent className="pt-1">
+              <p className="text-xs text-muted-foreground leading-relaxed">
+                Quickly hire or send proposals to professionals you have previously bookmarked on
+                Klick-Pro.
+              </p>
+            </CardContent>
+          </Card>
+
+          {/* BOX 7: Security & Password */}
+          <Card className="flex flex-col justify-between border border-border/80 shadow-xs">
+            <CardHeader className="pb-3">
+              <CardTitle className="text-base font-semibold">Security</CardTitle>
+              <CardDescription>Password and authentication settings.</CardDescription>
+            </CardHeader>
+            <CardContent className="pt-2">
+              <div className="flex items-center justify-between rounded-xl border border-border/70 bg-muted/20 px-3.5 py-3">
+                <div>
+                  <p className="text-xs font-semibold text-foreground">Password</p>
+                  <p className="text-xs text-muted-foreground mt-0.5">••••••••••••••</p>
+                </div>
+                <Button asChild variant="outline" size="sm" className="h-7 text-xs">
+                  <Link href="/forgot-password">Change password</Link>
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
         </div>
 
         {/* Phone Verification Dialog */}

@@ -20,8 +20,8 @@ import {
   type PostingGrowthDetailedRow,
 } from "@/lib/reports/pdf/DetailedReportsDocuments";
 import { JobDossierDocument, MultiJobDossierDocument } from "@/lib/reports/pdf/JobDossierDocument";
-import { InvoiceDocument } from "@/lib/reports/pdf/InvoiceDocument";
-import { UserDossierDocument } from "@/lib/reports/pdf/UserDossierDocument";
+import { InvoiceDocument, MultiInvoiceDocument } from "@/lib/reports/pdf/InvoiceDocument";
+import { MultiUserDossierDocument, UserDossierDocument } from "@/lib/reports/pdf/UserDossierDocument";
 import {
   fetchUserDossierData,
   generateUserDossierCsv,
@@ -60,6 +60,49 @@ async function requireAdmin(request: NextRequest) {
   } catch {
     return null;
   }
+}
+
+async function buildSelectedUserDossierResponse(
+  userIds: number[],
+  format: string,
+  filenamePrefix: string,
+): Promise<NextResponse | null> {
+  if (userIds.length === 0 || userIds.length > 25) return null;
+  const singleUserId = userIds[0];
+  if (userIds.length === 1 && typeof singleUserId === "number") {
+    const userDossier = await fetchUserDossierData(singleUserId);
+    if (!userDossier) return null;
+    if (format === "csv") {
+      const csvContent = generateUserDossierCsv(userDossier);
+      return new NextResponse("\uFEFF" + csvContent, {
+        status: 200,
+        headers: {
+          "Content-Type": "text/csv; charset=utf-8",
+          "Content-Disposition": `attachment; filename="klick-pro-${filenamePrefix}-${singleUserId}-complete-dossier.csv"`,
+        },
+      });
+    }
+    const buffer = await renderReportPdf(
+      createElement(UserDossierDocument, { data: userDossier }) as unknown as Parameters<
+        typeof renderReportPdf
+      >[0],
+    );
+    return pdfResponse(buffer, `klick-pro-${filenamePrefix}-${singleUserId}-dossier.pdf`);
+  }
+
+  if (format === "csv") return null;
+
+  const dossiers = (
+    await Promise.all(userIds.map((id) => fetchUserDossierData(id)))
+  ).filter((item): item is NonNullable<typeof item> => item !== null);
+  if (dossiers.length === 0) return null;
+
+  const buffer = await renderReportPdf(
+    createElement(MultiUserDossierDocument, { dossiers }) as unknown as Parameters<
+      typeof renderReportPdf
+    >[0],
+  );
+  return pdfResponse(buffer, `klick-pro-${filenamePrefix}-selected-dossiers.pdf`);
 }
 
 // ---------------------------------------------------------------------------
@@ -515,25 +558,57 @@ export async function POST(
       return pdfResponse(buffer, `klick-pro-marketplace-jobs-dossier-audit-${dateStr}.pdf`);
     }
 
-    // Explicit Single Finance Voucher (only if template === "voucher")
-    if (resource === "finance" && selectedOnly && ids.length === 1 && ids[0] !== undefined && template === "voucher") {
-      const rawId = ids[0];
-      const paymentId =
-        typeof rawId === "number"
-          ? rawId
-          : parseInt(String(rawId).replace(/^(tx-|payment-)/, ""), 10);
-      if (!isNaN(paymentId) && paymentId > 0) {
-        const receiptData = await fetchPaymentReceiptData(paymentId, {
-          userId: session.userId,
-          role: "ADMIN",
-        });
-        if (receiptData) {
+    // Detailed Finance / Revenue Vouchers for single or selected (1..25) records
+    if (
+      (resource === "finance" || resource === "revenue") &&
+      selectedOnly &&
+      format !== "csv" &&
+      ids.length >= 1 &&
+      ids.length <= 25 &&
+      template !== "table"
+    ) {
+      const paymentIds = ids
+        .map((rawId) =>
+          typeof rawId === "number"
+            ? rawId
+            : parseInt(String(rawId).replace(/^(tx-|payment-|PAY-|TXN-)/, ""), 10),
+        )
+        .filter((pid) => !isNaN(pid) && pid > 0);
+
+      if (paymentIds.length > 0) {
+        const receipts = (
+          await Promise.all(
+            paymentIds.map((pid) =>
+              fetchPaymentReceiptData(pid, {
+                userId: session.userId,
+                role: "ADMIN",
+              }),
+            ),
+          )
+        ).filter((r): r is NonNullable<typeof r> => r !== null);
+
+        const singleReceipt = receipts[0];
+        if (receipts.length === 1 && singleReceipt) {
           const buffer = await renderReportPdf(
-            createElement(InvoiceDocument, receiptData) as unknown as Parameters<
+            createElement(InvoiceDocument, singleReceipt) as unknown as Parameters<
               typeof renderReportPdf
             >[0],
           );
-          return pdfResponse(buffer, `admin-voucher-${receiptData.invoiceNumber}.pdf`);
+          return pdfResponse(buffer, `admin-voucher-${singleReceipt.invoiceNumber}.pdf`);
+        }
+
+        if (receipts.length >= 2) {
+          const buffer = await renderReportPdf(
+            createElement(MultiInvoiceDocument, {
+              invoices: receipts,
+              title: "Admin Selected Financial Vouchers",
+            }) as unknown as Parameters<typeof renderReportPdf>[0],
+          );
+          const voucherDateStr = new Date().toISOString().slice(0, 10);
+          return pdfResponse(
+            buffer,
+            `admin-vouchers-${receipts.length}-records-${voucherDateStr}.pdf`,
+          );
         }
       }
     }
@@ -547,6 +622,15 @@ export async function POST(
     // Case A: Users Report
     // -------------------------------------------------------------------------
     if (resource === "users") {
+      if (selectedOnly && numericIds.length > 0) {
+        const dossierResponse = await buildSelectedUserDossierResponse(
+          numericIds,
+          format,
+          "user",
+        );
+        if (dossierResponse) return dossierResponse;
+      }
+
       const rawUsers = await db.user.findMany({
         where: {
           ...(selectedOnly ? { id: { in: numericIds } } : {}),
@@ -973,27 +1057,13 @@ export async function POST(
       });
     } else {
       if (resource === "client-registrations") {
-        const singleUserId = numericIds[0];
-        if (selectedOnly && numericIds.length === 1 && typeof singleUserId === "number") {
-          const userDossier = await fetchUserDossierData(singleUserId);
-          if (userDossier) {
-            if (format === "csv") {
-              const csvContent = generateUserDossierCsv(userDossier);
-              return new NextResponse("\uFEFF" + csvContent, {
-                status: 200,
-                headers: {
-                  "Content-Type": "text/csv; charset=utf-8",
-                  "Content-Disposition": `attachment; filename="klick-pro-client-${singleUserId}-complete-dossier.csv"`,
-                },
-              });
-            }
-            const buffer = await renderReportPdf(
-              createElement(UserDossierDocument, { data: userDossier }) as unknown as Parameters<
-                typeof renderReportPdf
-              >[0],
-            );
-            return pdfResponse(buffer, `klick-pro-client-${singleUserId}-dossier.pdf`);
-          }
+        if (selectedOnly && numericIds.length > 0) {
+          const dossierResponse = await buildSelectedUserDossierResponse(
+            numericIds,
+            format,
+            roleLabel.slug === "users" ? "user" : roleLabel.singular.toLowerCase(),
+          );
+          if (dossierResponse) return dossierResponse;
         }
         const clients = await db.user.findMany({
           where: selectedOnly ? { id: { in: numericIds } } : roleWhere,
@@ -2039,27 +2109,13 @@ export async function POST(
           pageSize: reportRequest.pageSize,
         }) as unknown as Parameters<typeof renderReportPdf>[0];
       } else if (resource === "client-growth") {
-        const singleUserId = numericIds[0];
-        if (selectedOnly && numericIds.length === 1 && typeof singleUserId === "number") {
-          const userDossier = await fetchUserDossierData(singleUserId);
-          if (userDossier) {
-            if (format === "csv") {
-              const csvContent = generateUserDossierCsv(userDossier);
-              return new NextResponse("\uFEFF" + csvContent, {
-                status: 200,
-                headers: {
-                  "Content-Type": "text/csv; charset=utf-8",
-                  "Content-Disposition": `attachment; filename="klick-pro-client-${singleUserId}-complete-dossier.csv"`,
-                },
-              });
-            }
-            const buffer = await renderReportPdf(
-              createElement(UserDossierDocument, { data: userDossier }) as unknown as Parameters<
-                typeof renderReportPdf
-              >[0],
-            );
-            return pdfResponse(buffer, `klick-pro-client-${singleUserId}-dossier.pdf`);
-          }
+        if (selectedOnly && numericIds.length > 0) {
+          const dossierResponse = await buildSelectedUserDossierResponse(
+            numericIds,
+            format,
+            roleLabel.slug === "users" ? "user" : roleLabel.singular.toLowerCase(),
+          );
+          if (dossierResponse) return dossierResponse;
         }
 
         const hasValidNumericIds = selectedOnly && numericIds.length > 0;

@@ -8,7 +8,6 @@ import {
   Activity,
   AlertCircle,
   ArrowRight,
-  ArrowUpRight,
   BellRing,
   Bookmark,
   BriefcaseBusiness,
@@ -20,7 +19,6 @@ import {
   Plus,
   Search,
   Send,
-  Sparkles,
   Star,
   Tag,
   TrendingUp,
@@ -218,16 +216,16 @@ export default function Dashboard() {
   const walletBal = data.walletBalance ?? 0;
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
       {/* Phone Reminder Notice */}
       {!data.user.phoneVerifiedAt && !phoneReminderDismissed && (
-        <section className="flex flex-col gap-4 rounded-2xl border border-amber-300/80 bg-gradient-to-r from-amber-50 to-amber-100/60 p-4 text-amber-950 dark:border-amber-500/30 dark:from-amber-950/30 dark:to-amber-900/20 dark:text-amber-200 sm:flex-row sm:items-center sm:justify-between shadow-xs">
+        <section className="flex flex-col gap-3 rounded-2xl border border-amber-300/80 bg-amber-50/90 p-4 text-amber-950 dark:border-amber-500/30 dark:bg-amber-950/30 dark:text-amber-200 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-start gap-3">
-            <div className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-amber-500/20 text-amber-800 dark:text-amber-300">
+            <div className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-amber-500/20 text-amber-800 dark:text-amber-300">
               <AlertCircle className="h-4 w-4" />
             </div>
             <div>
-              <p className="font-semibold text-sm">Your phone number is not verified</p>
+              <p className="text-sm font-semibold">Your phone number is not verified</p>
               <p className="mt-0.5 text-xs text-amber-800/80 dark:text-amber-300/80">
                 Verify your phone number from your profile to keep your account safe and receive instant job updates.
               </p>
@@ -252,79 +250,54 @@ export default function Dashboard() {
         </section>
       )}
 
-      {/* Hero Welcome Banner */}
-      <section className="relative overflow-hidden rounded-3xl border border-border/80 bg-gradient-to-r from-slate-950 via-slate-900 to-indigo-950 p-6 text-white shadow-card transition-all sm:p-8">
-        {/* Ambient Glows */}
-        <div className="pointer-events-none absolute -right-16 -top-20 h-72 w-72 rounded-full bg-primary/25 blur-3xl" />
-        <div className="pointer-events-none absolute -bottom-20 left-1/4 h-64 w-64 rounded-full bg-cyan-400/15 blur-3xl" />
-        <div className="pointer-events-none absolute top-1/2 right-1/3 h-48 w-48 rounded-full bg-violet-500/15 blur-2xl" />
-
-        {/* Dot Texture */}
-        <div
-          className="pointer-events-none absolute inset-0 opacity-10"
-          style={{
-            backgroundImage: `radial-gradient(circle at 1px 1px, white 1px, transparent 0)`,
-            backgroundSize: "28px 28px",
-          }}
-        />
-
-        <div className="relative flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
-            {/* Avatar or Initials Container */}
-            <div className="relative h-20 w-20 shrink-0 overflow-hidden rounded-2xl bg-card/90 p-1 ring-4 ring-white/10 shadow-xl backdrop-blur-md">
+      {/* Workspace Header */}
+      <section className="rounded-2xl border border-border/80 bg-gradient-to-r from-slate-950 via-slate-900 to-indigo-950 p-6 text-white shadow-xs">
+        <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex items-center gap-4">
+            <div className="h-14 w-14 shrink-0 overflow-hidden rounded-xl bg-white/10 ring-1 ring-white/20">
               {data.user.avatarUrl ? (
                 <img
                   src={data.user.avatarUrl}
                   alt={fullName}
-                  className="h-full w-full rounded-[12px] object-cover"
+                  className="h-full w-full object-cover"
                 />
               ) : (
-                <div className="flex h-full w-full items-center justify-center rounded-[12px] bg-gradient-to-br from-primary via-indigo-600 to-violet-700 text-xl font-bold font-display text-white shadow-inner">
+                <div className="flex h-full w-full items-center justify-center bg-gradient-to-br from-primary via-indigo-600 to-violet-700 text-lg font-bold font-display text-white">
                   {initials}
                 </div>
               )}
-              <span className="absolute bottom-1 right-1 flex h-4 w-4 items-center justify-center rounded-full bg-slate-950 ring-2 ring-slate-900">
-                <span className="relative flex h-2 w-2">
-                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
-                  <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
-                </span>
-              </span>
             </div>
 
-            <div>
+            <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-3 py-0.5 text-xs font-semibold text-white/90 backdrop-blur-md">
-                  <span className="relative flex h-2 w-2">
-                    <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
-                    <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-400" />
-                  </span>
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-2.5 py-0.5 text-[11px] font-medium text-white/90">
+                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
                   Client Workspace
                 </span>
                 {data.user.averageRating > 0 && (
-                  <span className="inline-flex items-center gap-1 rounded-full border border-amber-400/30 bg-amber-400/10 px-2.5 py-0.5 text-xs font-semibold text-amber-300">
+                  <span className="inline-flex items-center gap-1 rounded-full border border-amber-400/30 bg-amber-400/10 px-2.5 py-0.5 text-[11px] font-semibold text-amber-300 tabular-nums">
                     <Star className="h-3 w-3 fill-amber-300 text-amber-300" />
                     {data.user.averageRating.toFixed(1)}
                   </span>
                 )}
               </div>
 
-              <h1 className="mt-2 font-display text-2xl font-bold tracking-tight text-white sm:text-3xl lg:text-4xl">
-                Good to see you, <span className="capitalize">{capitalizeWords(data.user.firstName)}</span>.
+              <h1 className="mt-1.5 font-display text-2xl font-bold tracking-tight text-white sm:text-3xl">
+                Good to see you, <span className="capitalize">{capitalizeWords(data.user.firstName)}</span>
               </h1>
-              <p className="mt-1 max-w-xl text-sm leading-relaxed text-white/75">
-                Manage your job postings, review incoming proposals, and collaborate with top professionals.
+              <p className="mt-0.5 text-sm text-white/75">
+                Track active jobs, review proposals, and manage milestone payments in one place.
               </p>
             </div>
           </div>
 
-          {/* Banner Quick Actions */}
-          <div className="relative flex flex-wrap items-center gap-3">
+          <div className="flex flex-wrap items-center gap-2.5">
             <Button
               asChild
-              className="bg-primary text-primary-foreground shadow-lg shadow-primary/25 hover:bg-primary/90 font-semibold"
+              className="bg-primary text-primary-foreground hover:bg-primary/90 font-semibold"
             >
               <Link href="/post-job">
-                <Plus className="mr-2 h-4 w-4" />
+                <Plus className="mr-1.5 h-4 w-4" />
                 Post a new job
               </Link>
             </Button>
@@ -332,10 +305,10 @@ export default function Dashboard() {
             <Button
               asChild
               variant="outline"
-              className="border-white/20 bg-white/10 text-white hover:bg-white/20 backdrop-blur-md"
+              className="border-white/20 bg-white/10 text-white hover:bg-white/20"
             >
               <Link href="/discover">
-                <UsersRound className="mr-2 h-4 w-4" />
+                <UsersRound className="mr-1.5 h-4 w-4" />
                 Browse Talent
               </Link>
             </Button>
@@ -343,10 +316,10 @@ export default function Dashboard() {
             <Button
               asChild
               variant="outline"
-              className="border-white/20 bg-white/10 text-white hover:bg-white/20 backdrop-blur-md"
+              className="border-white/20 bg-white/10 text-white hover:bg-white/20"
             >
               <Link href="/client/earnings">
-                <Wallet className="mr-2 h-4 w-4" />
+                <Wallet className="mr-1.5 h-4 w-4" />
                 Wallet
               </Link>
             </Button>
@@ -354,206 +327,175 @@ export default function Dashboard() {
         </div>
       </section>
 
-      {/* KPI Stats Row (4 Metric Cards) */}
+      {/* KPI Metrics Row */}
       <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {/* Stat 1: Wallet Balance */}
         <Link
           href="/client/earnings"
-          className="group relative overflow-hidden rounded-3xl border border-border/80 bg-card p-5 shadow-soft transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md sm:p-6"
+          className="group rounded-2xl border border-border/80 bg-card p-5 shadow-xs transition-colors hover:border-primary/40"
         >
           <div className="flex items-center justify-between">
-            <div className="grid h-12 w-12 place-items-center rounded-2xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
-              <Wallet className="h-6 w-6" />
+            <span className="text-xs font-medium text-muted-foreground">Wallet balance</span>
+            <div className="grid h-9 w-9 place-items-center rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
+              <Wallet className="h-4 w-4" />
             </div>
-            {walletBal < 0 ? (
-              <span className="inline-flex items-center gap-1 rounded-full border border-rose-500/25 bg-rose-500/10 px-2.5 py-1 text-[11px] font-bold text-rose-600 dark:text-rose-400 animate-pulse">
-                <AlertCircle className="h-3 w-3" /> Dues pending
-              </span>
-            ) : walletBal === 0 ? (
-              <span className="rounded-full border border-amber-500/25 bg-amber-500/10 px-2.5 py-1 text-[11px] font-semibold text-amber-600 dark:text-amber-400">
-                Zero balance
-              </span>
-            ) : (
-              <span className="inline-flex items-center gap-1 rounded-full border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-1 text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
-                <CheckCircle2 className="h-3 w-3" /> Ready for Escrow
-              </span>
-            )}
           </div>
-          <div className="mt-4">
-            <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-              Wallet Balance
-            </p>
-            <p className="mt-1 font-display text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
-              ₹{walletBal.toLocaleString("en-IN")}
-            </p>
-            <div className="mt-3 flex items-center justify-between pt-2 border-t border-border/50 text-xs text-muted-foreground group-hover:text-primary">
-              <span>Manage funds & escrow</span>
-              <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-1" />
-            </div>
+          <p className="mt-2 font-display text-2xl font-bold tracking-tight text-foreground tabular-nums">
+            ₹{walletBal.toLocaleString("en-IN")}
+          </p>
+          <div className="mt-2 flex items-center justify-between text-xs">
+            <span
+              className={
+                walletBal < 0
+                  ? "font-medium text-rose-600 dark:text-rose-400"
+                  : walletBal === 0
+                    ? "text-amber-600 dark:text-amber-400"
+                    : "text-emerald-600 dark:text-emerald-400"
+              }
+            >
+              {walletBal < 0 ? "Dues pending" : walletBal === 0 ? "Zero balance" : "Ready for escrow"}
+            </span>
+            <ArrowRight className="h-3.5 w-3.5 text-muted-foreground transition-transform group-hover:translate-x-0.5 group-hover:text-primary" />
           </div>
         </Link>
 
-        {/* Stat 2: Active Projects */}
         <Link
           href="/my-jobs"
-          className="group relative overflow-hidden rounded-3xl border border-border/80 bg-card p-5 shadow-soft transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md sm:p-6"
+          className="group rounded-2xl border border-border/80 bg-card p-5 shadow-xs transition-colors hover:border-primary/40"
         >
           <div className="flex items-center justify-between">
-            <div className="grid h-12 w-12 place-items-center rounded-2xl bg-indigo-500/10 text-indigo-600 dark:text-indigo-400">
-              <Activity className="h-6 w-6" />
+            <span className="text-xs font-medium text-muted-foreground">Running projects</span>
+            <div className="grid h-9 w-9 place-items-center rounded-xl bg-indigo-500/10 text-indigo-600 dark:text-indigo-400">
+              <Activity className="h-4 w-4" />
             </div>
-            <span className="rounded-full border border-indigo-500/25 bg-indigo-500/10 px-2.5 py-1 text-[11px] font-semibold text-indigo-600 dark:text-indigo-400">
-              {data.projectSummary.running} Active
-            </span>
           </div>
-          <div className="mt-4">
-            <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-              Running Projects
-            </p>
-            <p className="mt-1 font-display text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
-              {data.projectSummary.running}
-            </p>
-            <div className="mt-3 flex items-center justify-between pt-2 border-t border-border/50 text-xs text-muted-foreground group-hover:text-primary">
-              <span>{data.projectSummary.open} postings currently open</span>
-              <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-1" />
-            </div>
+          <p className="mt-2 font-display text-2xl font-bold tracking-tight text-foreground tabular-nums">
+            {data.projectSummary.running}
+          </p>
+          <div className="mt-2 flex items-center justify-between text-xs text-muted-foreground">
+            <span>{data.projectSummary.open} open postings</span>
+            <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5 group-hover:text-primary" />
           </div>
         </Link>
 
-        {/* Stat 3: Incoming Proposals & Hires */}
-        <div
+        <button
+          type="button"
           onClick={() => {
             const el = document.getElementById("proposals-section");
             el?.scrollIntoView({ behavior: "smooth" });
           }}
-          className="group relative cursor-pointer overflow-hidden rounded-3xl border border-border/80 bg-card p-5 shadow-soft transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md sm:p-6"
+          className="group rounded-2xl border border-border/80 bg-card p-5 text-left shadow-xs transition-colors hover:border-primary/40"
         >
           <div className="flex items-center justify-between">
-            <div className="grid h-12 w-12 place-items-center rounded-2xl bg-sky-500/10 text-sky-600 dark:text-sky-400">
-              <UsersRound className="h-6 w-6" />
+            <span className="text-xs font-medium text-muted-foreground">Candidate responses</span>
+            <div className="grid h-9 w-9 place-items-center rounded-xl bg-sky-500/10 text-sky-600 dark:text-sky-400">
+              <UsersRound className="h-4 w-4" />
             </div>
-            <span className="rounded-full border border-sky-500/25 bg-sky-500/10 px-2.5 py-1 text-[11px] font-semibold text-sky-600 dark:text-sky-400">
-              {data.proposals.length + data.hireRequests.length} Total
+          </div>
+          <p className="mt-2 font-display text-2xl font-bold tracking-tight text-foreground tabular-nums">
+            {data.proposals.length + data.hireRequests.length}
+          </p>
+          <div className="mt-2 flex items-center justify-between text-xs text-muted-foreground">
+            <span>
+              {data.proposals.length} bids · {data.hireRequests.length} hire invites
             </span>
+            <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5 group-hover:text-primary" />
           </div>
-          <div className="mt-4">
-            <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-              Candidate Responses
-            </p>
-            <p className="mt-1 font-display text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
-              {data.proposals.length + data.hireRequests.length}
-            </p>
-            <div className="mt-3 flex items-center justify-between pt-2 border-t border-border/50 text-xs text-muted-foreground group-hover:text-primary">
-              <span>{data.proposals.length} bids · {data.hireRequests.length} hire invites</span>
-              <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-1" />
-            </div>
-          </div>
-        </div>
+        </button>
 
-        {/* Stat 4: Monthly Spent */}
         <Link
           href="/client/earnings"
-          className="group relative overflow-hidden rounded-3xl border border-border/80 bg-card p-5 shadow-soft transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md sm:p-6"
+          className="group rounded-2xl border border-border/80 bg-card p-5 shadow-xs transition-colors hover:border-primary/40"
         >
           <div className="flex items-center justify-between">
-            <div className="grid h-12 w-12 place-items-center rounded-2xl bg-violet-500/10 text-violet-600 dark:text-violet-400">
-              <TrendingUp className="h-6 w-6" />
+            <span className="text-xs font-medium text-muted-foreground">Spent this month</span>
+            <div className="grid h-9 w-9 place-items-center rounded-xl bg-violet-500/10 text-violet-600 dark:text-violet-400">
+              <TrendingUp className="h-4 w-4" />
             </div>
-            <span className="rounded-full border border-violet-500/25 bg-violet-500/10 px-2.5 py-1 text-[11px] font-semibold text-violet-600 dark:text-violet-400">
-              This Month
-            </span>
           </div>
-          <div className="mt-4">
-            <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-              Spent This Month
-            </p>
-            <p className="mt-1 font-display text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
-              ₹{(data.spent ?? 0).toLocaleString("en-IN")}
-            </p>
-            <div className="mt-3 flex items-center justify-between pt-2 border-t border-border/50 text-xs text-muted-foreground group-hover:text-primary">
-              <span>{data.projectSummary.total} total job posts</span>
-              <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-1" />
-            </div>
+          <p className="mt-2 font-display text-2xl font-bold tracking-tight text-foreground tabular-nums">
+            ₹{(data.spent ?? 0).toLocaleString("en-IN")}
+          </p>
+          <div className="mt-2 flex items-center justify-between text-xs text-muted-foreground">
+            <span>{data.projectSummary.total} total job posts</span>
+            <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5 group-hover:text-primary" />
           </div>
         </Link>
       </section>
 
-      {/* Main 2-Column Content Grid */}
-      <section className="grid gap-8 xl:grid-cols-[minmax(0,1.75fr)_minmax(320px,0.85fr)]">
-        {/* Left Column: Your Projects & Proposals */}
-        <div className="space-y-8">
-          {/* Projects Card */}
-          <div className="rounded-3xl border border-border/80 bg-card p-6 shadow-soft sm:p-7">
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      {/* Main 2-Column Workspace */}
+      <section className="grid gap-6 xl:grid-cols-[minmax(0,1.65fr)_340px] items-start">
+        {/* Left Column: Job Postings & Proposals */}
+        <div className="space-y-6">
+          {/* Job Postings Card */}
+          <div className="rounded-2xl border border-border/80 bg-card p-5 shadow-xs sm:p-6">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/60 pb-4">
               <div className="flex items-center gap-3">
-                <div className="grid h-10 w-10 place-items-center rounded-xl bg-primary/10 text-primary">
-                  <BriefcaseBusiness className="h-5 w-5" />
+                <div className="grid h-9 w-9 place-items-center rounded-xl bg-primary/10 text-primary">
+                  <BriefcaseBusiness className="h-4 w-4" />
                 </div>
                 <div>
                   <div className="flex items-center gap-2">
-                    <h2 className="font-display text-lg font-bold tracking-tight text-foreground">Your Job Postings</h2>
-                    <span className="rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-bold text-primary">
+                    <h2 className="font-display text-base font-bold tracking-tight text-foreground">
+                      Your Job Postings
+                    </h2>
+                    <span className="rounded-full bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary tabular-nums">
                       {data.jobs.length}
                     </span>
                   </div>
                   <p className="text-xs text-muted-foreground">
-                    Review, monitor bids, and manage your active requirements.
+                    Monitor bids and manage your active job requirements.
                   </p>
                 </div>
               </div>
 
               <div className="flex items-center gap-3">
-                <Button asChild size="sm" variant="outline" className="hidden sm:inline-flex text-xs">
+                <Button asChild size="sm" variant="outline" className="hidden sm:inline-flex h-8 text-xs">
                   <Link href="/post-job">
-                    <Plus className="mr-1.5 h-3.5 w-3.5" /> Post Job
+                    <Plus className="mr-1 h-3.5 w-3.5" /> Post Job
                   </Link>
                 </Button>
                 <Link
                   href="/my-jobs"
-                  className="inline-flex items-center gap-1 text-sm font-semibold text-primary hover:underline"
+                  className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
                 >
-                  View all <ArrowRight className="h-4 w-4" />
+                  View all <ArrowRight className="h-3.5 w-3.5" />
                 </Link>
               </div>
             </div>
 
-            <div className="mt-6 space-y-3.5">
+            <div className="mt-4 divide-y divide-border/60">
               {data.jobs.slice(0, 4).map((job) => {
                 const statusMeta = getJobStatusBadge(job.status);
                 return (
                   <Link
                     key={job.id}
                     href={`/job/${job.jobToken ?? job.id}`}
-                    className="group relative flex flex-col gap-4 rounded-2xl border border-border/70 bg-background/50 p-4.5 transition-all duration-200 hover:border-primary/40 hover:bg-muted/30 hover:shadow-soft sm:flex-row sm:items-center"
+                    className="group flex flex-col gap-3 py-3.5 first:pt-1 last:pb-1 transition-colors hover:bg-muted/30 -mx-2 px-2 rounded-xl sm:flex-row sm:items-center sm:justify-between"
                   >
-                    <div className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary group-hover:scale-105 transition-transform">
-                      <BriefcaseBusiness className="h-5 w-5" />
-                    </div>
-
                     <div className="min-w-0 flex-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <h3 className="truncate font-semibold text-base text-foreground group-hover:text-primary transition-colors">
-                          {job.title}
+                        <h3 className="truncate text-sm font-semibold text-foreground group-hover:text-primary transition-colors">
+                          {capitalizeFirst(job.title)}
                         </h3>
                         <span
-                          className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide ${statusMeta.classes}`}
+                          className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[10px] font-semibold ${statusMeta.classes}`}
                         >
                           <span className={`h-1.5 w-1.5 rounded-full ${statusMeta.dotColor}`} />
                           {statusMeta.label}
                         </span>
                       </div>
 
-                      <div className="mt-1.5 flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
+                      <div className="mt-1 flex flex-wrap items-center gap-2.5 text-xs text-muted-foreground">
                         <span className="inline-flex items-center gap-1">
                           <Tag className="h-3 w-3" />
-                          {job.category}
+                          {capitalizeWords(job.category)}
                         </span>
-                        <span>•</span>
-                        <span className="inline-flex items-center gap-1">
+                        <span>·</span>
+                        <span className="inline-flex items-center gap-1 tabular-nums">
                           <Bookmark className="h-3 w-3" />
                           {job._count.favoriteJobs} saved
                         </span>
-                        <span>•</span>
+                        <span>·</span>
                         <span className="inline-flex items-center gap-1">
                           <Calendar className="h-3 w-3" />
                           {new Date(job.createdAt).toLocaleDateString(undefined, {
@@ -565,16 +507,16 @@ export default function Dashboard() {
                       </div>
                     </div>
 
-                    <div className="flex items-center justify-between gap-4 border-t border-border/40 pt-3 sm:border-0 sm:pt-0 sm:text-right">
-                      <div>
-                        <p className="text-xs uppercase font-medium text-muted-foreground">Budget</p>
-                        <p className="font-display font-bold text-foreground text-sm sm:text-base">
+                    <div className="flex items-center justify-between gap-4 sm:justify-end">
+                      <div className="sm:text-right">
+                        <p className="text-[11px] text-muted-foreground">Budget</p>
+                        <p className="font-display text-sm font-bold text-foreground tabular-nums">
                           {formatBudget(job)}
                         </p>
                       </div>
-                      <span className="inline-flex items-center rounded-xl bg-primary/10 px-3 py-1.5 text-xs font-semibold text-primary transition-all group-hover:bg-primary group-hover:text-primary-foreground">
+                      <span className="inline-flex items-center rounded-lg bg-primary/10 px-2.5 py-1.5 text-xs font-semibold text-primary transition-colors group-hover:bg-primary group-hover:text-primary-foreground">
                         Manage
-                        <ArrowRight className="ml-1 h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" />
+                        <ArrowRight className="ml-1 h-3.5 w-3.5" />
                       </span>
                     </div>
                   </Link>
@@ -582,45 +524,46 @@ export default function Dashboard() {
               })}
 
               {!data.jobs.length && (
-                <Empty
-                  icon={BriefcaseBusiness}
-                  title="No job postings yet"
-                  text="Post your first job requirement to receive verified bids from experienced professionals within minutes."
-                  href="/post-job"
-                  label="Create a job posting"
-                />
+                <div className="pt-2">
+                  <Empty
+                    icon={BriefcaseBusiness}
+                    title="No job postings yet"
+                    text="Post your first job requirement to receive bids from professionals."
+                    href="/post-job"
+                    label="Create a job posting"
+                  />
+                </div>
               )}
             </div>
           </div>
 
-          {/* Proposals & Hire Requests Section - Compact & Sleek */}
+          {/* Proposals & Hire Requests */}
           <div
             id="proposals-section"
-            className="rounded-2xl border border-border/80 bg-card p-4 shadow-soft sm:p-5"
+            className="rounded-2xl border border-border/80 bg-card p-5 shadow-xs sm:p-6"
           >
-            <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex flex-col gap-3 border-b border-border/60 pb-4 sm:flex-row sm:items-center sm:justify-between">
               <div className="flex items-center gap-2.5">
-                <div className="grid h-8 w-8 place-items-center rounded-lg bg-primary/10 text-primary">
+                <div className="grid h-9 w-9 place-items-center rounded-xl bg-primary/10 text-primary">
                   <FileText className="h-4 w-4" />
                 </div>
                 <div>
-                  <h2 className="font-display text-lg font-bold tracking-tight text-foreground">
+                  <h2 className="font-display text-base font-bold tracking-tight text-foreground">
                     {activeTab === "proposals" ? "Recent Proposals" : "Sent Hire Requests"}
                   </h2>
-                  <p className="text-[11px] text-muted-foreground">
+                  <p className="text-xs text-muted-foreground">
                     {activeTab === "proposals"
-                      ? "Review pricing, estimated delivery, and proposals."
+                      ? "Review pricing, timelines, and incoming quotes."
                       : "Direct invitations sent to professionals."}
                   </p>
                 </div>
               </div>
 
-              {/* Segmented Tab Switcher */}
               <div className="inline-flex rounded-lg border border-border/80 bg-muted/50 p-0.5 self-start sm:self-auto">
                 <button
                   type="button"
                   onClick={() => setActiveTab("proposals")}
-                  className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-semibold transition-all ${
+                  className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold transition-colors ${
                     activeTab === "proposals"
                       ? "bg-card text-primary shadow-2xs"
                       : "text-muted-foreground hover:text-foreground"
@@ -629,7 +572,7 @@ export default function Dashboard() {
                   <FileText className="h-3 w-3" />
                   Proposals
                   <span
-                    className={`ml-1 rounded-full px-1.5 py-0.2 text-[10px] ${
+                    className={`rounded-full px-1.5 py-0.2 text-[10px] tabular-nums ${
                       activeTab === "proposals"
                         ? "bg-primary/10 text-primary font-bold"
                         : "bg-muted text-muted-foreground"
@@ -641,7 +584,7 @@ export default function Dashboard() {
                 <button
                   type="button"
                   onClick={() => setActiveTab("hireRequests")}
-                  className={`inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-semibold transition-all ${
+                  className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold transition-colors ${
                     activeTab === "hireRequests"
                       ? "bg-card text-primary shadow-2xs"
                       : "text-muted-foreground hover:text-foreground"
@@ -650,7 +593,7 @@ export default function Dashboard() {
                   <Send className="h-3 w-3" />
                   Hire Requests
                   <span
-                    className={`ml-1 rounded-full px-1.5 py-0.2 text-[10px] ${
+                    className={`rounded-full px-1.5 py-0.2 text-[10px] tabular-nums ${
                       activeTab === "hireRequests"
                         ? "bg-primary/10 text-primary font-bold"
                         : "bg-muted text-muted-foreground"
@@ -662,12 +605,12 @@ export default function Dashboard() {
               </div>
             </div>
 
-            {/* List - Compact Cards */}
-            <div className="mt-4 space-y-2">
+            <div className="mt-4 space-y-2.5">
               {activeTab === "proposals"
                 ? data.proposals.slice(0, 4).map((proposal) => {
-                    const name =
-                      proposal.professionalName?.trim() || "Verified Professional";
+                    const name = capitalizeWords(
+                      proposal.professionalName?.trim() || "Professional",
+                    );
                     const proInitials = name
                       .split(" ")
                       .map((p) => p.charAt(0))
@@ -679,7 +622,7 @@ export default function Dashboard() {
                       <Link
                         key={proposal.id}
                         href={`/job/${proposal.jobToken ?? proposal.jobId}`}
-                        className="group flex flex-col gap-1.5 rounded-xl border border-border/70 bg-background/50 p-3 transition-all duration-150 hover:border-primary/40 hover:bg-muted/40 hover:shadow-2xs"
+                        className="group flex flex-col gap-1.5 rounded-xl border border-border/70 bg-background/50 p-3.5 transition-colors hover:border-primary/40 hover:bg-muted/30"
                       >
                         <div className="flex items-center justify-between gap-3">
                           <div className="flex items-center gap-2.5 min-w-0">
@@ -687,16 +630,11 @@ export default function Dashboard() {
                               {proInitials}
                             </div>
                             <div className="min-w-0">
-                              <div className="flex items-center gap-1.5">
-                                <p className="truncate text-xs font-semibold text-foreground group-hover:text-primary transition-colors">
-                                  {name}
-                                </p>
-                                <span className="rounded-full bg-emerald-500/10 px-1.5 py-0.2 text-[9px] font-bold text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
-                                  Verified
-                                </span>
-                              </div>
-                              <p className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
-                                <Clock3 className="h-2.5 w-2.5" />
+                              <p className="truncate text-sm font-semibold text-foreground group-hover:text-primary transition-colors">
+                                {name}
+                              </p>
+                              <p className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+                                <Clock3 className="h-3 w-3" />
                                 Est. {proposal.duration}
                               </p>
                             </div>
@@ -704,28 +642,27 @@ export default function Dashboard() {
 
                           <div className="text-right shrink-0 flex items-center gap-2">
                             <div>
-                              <p className="font-display text-sm font-bold text-emerald-600 dark:text-emerald-400">
+                              <p className="font-display text-sm font-bold text-emerald-600 dark:text-emerald-400 tabular-nums">
                                 ₹{proposal.bidAmount.toLocaleString("en-IN")}
                               </p>
-                              <span className="text-[10px] text-muted-foreground block -mt-0.5">
-                                Quote
-                              </span>
+                              <span className="text-[10px] text-muted-foreground block">Quote</span>
                             </div>
                             <ArrowRight className="h-3.5 w-3.5 text-muted-foreground/60 transition-transform group-hover:translate-x-0.5 group-hover:text-primary" />
                           </div>
                         </div>
 
                         {proposal.coverLetter && (
-                          <p className="line-clamp-1 text-[11px] text-muted-foreground/90 italic pl-2 border-l border-primary/30 mt-0.5">
-                            &ldquo;{proposal.coverLetter}&rdquo;
+                          <p className="line-clamp-1 text-xs text-muted-foreground pl-2.5 border-l-2 border-primary/30 mt-0.5">
+                            &ldquo;{capitalizeFirst(proposal.coverLetter)}&rdquo;
                           </p>
                         )}
                       </Link>
                     );
                   })
                 : data.hireRequests.slice(0, 4).map((hireRequest) => {
-                    const name =
-                      hireRequest.professionalName?.trim() || "Verified Professional";
+                    const name = capitalizeWords(
+                      hireRequest.professionalName?.trim() || "Professional",
+                    );
                     const proInitials = name
                       .split(" ")
                       .map((p) => p.charAt(0))
@@ -737,7 +674,7 @@ export default function Dashboard() {
                       <Link
                         key={hireRequest.id}
                         href={`/job/${hireRequest.jobToken ?? hireRequest.jobId}`}
-                        className="group flex flex-col gap-1.5 rounded-xl border border-border/70 bg-background/50 p-3 transition-all duration-150 hover:border-primary/40 hover:bg-muted/40 hover:shadow-2xs"
+                        className="group flex flex-col gap-1.5 rounded-xl border border-border/70 bg-background/50 p-3.5 transition-colors hover:border-primary/40 hover:bg-muted/30"
                       >
                         <div className="flex items-center justify-between gap-3">
                           <div className="flex items-center gap-2.5 min-w-0">
@@ -746,11 +683,11 @@ export default function Dashboard() {
                             </div>
                             <div className="min-w-0">
                               <div className="flex items-center gap-1.5">
-                                <p className="truncate text-xs font-semibold text-foreground group-hover:text-primary transition-colors">
+                                <p className="truncate text-sm font-semibold text-foreground group-hover:text-primary transition-colors">
                                   {name}
                                 </p>
                                 <span
-                                  className={`rounded-full px-1.5 py-0.2 text-[9px] font-bold ${
+                                  className={`rounded-full px-1.5 py-0.2 text-[10px] font-semibold ${
                                     hireRequest.status === "PENDING"
                                       ? "bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20"
                                       : hireRequest.status === "ACCEPTED"
@@ -761,8 +698,8 @@ export default function Dashboard() {
                                   {hireRequest.status === "PENDING" ? "Awaiting" : hireRequest.status}
                                 </span>
                               </div>
-                              <p className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
-                                <Clock3 className="h-2.5 w-2.5" />
+                              <p className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+                                <Clock3 className="h-3 w-3" />
                                 {hireRequest.duration}
                               </p>
                             </div>
@@ -770,10 +707,10 @@ export default function Dashboard() {
 
                           <div className="text-right shrink-0 flex items-center gap-2">
                             <div>
-                              <p className="font-display text-sm font-bold text-foreground">
+                              <p className="font-display text-sm font-bold text-foreground tabular-nums">
                                 ₹{hireRequest.bidAmount.toLocaleString("en-IN")}
                               </p>
-                              <span className="text-[10px] text-muted-foreground block -mt-0.5">
+                              <span className="text-[10px] text-muted-foreground block">
                                 Sent Offer
                               </span>
                             </div>
@@ -782,8 +719,8 @@ export default function Dashboard() {
                         </div>
 
                         {hireRequest.coverLetter && (
-                          <p className="line-clamp-1 text-[11px] text-muted-foreground/90 italic pl-2 border-l border-primary/30 mt-0.5">
-                            &ldquo;{hireRequest.coverLetter}&rdquo;
+                          <p className="line-clamp-1 text-xs text-muted-foreground pl-2.5 border-l-2 border-primary/30 mt-0.5">
+                            &ldquo;{capitalizeFirst(hireRequest.coverLetter)}&rdquo;
                           </p>
                         )}
                       </Link>
@@ -794,7 +731,7 @@ export default function Dashboard() {
                 <Empty
                   icon={FileText}
                   title="No proposals received yet"
-                  text="When professionals submit proposals to your open postings, their bids and delivery timelines will appear here."
+                  text="When professionals submit proposals to your open postings, their bids and timelines will appear here."
                   href="/discover"
                   label="Invite professionals directly"
                 />
@@ -804,7 +741,7 @@ export default function Dashboard() {
                 <Empty
                   icon={Send}
                   title="No sent hire requests"
-                  text="Explore verified specialists and invite them directly to collaborate on your projects."
+                  text="Explore specialists and invite them directly to collaborate on your projects."
                   href="/discover"
                   label="Browse professionals"
                 />
@@ -813,64 +750,64 @@ export default function Dashboard() {
           </div>
         </div>
 
-        {/* Right Column: Quick Shortcuts, Activity Feed & Promo */}
-        <div className="space-y-8">
+        {/* Right Column: Quick Shortcuts, Activity Feed & Talent Discovery */}
+        <div className="space-y-6">
           {/* Quick Shortcuts */}
-          <div className="rounded-3xl border border-border/80 bg-card p-6 shadow-soft sm:p-7">
-            <h2 className="font-display text-lg font-bold tracking-tight">Quick Shortcuts</h2>
+          <div className="rounded-2xl border border-border/80 bg-card p-5 shadow-xs">
+            <h2 className="font-display text-base font-bold tracking-tight">Quick Shortcuts</h2>
             <p className="mt-0.5 text-xs text-muted-foreground">
               Frequently used client tools and pages.
             </p>
 
-            <div className="mt-5 grid grid-cols-2 gap-3">
+            <div className="mt-4 grid grid-cols-2 gap-2.5">
               <Link
                 href="/post-job"
-                className="group flex flex-col gap-2 rounded-2xl border border-border/70 bg-background/50 p-3.5 transition-all duration-200 hover:border-primary/40 hover:bg-primary/5"
+                className="group flex flex-col gap-2 rounded-xl border border-border/70 bg-background/50 p-3.5 transition-colors hover:border-primary/40 hover:bg-primary/5"
               >
-                <div className="grid h-8 w-8 place-items-center rounded-xl bg-primary/10 text-primary group-hover:scale-110 transition-transform">
+                <div className="grid h-8 w-8 place-items-center rounded-lg bg-primary/10 text-primary">
                   <Plus className="h-4 w-4" />
                 </div>
                 <div>
-                  <p className="text-xs font-bold text-foreground">Post a Job</p>
+                  <p className="text-xs font-semibold text-foreground">Post a Job</p>
                   <p className="text-[11px] text-muted-foreground">Hire experts</p>
                 </div>
               </Link>
 
               <Link
                 href="/discover"
-                className="group flex flex-col gap-2 rounded-2xl border border-border/70 bg-background/50 p-3.5 transition-all duration-200 hover:border-primary/40 hover:bg-primary/5"
+                className="group flex flex-col gap-2 rounded-xl border border-border/70 bg-background/50 p-3.5 transition-colors hover:border-primary/40 hover:bg-primary/5"
               >
-                <div className="grid h-8 w-8 place-items-center rounded-xl bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 group-hover:scale-110 transition-transform">
+                <div className="grid h-8 w-8 place-items-center rounded-lg bg-indigo-500/10 text-indigo-600 dark:text-indigo-400">
                   <Search className="h-4 w-4" />
                 </div>
                 <div>
-                  <p className="text-xs font-bold text-foreground">Find Talent</p>
+                  <p className="text-xs font-semibold text-foreground">Find Talent</p>
                   <p className="text-[11px] text-muted-foreground">Explore profiles</p>
                 </div>
               </Link>
 
               <Link
                 href="/client/earnings"
-                className="group flex flex-col gap-2 rounded-2xl border border-border/70 bg-background/50 p-3.5 transition-all duration-200 hover:border-primary/40 hover:bg-primary/5"
+                className="group flex flex-col gap-2 rounded-xl border border-border/70 bg-background/50 p-3.5 transition-colors hover:border-primary/40 hover:bg-primary/5"
               >
-                <div className="grid h-8 w-8 place-items-center rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 group-hover:scale-110 transition-transform">
+                <div className="grid h-8 w-8 place-items-center rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
                   <CreditCard className="h-4 w-4" />
                 </div>
                 <div>
-                  <p className="text-xs font-bold text-foreground">Wallet</p>
-                  <p className="text-[11px] text-muted-foreground">Deposit & dues</p>
+                  <p className="text-xs font-semibold text-foreground">Wallet</p>
+                  <p className="text-[11px] text-muted-foreground">Deposit &amp; dues</p>
                 </div>
               </Link>
 
               <Link
                 href="/my-jobs"
-                className="group flex flex-col gap-2 rounded-2xl border border-border/70 bg-background/50 p-3.5 transition-all duration-200 hover:border-primary/40 hover:bg-primary/5"
+                className="group flex flex-col gap-2 rounded-xl border border-border/70 bg-background/50 p-3.5 transition-colors hover:border-primary/40 hover:bg-primary/5"
               >
-                <div className="grid h-8 w-8 place-items-center rounded-xl bg-amber-500/10 text-amber-600 dark:text-amber-400 group-hover:scale-110 transition-transform">
+                <div className="grid h-8 w-8 place-items-center rounded-lg bg-amber-500/10 text-amber-600 dark:text-amber-400">
                   <Activity className="h-4 w-4" />
                 </div>
                 <div>
-                  <p className="text-xs font-bold text-foreground">My Postings</p>
+                  <p className="text-xs font-semibold text-foreground">My Postings</p>
                   <p className="text-[11px] text-muted-foreground">Track jobs</p>
                 </div>
               </Link>
@@ -878,13 +815,13 @@ export default function Dashboard() {
           </div>
 
           {/* Activity Stream */}
-          <div className="rounded-3xl border border-border/80 bg-card p-6 shadow-soft sm:p-7">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2.5">
-                <div className="grid h-8 w-8 place-items-center rounded-xl bg-primary/10 text-primary">
+          <div className="rounded-2xl border border-border/80 bg-card p-5 shadow-xs">
+            <div className="flex items-center justify-between border-b border-border/60 pb-3">
+              <div className="flex items-center gap-2">
+                <div className="grid h-8 w-8 place-items-center rounded-lg bg-primary/10 text-primary">
                   <BellRing className="h-4 w-4" />
                 </div>
-                <h2 className="font-display text-lg font-bold tracking-tight">Recent Activity</h2>
+                <h2 className="font-display text-base font-bold tracking-tight">Recent Activity</h2>
               </div>
               <Link
                 href="/notifications"
@@ -894,16 +831,16 @@ export default function Dashboard() {
               </Link>
             </div>
 
-            <div className="mt-5 space-y-4">
+            <div className="mt-3 space-y-1">
               {data.notifications.slice(0, 5).map((notification) => (
                 <Link
                   key={notification.id}
                   href="/notifications"
-                  className="group flex items-start gap-3 rounded-xl p-2 transition-colors hover:bg-muted/40"
+                  className="group flex items-start gap-2.5 rounded-xl p-2 transition-colors hover:bg-muted/40"
                 >
                   <span
                     className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${
-                      notification.readAt ? "bg-muted-foreground/30" : "bg-primary ring-4 ring-primary/20"
+                      notification.readAt ? "bg-muted-foreground/30" : "bg-primary"
                     }`}
                   />
                   <div className="min-w-0 flex-1">
@@ -933,47 +870,6 @@ export default function Dashboard() {
                   You’re all caught up — no new notifications.
                 </div>
               )}
-            </div>
-          </div>
-
-          {/* Talent Discovery Promo Box */}
-          <div className="relative overflow-hidden rounded-3xl border border-white/10 bg-gradient-to-br from-indigo-950 via-slate-900 to-slate-950 p-6 text-white shadow-card">
-            {/* Ambient Orb */}
-            <div className="pointer-events-none absolute -right-8 -top-8 h-40 w-40 rounded-full bg-primary/30 blur-2xl" />
-            <div className="pointer-events-none absolute -bottom-10 left-1/3 h-32 w-32 rounded-full bg-cyan-400/20 blur-xl" />
-
-            <div className="relative">
-              <div className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-3 py-1 text-xs font-semibold text-white backdrop-blur-md">
-                <Sparkles className="h-3.5 w-3.5 text-amber-300" />
-                Featured Talent
-              </div>
-
-              <h3 className="mt-4 font-display text-xl font-bold leading-snug">
-                Find your next industry specialist.
-              </h3>
-              <p className="mt-2 text-xs leading-relaxed text-white/70">
-                Browse pre-vetted professionals across web development, mobile apps, UI/UX design, marketing, and more.
-              </p>
-
-              <Button
-                asChild
-                className="mt-5 w-full bg-white text-slate-950 font-bold hover:bg-white/90 shadow-md"
-              >
-                <Link href="/discover" className="inline-flex items-center justify-center gap-2">
-                  Explore professionals <ArrowUpRight className="h-4 w-4" />
-                </Link>
-              </Button>
-
-              <div className="mt-5 flex items-center justify-between border-t border-white/10 pt-4 text-xs text-white/75">
-                <div className="flex items-center gap-1.5">
-                  <Star className="h-3.5 w-3.5 fill-amber-300 text-amber-300" />
-                  <span>
-                    Your client rating: <strong>{data.user.averageRating.toFixed(1)}</strong>
-                  </span>
-                </div>
-                <span className="text-white/50">•</span>
-                <span className="text-white/60">Milestone protected</span>
-              </div>
             </div>
           </div>
         </div>

@@ -297,18 +297,10 @@ const styles = StyleSheet.create({
   },
 });
 
-export function UserDossierDocument({ data }: { data: UserDossierData }) {
+export function UserDossierPage({ data }: { data: UserDossierData }) {
   const isClient = data.role === "CLIENT";
 
   return (
-    <Document
-      title={
-        isClient
-          ? `Client Audit - ${data.fullName || `${data.firstName} ${data.lastName}`.trim()}`
-          : `Professional Audit - ${data.fullName || `${data.firstName} ${data.lastName}`.trim()}`
-      }
-      author="Klick-Pro Administration"
-    >
       <Page size="A4" style={styles.page} wrap>
         {/* Header - Role specific title, showing ONLY client or ONLY professional */}
         <View style={styles.header} fixed>
@@ -531,6 +523,31 @@ export function UserDossierDocument({ data }: { data: UserDossierData }) {
           />
         </View>
       </Page>
+  );
+}
+
+export function UserDossierDocument({ data }: { data: UserDossierData }) {
+  const isClient = data.role === "CLIENT";
+  const displayName = data.fullName || `${data.firstName} ${data.lastName}`.trim();
+  return (
+    <Document
+      title={isClient ? `Client Audit - ${displayName}` : `Professional Audit - ${displayName}`}
+      author="Klick-Pro Administration"
+    >
+      <UserDossierPage data={data} />
+    </Document>
+  );
+}
+
+export function MultiUserDossierDocument({ dossiers }: { dossiers: UserDossierData[] }) {
+  return (
+    <Document
+      title="Klick-Pro · User Account & Marketplace Dossier Audit"
+      author="Klick-Pro Administration"
+    >
+      {dossiers.map((data) => (
+        <UserDossierPage key={data.userId} data={data} />
+      ))}
     </Document>
   );
 }

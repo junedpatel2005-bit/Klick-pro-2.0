@@ -18,6 +18,7 @@ import { notifyWalletTopupReceipt, notifyWithdrawalReceipt } from "@/lib/marketp
 import {
   emitAdminOverviewUpdate,
 } from "@/lib/realtime";
+import { encryptRouteToken } from "@/lib/secure-link";
 
 async function sessionFrom(request: NextRequest) {
   const token = request.cookies.get(sessionCookie)?.value;
@@ -239,7 +240,9 @@ export async function GET(request: NextRequest) {
         createdAt: m.createdAt,
         jobTitle: m.tracking?.job?.title ?? "Contract Milestone",
         jobId: m.tracking?.job?.id ?? 0,
+        jobToken: m.tracking?.job?.id ? encryptRouteToken("job", m.tracking.job.id) : null,
         projectId: m.tracking?.id ?? m.trackingId,
+        projectToken: encryptRouteToken("project", m.tracking?.id ?? m.trackingId),
         professionalName: profName,
         hasDispute: isDisputed,
         disputeId: dispute?.id ?? null,

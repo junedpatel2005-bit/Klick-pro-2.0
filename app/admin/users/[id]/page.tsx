@@ -71,6 +71,7 @@ type UserDetail = {
 
 type UserProject = {
   id: number;
+  projectToken?: string | null;
   jobId: number;
   title: string;
   category: string | null;
@@ -693,7 +694,7 @@ export default function AdminUserDetailPage() {
                           {formatReadableLabel(proj.status)}
                         </span>
                         <Link
-                          href={`/project/${proj.id}/tracking`}
+                          href={`/project/${proj.projectToken ?? proj.id}/tracking`}
                           className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-50 shadow-2xs"
                         >
                           Tracking <ExternalLink className="h-3 w-3" />

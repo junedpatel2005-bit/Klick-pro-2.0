@@ -275,68 +275,94 @@ function ProProfileContent() {
         </p>
       </AppShell>
     );
+  const reviewCount = professional.reviewsList?.length ?? professional.reviews ?? 0;
+
   return (
     <AppShell>
-      <article className="mx-auto max-w-4xl overflow-hidden rounded-3xl border border-border/80 bg-card shadow-card transition-all">
-        {/* Cover Canvas Banner */}
-        <div className="relative h-44 sm:h-52 md:h-56 w-full overflow-hidden bg-gradient-to-r from-slate-950 via-slate-900 to-indigo-950">
-          <div className="absolute inset-0 bg-[radial-gradient(circle_at_20%_30%,rgba(59,130,246,0.22),transparent_50%),radial-gradient(circle_at_85%_20%,rgba(99,102,241,0.2),transparent_45%)]" />
-          <div className="absolute -top-24 -right-12 h-64 w-64 rounded-full bg-primary/20 blur-3xl" />
-          <div className="absolute -bottom-16 left-1/3 h-52 w-52 rounded-full bg-cyan-400/15 blur-2xl" />
+      <div className="mx-auto max-w-5xl space-y-6">
+        {/* Profile Header Card */}
+        <article className="overflow-hidden rounded-2xl border border-border/80 bg-card shadow-xs">
+          {/* Dark Slate-Indigo Header with White Text */}
+          <div className="bg-gradient-to-r from-slate-950 via-slate-900 to-indigo-950 px-6 py-6 text-white sm:px-8 sm:py-7">
+            <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex items-center gap-4 sm:gap-5">
+                <div className="h-20 w-20 sm:h-24 sm:w-24 shrink-0 overflow-hidden rounded-2xl bg-white/10 p-1 ring-1 ring-white/20">
+                  {professional.avatar ? (
+                    <img
+                      src={professional.avatar}
+                      alt={professional.name}
+                      className="h-full w-full rounded-xl object-cover"
+                    />
+                  ) : (
+                    <div className="flex h-full w-full items-center justify-center rounded-xl bg-white/15 text-2xl sm:text-3xl font-bold font-display text-white">
+                      {professional.name.slice(0, 1).toUpperCase()}
+                    </div>
+                  )}
+                </div>
 
-          <div
-            className="absolute inset-0 opacity-10"
-            style={{
-              backgroundImage: `radial-gradient(circle at 1px 1px, white 1px, transparent 0)`,
-              backgroundSize: "28px 28px",
-            }}
-          />
-
-          {/* Top Glass Badge */}
-          <div className="absolute top-4 right-4 sm:top-5 sm:right-6 flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3.5 py-1 text-xs font-medium text-white shadow-sm backdrop-blur-md">
-            <span className="relative flex h-2 w-2">
-              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
-              <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-400" />
-            </span>
-            <span>Verified Professional Partner</span>
-          </div>
-        </div>
-
-        {/* Profile Content Section */}
-        <div className="px-6 pb-7 sm:px-8 sm:pb-8">
-          {/* Top Profile Row: Avatar & Actions */}
-          <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4 -mt-16 sm:-mt-20">
-            {/* Avatar with ring, shadow, and live indicator */}
-            <div className="relative inline-block shrink-0">
-              <div className="relative h-28 w-28 sm:h-32 sm:w-32 rounded-3xl p-1 bg-card ring-4 ring-card shadow-2xl overflow-hidden">
-                {professional.avatar ? (
-                  <img
-                    src={professional.avatar}
-                    alt={professional.name}
-                    className="h-full w-full rounded-[22px] object-cover"
-                  />
-                ) : (
-                  <div className="flex h-full w-full items-center justify-center rounded-[22px] bg-gradient-to-br from-primary/15 via-primary/5 to-accent/30 text-3xl sm:text-4xl font-bold font-display text-primary shadow-inner">
-                    {professional.name.slice(0, 1).toUpperCase()}
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-white">
+                      {capitalizeWords(professional.name)}
+                    </h1>
+                    {professional.verified && (
+                      <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/30 bg-emerald-500/20 px-2.5 py-0.5 text-xs font-semibold text-emerald-200">
+                        <BadgeCheck className="h-3.5 w-3.5 text-emerald-300" />
+                        Verified
+                      </span>
+                    )}
                   </div>
-                )}
+                  <p className="mt-1 text-sm sm:text-base font-medium text-slate-300">
+                    {capitalizeWords(professional.title)}
+                  </p>
+                </div>
               </div>
-              {/* Presence status dot */}
-              <span className="absolute bottom-1 right-1 flex h-6 w-6 items-center justify-center rounded-full bg-card ring-2 ring-card shadow-md">
-                <span className="relative flex h-3 w-3">
-                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
-                  <span className="relative inline-flex h-3 w-3 rounded-full bg-emerald-500" />
+
+              {professional.verified && (
+                <div className="self-start sm:self-center inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-3 py-1 text-xs font-medium text-white/95">
+                  <span className="h-2 w-2 rounded-full bg-emerald-400" />
+                  <span>Verified Professional Partner</span>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Action & Metadata Bar */}
+          <div className="flex flex-col gap-4 px-6 py-4 sm:px-8 lg:flex-row lg:items-center lg:justify-between">
+            {/* Metadata Strip */}
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <div className="inline-flex items-center gap-1.5 rounded-lg border border-amber-500/20 bg-amber-500/10 px-2.5 py-1 font-semibold text-amber-800 dark:text-amber-300 tabular-nums">
+                <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
+                <span>{reviewCount > 0 ? professional.rating.toFixed(1) : "0.0"}</span>
+                <span className="font-normal opacity-80">
+                  ({reviewCount} {reviewCount === 1 ? "review" : "reviews"})
                 </span>
+              </div>
+
+              <div className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-muted/40 px-2.5 py-1 font-medium text-foreground">
+                <MapPin className="h-3.5 w-3.5 text-muted-foreground" />
+                <span>{professional.location ? capitalizeWords(professional.location) : "Remote"}</span>
+              </div>
+
+              <span className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-1 font-semibold text-emerald-800 dark:text-emerald-300">
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                {capitalizeWords(professional.availability.replaceAll("_", " "))}
               </span>
+
+              {professional.workMode ? (
+                <span className="inline-flex items-center rounded-lg border border-border bg-muted/40 px-2.5 py-1 font-medium text-foreground">
+                  {capitalizeWords(professional.workMode.replaceAll("_", " "))}
+                </span>
+              ) : null}
             </div>
 
-            {/* Quick Action Buttons */}
-            <div className="flex flex-wrap items-center gap-2.5 sm:mb-2">
+            {/* Action Buttons */}
+            <div className="flex flex-wrap items-center gap-2.5 shrink-0">
               <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
                 <DialogTrigger asChild>
-                  <Button size="lg" className="w-full sm:w-auto gap-2 font-semibold shadow-md">
+                  <Button className="w-full sm:w-auto gap-2 font-semibold">
                     <Sparkles className="h-4 w-4" />
-                    Hire {professional.name.split(" ")[0]}
+                    Hire {capitalizeWords(professional.name.split(" ")[0] ?? professional.name)}
                   </Button>
                 </DialogTrigger>
                 <DialogContent className="max-w-2xl">
@@ -561,147 +587,44 @@ function ProProfileContent() {
               <Button
                 type="button"
                 variant="outline"
-                size="lg"
                 onClick={handleToggleSave}
-                className={`w-full sm:w-auto gap-2 font-semibold transition-all ${
+                className={`w-full sm:w-auto gap-2 font-medium transition-colors ${
                   isSaved
                     ? "border-rose-200 bg-rose-50 text-rose-600 hover:bg-rose-100 hover:text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-400"
                     : "hover:border-rose-300 hover:text-rose-600"
                 }`}
               >
                 <Heart
-                  className={`h-4 w-4 transition-transform active:scale-125 ${
-                    isSaved ? "fill-rose-500 text-rose-500" : ""
-                  }`}
+                  className={`h-4 w-4 ${isSaved ? "fill-rose-500 text-rose-500" : ""}`}
                 />
                 <span>{isSaved ? "Saved" : "Save"}</span>
               </Button>
             </div>
           </div>
+        </article>
 
-          {/* Profile Identity Details (Guaranteed clean position below banner) */}
-          <div className="mt-5 space-y-4">
-            <div>
-              <div className="flex flex-wrap items-center gap-2.5">
-                <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-foreground">
-                  {professional.name}
-                </h1>
-                {professional.verified && (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-semibold text-primary border border-primary/20">
-                    <BadgeCheck className="h-3.5 w-3.5 text-primary" />
-                    Verified Professional
-                  </span>
-                )}
-                {professional.industry && (
-                  <span className="rounded-full bg-secondary px-2.5 py-0.5 text-xs font-medium text-secondary-foreground border border-border">
-                    {professional.industry}
-                  </span>
-                )}
-              </div>
-              <p className="mt-1 text-base font-medium text-muted-foreground">
-                {professional.title}
-              </p>
-            </div>
-
-            {/* Structured Metadata & Trust Badges Strip */}
-            <div className="flex flex-wrap items-center gap-2.5 pt-1">
-              {/* Rating */}
-              <div className="inline-flex items-center gap-1.5 rounded-xl border border-amber-500/20 bg-amber-500/10 px-3 py-1.5 text-xs font-semibold text-amber-800 dark:text-amber-300">
-                <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" />
-                <span>{professional.rating.toFixed(1)}</span>
-                <span className="font-normal opacity-80">({professional.reviews} reviews)</span>
-              </div>
-
-              {/* Location */}
-              <div className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-muted/50 px-3 py-1.5 text-xs font-medium text-foreground">
-                <MapPin className="h-3.5 w-3.5 text-muted-foreground" />
-                <span>{professional.location ?? "Remote"}</span>
-              </div>
-
-              {/* Availability */}
-              <span className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-500/25 bg-emerald-500/10 px-3 py-1.5 text-xs font-semibold text-emerald-800 dark:text-emerald-300">
-                <span className="relative flex h-2 w-2">
-                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
-                  <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
-                </span>
-                {capitalizeWords(professional.availability.replaceAll("_", " "))}
-              </span>
-
-              {/* Rate */}
-              {professional.hourlyRate ? (
-                <span className="inline-flex items-center gap-1.5 rounded-xl border border-primary/20 bg-primary/10 px-3 py-1.5 text-xs font-semibold text-primary">
-                  ₹{professional.hourlyRate.toLocaleString()}/hr
-                </span>
-              ) : null}
-
-              {/* Work Mode */}
-              {professional.workMode ? (
-                <span className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-muted/40 px-3 py-1.5 text-xs font-medium text-foreground">
-                  {capitalizeWords(professional.workMode.replaceAll("_", " "))}
-                </span>
-              ) : null}
-            </div>
-          </div>
-          <section className="mt-8 grid gap-6 sm:grid-cols-2">
-            <div className="rounded-2xl border border-border/75 bg-card p-6 shadow-xs ring-1 ring-black/[0.02] dark:ring-white/[0.04]">
-              <h2 className="text-lg font-bold tracking-tight text-foreground">About</h2>
-              <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
-                {professional.bio
-                  ? capitalizeFirst(professional.bio)
-                  : "This professional has not added an introduction yet."}
-              </p>
-            </div>
-            <div className="rounded-2xl border border-border/75 bg-card p-6 shadow-xs ring-1 ring-black/[0.02] dark:ring-white/[0.04]">
-              <h2 className="text-lg font-bold tracking-tight text-foreground">Profile details</h2>
-              <div className="mt-4 divide-y divide-border/50 text-sm">
-                <div className="pb-2.5">
-                  <p className="font-semibold text-foreground">Industry</p>
-                  <p className="mt-0.5 text-muted-foreground">
-                    {professional.industry ? capitalizeWords(professional.industry) : "Not specified"}
-                  </p>
-                </div>
-                <div className="py-2.5">
-                  <p className="font-semibold text-foreground">Work mode</p>
-                  <p className="mt-0.5 text-muted-foreground">
-                    {capitalizeWords(professional.workMode.replaceAll("_", " "))}
-                  </p>
-                </div>
-                <div className="py-2.5">
-                  <p className="font-semibold text-foreground">Experience</p>
-                  <p className="mt-0.5 text-muted-foreground">
-                    {professional.experienceYears != null
-                      ? `${professional.experienceYears} years`
-                      : "Not specified"}
-                  </p>
-                </div>
-                <div className="pt-2.5">
-                  <p className="font-semibold text-foreground">Service area</p>
-                  <p className="mt-0.5 text-muted-foreground">
-                    {professional.serviceArea
-                      ? capitalizeWords(professional.serviceArea)
-                      : "Not specified"}
-                  </p>
-                </div>
-              </div>
-            </div>
+      {/* Balanced 2-Column Body */}
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1.4fr)_minmax(330px,0.95fr)] items-start">
+        {/* Left Main Column */}
+        <div className="space-y-6">
+          <section className="rounded-2xl border border-border/80 bg-card p-6 shadow-xs">
+            <h2 className="text-base font-semibold text-foreground">About</h2>
+            <p className="mt-2.5 text-sm leading-relaxed text-muted-foreground">
+              {professional.bio
+                ? capitalizeFirst(professional.bio)
+                : "This professional has not added an introduction yet."}
+            </p>
           </section>
-          {professional.displayPoint && (
-            <section className="mt-6 rounded-2xl border border-border/75 bg-card p-6 shadow-xs ring-1 ring-black/[0.02] dark:ring-white/[0.04]">
-              <h2 className="text-lg font-bold tracking-tight text-foreground">Location</h2>
-              <div className="mt-3">
-                <ProfessionalLocationMap point={professional.displayPoint} />
-                <p className="mt-2 text-xs text-muted-foreground">
-                  Approximate location — shown for privacy
-                </p>
-              </div>
-            </section>
-          )}
-          <section className="mt-6 rounded-2xl border border-border/75 bg-card p-6 shadow-xs ring-1 ring-black/[0.02] dark:ring-white/[0.04]">
-            <h2 className="text-lg font-bold tracking-tight text-foreground">Skills</h2>
+
+          <section className="rounded-2xl border border-border/80 bg-card p-6 shadow-xs">
+            <h2 className="text-base font-semibold text-foreground">Skills</h2>
             <div className="mt-3 flex flex-wrap gap-2">
               {professional.skills.length ? (
                 professional.skills.map((skill) => (
-                  <span key={skill} className="rounded-xl border border-border/70 bg-muted/40 px-3 py-1.5 text-sm font-medium text-foreground">
+                  <span
+                    key={skill}
+                    className="rounded-lg border border-border/70 bg-muted/40 px-3 py-1.5 text-xs font-medium text-foreground"
+                  >
                     {capitalizeWords(skill)}
                   </span>
                 ))
@@ -710,48 +633,107 @@ function ProProfileContent() {
               )}
             </div>
           </section>
-          <section className="mt-6 grid gap-4 sm:grid-cols-2">
-            <div className="rounded-2xl border border-border/75 bg-card p-6 shadow-xs ring-1 ring-black/[0.02] dark:ring-white/[0.04]">
-              <h2 className="text-lg font-bold tracking-tight text-foreground">Hourly rate</h2>
-              <p className="mt-2 text-2xl font-bold text-foreground">
-                {professional.hourlyRate === null
-                  ? "Contact for pricing"
-                  : `₹${professional.hourlyRate}/hr`}
-              </p>
-            </div>
-            <div className="rounded-2xl border border-border/75 bg-card p-6 shadow-xs ring-1 ring-black/[0.02] dark:ring-white/[0.04]">
-              <h2 className="text-lg font-bold tracking-tight text-foreground">Fixed rate</h2>
-              <p className="mt-2 text-2xl font-bold text-foreground">
-                {professional.fixedRate === null ? "Not set" : `₹${professional.fixedRate}`}
-              </p>
+
+          {professional.displayPoint && (
+            <section className="rounded-2xl border border-border/80 bg-card p-6 shadow-xs">
+              <h2 className="text-base font-semibold text-foreground">Location</h2>
+              <div className="mt-3">
+                <ProfessionalLocationMap point={professional.displayPoint} />
+                <p className="mt-2 text-xs text-muted-foreground">
+                  Approximate location — shown for privacy
+                </p>
+              </div>
+            </section>
+          )}
+        </div>
+
+        {/* Right Summary Column */}
+        <aside className="space-y-6">
+          <section className="rounded-2xl border border-border/80 bg-card p-5 shadow-xs">
+            <h2 className="text-base font-semibold text-foreground">Rates</h2>
+            <div className="mt-3 divide-y divide-border/60 text-sm">
+              <div className="flex items-center justify-between py-2.5 first:pt-0">
+                <span className="text-muted-foreground">Hourly rate</span>
+                <span className="font-semibold text-foreground tabular-nums">
+                  {professional.hourlyRate === null
+                    ? "Contact for pricing"
+                    : `₹${professional.hourlyRate.toLocaleString("en-IN")}/hr`}
+                </span>
+              </div>
+              <div className="flex items-center justify-between py-2.5 last:pb-0">
+                <span className="text-muted-foreground">Fixed rate</span>
+                <span className="font-semibold text-foreground tabular-nums">
+                  {professional.fixedRate === null
+                    ? "Not set"
+                    : `₹${professional.fixedRate.toLocaleString("en-IN")}`}
+                </span>
+              </div>
             </div>
           </section>
 
+          <section className="rounded-2xl border border-border/80 bg-card p-5 shadow-xs">
+            <h2 className="text-base font-semibold text-foreground">Profile details</h2>
+            <dl className="mt-3 divide-y divide-border/60 text-sm">
+              <div className="flex items-center justify-between gap-4 py-2.5 first:pt-0">
+                <dt className="text-muted-foreground">Industry</dt>
+                <dd className="text-right font-medium text-foreground">
+                  {professional.industry ? capitalizeWords(professional.industry) : "Not specified"}
+                </dd>
+              </div>
+              <div className="flex items-center justify-between gap-4 py-2.5">
+                <dt className="text-muted-foreground">Work mode</dt>
+                <dd className="text-right font-medium text-foreground">
+                  {capitalizeWords(professional.workMode.replaceAll("_", " "))}
+                </dd>
+              </div>
+              <div className="flex items-center justify-between gap-4 py-2.5">
+                <dt className="text-muted-foreground">Experience</dt>
+                <dd className="text-right font-medium text-foreground tabular-nums">
+                  {professional.experienceYears != null
+                    ? `${professional.experienceYears} years`
+                    : "Not specified"}
+                </dd>
+              </div>
+              <div className="flex items-start justify-between gap-4 py-2.5 last:pb-0">
+                <dt className="text-muted-foreground shrink-0">Service area</dt>
+                <dd className="text-right font-medium text-foreground">
+                  {professional.serviceArea
+                    ? capitalizeWords(professional.serviceArea)
+                    : "Not specified"}
+                </dd>
+              </div>
+            </dl>
+          </section>
+
           {/* Client Reviews Section */}
-          <section className="mt-6 rounded-2xl border border-border/75 bg-card p-6 shadow-xs ring-1 ring-black/[0.02] dark:ring-white/[0.04]">
-            <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-4">
+          <section className="rounded-2xl border border-border/80 bg-card p-5 shadow-xs">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
               <div>
-                <h2 className="text-lg font-bold tracking-tight text-foreground flex items-center gap-2">
+                <h2 className="text-base font-semibold text-foreground flex items-center gap-2">
                   Client Reviews
-                  <span className="text-sm font-semibold text-muted-foreground">
-                    ({professional.reviewsList?.length ?? professional.reviews})
+                  <span className="text-sm font-medium text-muted-foreground tabular-nums">
+                    ({reviewCount})
                   </span>
                 </h2>
-                <p className="mt-0.5 text-sm text-muted-foreground">
+                <p className="mt-0.5 text-xs text-muted-foreground">
                   Verified feedback from clients who hired this professional
                 </p>
               </div>
-              <div className="flex items-center gap-3">
-                <div className="flex items-center gap-1.5 rounded-xl bg-amber-500/10 px-3 py-1.5 text-base font-bold text-amber-600 dark:text-amber-400">
-                  <Star className="h-5 w-5 fill-amber-400 text-amber-400" />
+              {reviewCount > 0 ? (
+                <div className="flex items-center gap-1.5 rounded-lg bg-amber-500/10 px-3 py-1.5 text-sm font-bold text-amber-600 dark:text-amber-400 tabular-nums">
+                  <Star className="h-4 w-4 fill-amber-400 text-amber-400" />
                   <span>{professional.rating.toFixed(1)}</span>
                   <span className="text-xs font-normal text-muted-foreground">/ 5.0</span>
                 </div>
-              </div>
+              ) : (
+                <span className="rounded-lg border border-border bg-muted/40 px-2.5 py-1 text-xs font-medium text-muted-foreground">
+                  No ratings yet
+                </span>
+              )}
             </div>
 
             {!professional.reviewsList || professional.reviewsList.length === 0 ? (
-              <div className="py-10 text-center">
+              <div className="py-8 text-center">
                 <p className="text-sm text-muted-foreground">
                   No written reviews yet. Client ratings will appear here once projects are
                   completed.
@@ -759,83 +741,88 @@ function ProProfileContent() {
               </div>
             ) : (
               <>
-                <div className="mt-6 space-y-4">
+                <div className="mt-5 space-y-3.5">
                   {paginatedReviews.map((review) => (
-                  <div
-                    key={review.id}
-                    className="rounded-xl border border-border/80 bg-muted/20 p-4 transition-colors hover:border-border"
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-2.5">
-                        <div className="flex h-9 w-9 items-center justify-center rounded-full bg-primary/10 text-sm font-semibold text-primary">
-                          {review.reviewerName[0]?.toUpperCase() ?? "C"}
+                    <div
+                      key={review.id}
+                      className="rounded-xl border border-border/80 bg-muted/20 p-4 transition-colors hover:border-border"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2.5">
+                          <div className="flex h-9 w-9 items-center justify-center rounded-full bg-primary/10 text-sm font-semibold text-primary">
+                            {review.reviewerName[0]?.toUpperCase() ?? "C"}
+                          </div>
+                          <div>
+                            <p className="text-sm font-semibold text-foreground">
+                              {capitalizeWords(review.reviewerName)}
+                            </p>
+                            {review.projectTitle && (
+                              <p className="text-xs text-muted-foreground">
+                                {capitalizeFirst(review.projectTitle)}
+                              </p>
+                            )}
+                          </div>
                         </div>
-                        <div>
-                          <p className="text-sm font-semibold text-foreground">
-                            {capitalizeWords(review.reviewerName)}
+                        <div className="flex items-center gap-3">
+                          <div className="flex items-center gap-1 text-amber-500">
+                            {Array.from({ length: 5 }).map((_, i) => (
+                              <Star
+                                key={i}
+                                className={`h-3.5 w-3.5 ${
+                                  i < review.rating
+                                    ? "fill-amber-400 text-amber-400"
+                                    : "text-muted-foreground/30"
+                                }`}
+                              />
+                            ))}
+                          </div>
+                          <span className="text-xs text-muted-foreground">
+                            {new Date(review.createdAt).toLocaleDateString("en-US", {
+                              month: "short",
+                              day: "numeric",
+                              year: "numeric",
+                            })}
+                          </span>
+                        </div>
+                      </div>
+
+                      {review.comment ? (
+                        <p className="mt-3 text-sm text-foreground/90 whitespace-pre-wrap leading-relaxed">
+                          &ldquo;{review.comment}&rdquo;
+                        </p>
+                      ) : (
+                        <p className="mt-2 text-xs italic text-muted-foreground">
+                          Rating only, no written comment.
+                        </p>
+                      )}
+
+                      {review.professionalResponse && (
+                        <div className="mt-3 rounded-lg border-l-2 border-primary bg-primary/5 p-3 text-xs">
+                          <p className="font-semibold text-primary">Professional response:</p>
+                          <p className="mt-1 text-muted-foreground">
+                            {capitalizeFirst(review.professionalResponse)}
                           </p>
-                          {review.projectTitle && (
-                            <p className="text-xs text-muted-foreground">{capitalizeFirst(review.projectTitle)}</p>
-                          )}
                         </div>
-                      </div>
-                      <div className="flex items-center gap-3">
-                        <div className="flex items-center gap-1 text-amber-500">
-                          {Array.from({ length: 5 }).map((_, i) => (
-                            <Star
-                              key={i}
-                              className={`h-3.5 w-3.5 ${
-                                i < review.rating
-                                  ? "fill-amber-400 text-amber-400"
-                                  : "text-muted-foreground/30"
-                              }`}
-                            />
-                          ))}
-                        </div>
-                        <span className="text-xs text-muted-foreground">
-                          {new Date(review.createdAt).toLocaleDateString("en-US", {
-                            month: "short",
-                            day: "numeric",
-                            year: "numeric",
-                          })}
-                        </span>
-                      </div>
+                      )}
                     </div>
+                  ))}
+                </div>
 
-                    {review.comment ? (
-                      <p className="mt-3 text-sm text-foreground/90 whitespace-pre-wrap leading-relaxed">
-                        "{review.comment}"
-                      </p>
-                    ) : (
-                      <p className="mt-2 text-xs italic text-muted-foreground">
-                        Rating only, no written comment.
-                      </p>
-                    )}
-
-                    {review.professionalResponse && (
-                      <div className="mt-3 rounded-lg border-l-2 border-primary bg-primary/5 p-3 text-xs">
-                        <p className="font-semibold text-primary">Professional response:</p>
-                        <p className="mt-1 text-muted-foreground">{review.professionalResponse}</p>
-                      </div>
-                    )}
-                  </div>
-                ))}
-              </div>
-
-              {professional.reviewsList.length > 0 && (
-                <PaginationControl
-                  currentPage={reviewPage}
-                  totalItems={professional.reviewsList.length}
-                  pageSize={PAGE_SIZE}
-                  onPageChange={setReviewPage}
-                  className="mt-6 border-t border-border/60 pt-4"
-                />
-              )}
-            </>
-          )}
+                {professional.reviewsList.length > 0 && (
+                  <PaginationControl
+                    currentPage={reviewPage}
+                    totalItems={professional.reviewsList.length}
+                    pageSize={PAGE_SIZE}
+                    onPageChange={setReviewPage}
+                    className="mt-5 border-t border-border/60 pt-4"
+                  />
+                )}
+              </>
+            )}
           </section>
-        </div>
-      </article>
+        </aside>
+      </div>
+      </div>
     </AppShell>
   );
 }

@@ -3,8 +3,11 @@ import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { sessionCookie, verifySession } from "@/lib/auth";
 import { ReportDocument } from "@/lib/reports/pdf/ReportDocument";
-import { JobDossierDocument } from "@/lib/reports/pdf/JobDossierDocument";
-import { fetchJobDossierData } from "@/lib/reports/pdf/job-dossier-builder";
+import { JobDossierDocument, MultiJobDossierDocument } from "@/lib/reports/pdf/JobDossierDocument";
+import {
+  fetchBatchJobDossierData,
+  fetchJobDossierData,
+} from "@/lib/reports/pdf/job-dossier-builder";
 import { renderReportPdf, pdfResponse } from "@/lib/reports/pdf/render";
 import { parseReportRequest } from "@/lib/reports/pdf/request";
 import type { ReportColumn } from "@/lib/reports/pdf/types";
@@ -121,9 +124,9 @@ export async function POST(request: NextRequest) {
       orderBy: { acceptedAt: "desc" },
     });
 
-    // If single project selected, return the full comprehensive Job Dossier PDF!
+    // If single project (or 1 matching record), return the full comprehensive Job Dossier PDF!
     const firstProject = tracking[0];
-    if (isSingleSelected && tracking.length === 1 && firstProject) {
+    if (tracking.length === 1 && firstProject) {
       const dossierData = await fetchJobDossierData(firstProject.jobId, {
         userId: user.id,
         role: "PROFESSIONAL",
@@ -136,6 +139,22 @@ export async function POST(request: NextRequest) {
           >[0],
         );
         return pdfResponse(buffer, formatProjectPdfFilename(dossierData.title, `project-${firstProject.id}`));
+      }
+    }
+
+    // Multi-project full dossiers when 2-3+ projects are selected (or small export set)
+    if (tracking.length >= 2 && (reportRequest.scope === "selected" || tracking.length <= 25)) {
+      const dossiers = await fetchBatchJobDossierData(
+        tracking.map((project) => project.jobId),
+        { userId: user.id, role: "PROFESSIONAL" },
+      );
+      if (dossiers.length > 0) {
+        const buffer = await renderReportPdf(
+          createElement(MultiJobDossierDocument, { dossiers }) as unknown as Parameters<
+            typeof renderReportPdf
+          >[0],
+        );
+        return pdfResponse(buffer, `professional-engagements-${reportRequest.scope}-dossiers.pdf`);
       }
     }
 

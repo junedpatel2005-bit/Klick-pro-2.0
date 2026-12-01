@@ -1049,6 +1049,7 @@ export async function GET(
             const inferredLocation = inferLocationFromAddress(job.locationAddress);
             return {
               id: job.id,
+              jobToken: encryptRouteToken("job", job.id),
               title: job.title,
               category: job.category,
               status: job.status,
@@ -1084,6 +1085,7 @@ export async function GET(
             const inferredLocation = inferLocationFromAddress(favorite.job.locationAddress);
             return {
               id: favorite.job.id,
+              jobToken: encryptRouteToken("job", favorite.job.id),
               title: favorite.job.title,
               category: favorite.job.category,
               status: favorite.job.status,
@@ -1550,7 +1552,11 @@ export async function GET(
       }));
 
       return NextResponse.json({
-        project,
+        project: {
+          ...project,
+          projectToken: encryptRouteToken("project", project.id),
+          jobToken: project.jobId ? encryptRouteToken("job", project.jobId) : null,
+        },
         milestones,
         job,
         professional,

@@ -2878,30 +2878,29 @@ export default function SharedProjectTrackingPage() {
 
           {/* Milestones Tab */}
           <TabsContent value="milestones" className="space-y-6">
-            <section className="rounded-3xl border bg-card p-6 shadow-soft">
+            <section className="rounded-2xl border border-border/80 bg-card p-5 shadow-xs sm:p-6">
               {/* Header & Overview */}
-              <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b pb-5">
+              <div className="flex flex-col justify-between gap-4 border-b border-border/60 pb-5 md:flex-row md:items-center">
                 <div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2.5">
                     <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-primary/10 text-primary">
                       <Flag className="h-4 w-4" />
                     </div>
-                    <h2 className="text-xl font-bold text-foreground">Project Milestones</h2>
+                    <h2 className="font-display text-lg font-bold tracking-tight text-foreground sm:text-xl">
+                      Project Milestones
+                    </h2>
                   </div>
-                  <p className="mt-1 text-sm text-muted-foreground">
-                    Deliverables, progress checkpoints, and released escrow payouts.
+                  <p className="mt-1 text-xs text-muted-foreground sm:text-sm">
+                    Deliverables, progress checkpoints, and escrow payouts.
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2.5">
-                  <span className="rounded-full border border-border bg-muted/60 px-3 py-1 text-xs font-semibold text-foreground">
-                    {completed} of {data.milestones.length} completed
-                  </span>
                   {unassignedMilestoneAmount > 0 ? (
-                    <span className="rounded-full bg-amber-500/10 border border-amber-500/20 px-3 py-1 text-xs font-bold text-amber-700 dark:text-amber-400">
+                    <span className="rounded-full border border-amber-500/25 bg-amber-500/10 px-3 py-1 text-xs font-semibold text-amber-700 dark:text-amber-300">
                       ₹{unassignedMilestoneAmount.toLocaleString("en-IN")} unassigned
                     </span>
                   ) : (
-                    <span className="rounded-full bg-emerald-500/10 border border-emerald-500/20 px-3 py-1 text-xs font-bold text-emerald-700 dark:text-emerald-400 flex items-center gap-1.5">
+                    <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/25 bg-emerald-500/10 px-3 py-1 text-xs font-semibold text-emerald-700 dark:text-emerald-300">
                       <CheckCircle2 className="h-3.5 w-3.5" />
                       100% Budget Allocated
                     </span>
@@ -2919,18 +2918,18 @@ export default function SharedProjectTrackingPage() {
               {/* Progress track */}
               {data.milestones.length > 0 && (
                 <div className="mt-5 space-y-2">
-                  <div className="flex items-center justify-between text-xs text-muted-foreground font-medium">
+                  <div className="flex items-center justify-between text-xs font-medium text-muted-foreground">
                     <span>Milestone Progress</span>
-                    <span className="font-bold text-foreground flex items-center gap-1.5">
-                      <span className="text-emerald-600 dark:text-emerald-400 font-extrabold">
+                    <span className="font-semibold text-foreground tabular-nums">
+                      <span className="text-emerald-600 dark:text-emerald-400">
                         {completed} of {data.milestones.length} Done
-                      </span>
-                      <span className="text-muted-foreground font-normal">
+                      </span>{" "}
+                      <span className="font-normal text-muted-foreground">
                         ({Math.round((completed / (data.milestones.length || 1)) * 100)}%)
                       </span>
                     </span>
                   </div>
-                  <div className="flex h-2.5 w-full items-center gap-1.5 rounded-full bg-muted/40 p-0.5">
+                  <div className="flex h-2 w-full items-center gap-1.5 rounded-full bg-muted/50 p-0.5">
                     {data.milestones.map((milestone, index) => {
                       const isDisputed = Boolean(
                         (data.disputes || (data.dispute ? [data.dispute] : [])).some(
@@ -2957,13 +2956,13 @@ export default function SharedProjectTrackingPage() {
                       return (
                         <div
                           key={index}
-                          className={`h-full flex-1 rounded-full transition-all duration-300 ${
+                          className={`h-full flex-1 rounded-full transition-colors ${
                             isDisputed
-                              ? "bg-rose-500 animate-pulse"
+                              ? "bg-rose-500"
                               : isCompleted
                                 ? "bg-emerald-500"
                                 : inValidity
-                                  ? "bg-indigo-500 animate-pulse"
+                                  ? "bg-indigo-500"
                                   : milestone?.status === "REVISION_REQUESTED"
                                     ? "bg-rose-500"
                                     : active
@@ -3045,135 +3044,104 @@ export default function SharedProjectTrackingPage() {
                       <div
                         key={m.id}
                         id={`milestone-${m.id}`}
-                        className={`relative rounded-2xl border bg-card p-5 sm:p-6 shadow-xs transition-all hover:shadow-soft space-y-4 scroll-mt-24 ${
+                        className={`relative rounded-2xl border bg-card p-5 shadow-xs transition-colors space-y-4 scroll-mt-24 ${
                           isMilestoneDisputed
-                            ? "border-2 border-rose-500/80 bg-rose-500/5 ring-2 ring-rose-500/20 shadow-md shadow-rose-500/10"
+                            ? "border-2 border-rose-500/70 bg-rose-500/5"
                             : isTargetMilestone
-                              ? "ring-2 ring-primary ring-offset-2 ring-offset-background border-primary/60 shadow-lg"
-                              : isApproved
-                                ? "border-emerald-500/30 hover:border-emerald-500/50"
-                                : inValidity
-                                  ? "border-indigo-500/40 hover:border-indigo-500/60 bg-indigo-500/[0.02] ring-1 ring-indigo-500/20"
-                                  : isPendingPayment
-                                    ? "border-amber-500/40 hover:border-amber-500/60 bg-amber-500/[0.02]"
-                                    : isAwaitingAdmin
-                                      ? "border-indigo-500/30 hover:border-indigo-500/50"
-                                      : isAwaitingReview
-                                        ? "border-purple-500/30 hover:border-purple-500/50"
-                                        : isRevision
-                                          ? "border-rose-500/30 hover:border-rose-500/50"
-                                          : isInProgress
-                                            ? "border-amber-500/30 hover:border-amber-500/50"
-                                            : "border-border"
+                              ? "border-primary ring-2 ring-primary/20"
+                              : "border-border/80 hover:border-border"
                         }`}
                       >
-                        {/* Top Row: Index, Title, Amount & Status */}
-                        <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
-                          <div className="flex items-start gap-3 min-w-0 flex-1">
+                        {/* Top Row: Index, Title, Clean Meta & Status */}
+                        <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
+                          <div className="flex min-w-0 flex-1 items-start gap-3">
                             <span
                               className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-xs font-bold ${
                                 isMilestoneDisputed
-                                  ? "bg-rose-500/15 text-rose-600 dark:text-rose-400 border border-rose-500/30"
+                                  ? "border border-rose-500/30 bg-rose-500/15 text-rose-600 dark:text-rose-400"
                                   : isApproved
                                     ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
                                     : inValidity
-                                      ? "bg-indigo-500/15 text-indigo-700 dark:text-indigo-400 border border-indigo-500/30"
-                                      : isPendingPayment
-                                        ? "bg-amber-500/15 text-amber-700 dark:text-amber-400 border border-amber-500/30"
-                                        : isAwaitingAdmin
-                                          ? "bg-indigo-500/10 text-indigo-700 dark:text-indigo-400"
-                                          : isAwaitingReview
-                                            ? "bg-purple-500/10 text-purple-700 dark:text-purple-400"
-                                            : isInProgress
-                                              ? "bg-amber-500/10 text-amber-700 dark:text-amber-400"
-                                              : "bg-primary/10 text-primary"
+                                      ? "bg-indigo-500/10 text-indigo-700 dark:text-indigo-400"
+                                      : isPendingPayment || isInProgress
+                                        ? "bg-amber-500/10 text-amber-700 dark:text-amber-400"
+                                        : isAwaitingReview
+                                          ? "bg-purple-500/10 text-purple-700 dark:text-purple-400"
+                                          : "bg-primary/10 text-primary"
                               }`}
                             >
                               {isMilestoneDisputed ? (
                                 <AlertTriangle className="h-4 w-4 text-rose-600 dark:text-rose-400" />
+                              ) : isApproved ? (
+                                <CheckCircle2 className="h-4 w-4" />
                               ) : (
                                 index + 1
                               )}
                             </span>
                             <div className="min-w-0 flex-1">
                               <div className="flex flex-wrap items-center gap-2">
-                                <h3 className="font-bold text-base sm:text-lg text-foreground break-words line-clamp-2">
+                                <h3 className="font-display text-base font-bold text-foreground break-words line-clamp-2 sm:text-lg">
                                   {capitalizeWords(m.title)}
                                 </h3>
-                              {isMilestoneDisputed && (
-                                <span className="inline-flex items-center gap-1.5 rounded-full bg-rose-600 text-white px-2.5 py-0.5 text-xs font-bold shadow-xs animate-pulse">
-                                  <AlertTriangle className="h-3 w-3" />
-                                  <span>
+                                {isMilestoneDisputed && (
+                                  <span className="inline-flex items-center gap-1 rounded-full bg-rose-600 px-2.5 py-0.5 text-xs font-semibold text-white">
+                                    <AlertTriangle className="h-3 w-3" />
                                     Payment Frozen · Dispute {milestoneDispute?.id ? `#${milestoneDispute.id}` : "Active"}
                                   </span>
+                                )}
+                                {isTargetMilestone && (
+                                  <span className="inline-flex items-center gap-1 rounded-full bg-primary px-2.5 py-0.5 text-[11px] font-semibold text-primary-foreground">
+                                    <Flag className="h-3 w-3" />
+                                    Selected
+                                  </span>
+                                )}
+                              </div>
+
+                              <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-muted-foreground">
+                                <span className="font-semibold text-foreground tabular-nums">
+                                  ₹{m.amount.toLocaleString("en-IN")}
                                 </span>
-                              )}
-                              {isTargetMilestone && (
-                                <span className="inline-flex items-center gap-1 rounded-full bg-primary text-primary-foreground px-2.5 py-0.5 text-[11px] font-bold shadow-xs animate-pulse">
-                                  <Flag className="h-3 w-3" />
-                                  Selected Milestone
-                                </span>
-                              )}
-                              <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-bold text-primary border border-primary/20">
-                                ₹{m.amount.toLocaleString("en-IN")}
-                              </span>
-                              {Number(m.validityDays) > 0 ? (
-                                <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/10 px-2.5 py-0.5 text-xs font-semibold text-amber-700 dark:text-amber-400 border border-amber-500/20">
-                                  <Clock3 className="h-3 w-3" />
-                                  {m.validityDays}d validity
-                                </span>
-                              ) : (
-                                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2.5 py-0.5 text-xs font-semibold text-emerald-700 dark:text-emerald-400 border border-emerald-500/20">
-                                  ⚡ Instant
-                                </span>
-                              )}
-                              {pct > 0 && (
-                                <span className="rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
-                                  {pct}% of project
-                                </span>
-                              )}
-                            </div>
-                            {(m.payment || isApproved || isMilestoneDisputed || inValidity || isPendingPayment || isPaymentRemaining) && (
-                              <p className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
-                                <Wallet
-                                  className={`h-3.5 w-3.5 ${
-                                    isMilestoneDisputed
-                                      ? "text-rose-600"
-                                      : inValidity
-                                        ? "text-indigo-600"
-                                        : isPaymentRemaining
-                                          ? "text-amber-600"
-                                          : "text-emerald-600"
-                                  }`}
-                                />
+                                {pct > 0 && (
+                                  <>
+                                    <span>·</span>
+                                    <span className="tabular-nums">{pct}% of project</span>
+                                  </>
+                                )}
+                                <span>·</span>
                                 <span>
-                                  {isClient ? "Payment: " : "Payout: "}
-                                  <strong
-                                    className={`font-semibold ${
-                                      isMilestoneDisputed
-                                        ? "text-rose-600 dark:text-rose-400 font-bold"
-                                        : inValidity
-                                          ? "text-indigo-600 dark:text-indigo-400 font-bold"
-                                          : isPaymentRemaining
-                                            ? "text-amber-600 dark:text-amber-400"
-                                            : "text-foreground"
-                                    }`}
-                                  >
-                                    {isMilestoneDisputed
-                                      ? "Frozen (Disputed)"
-                                      : inValidity
-                                        ? `Escrow Held · Validity Period (${getValidityDaysRemaining(m.releaseAt)}d left)`
-                                        : isPaymentRemaining
-                                          ? `Pending (₹${m.amount.toLocaleString("en-IN")} Remaining)`
-                                          : isClient
-                                            ? "Paid"
-                                            : m.payment?.status === "COMPLETED"
-                                              ? "Paid Out"
-                                              : "Funded"}
-                                  </strong>
+                                  {Number(m.validityDays) > 0
+                                    ? `${m.validityDays}d validity hold`
+                                    : "Instant release"}
                                 </span>
-                              </p>
-                            )}
+                                {(m.payment || isApproved || isMilestoneDisputed || inValidity || isPendingPayment || isPaymentRemaining) && (
+                                  <>
+                                    <span>·</span>
+                                    <span
+                                      className={`font-medium ${
+                                        isMilestoneDisputed
+                                          ? "text-rose-600 dark:text-rose-400"
+                                          : inValidity
+                                            ? "text-indigo-600 dark:text-indigo-400"
+                                            : isPaymentRemaining
+                                              ? "text-amber-600 dark:text-amber-400"
+                                              : "text-emerald-600 dark:text-emerald-400"
+                                      }`}
+                                    >
+                                      {isMilestoneDisputed
+                                        ? "Disputed · Frozen"
+                                        : inValidity
+                                          ? `Escrow Held (${getValidityDaysRemaining(m.releaseAt)}d left)`
+                                          : isPaymentRemaining
+                                            ? `${isClient ? "Payment" : "Payout"} Pending`
+                                            : isClient
+                                              ? "Paid"
+                                              : m.payment?.status === "COMPLETED"
+                                                ? "Paid Out"
+                                                : "Funded"}
+                                    </span>
+                                  </>
+                                )}
+                              </div>
 
                             {isPendingPayment && !isMilestoneDisputed && (
                               <div className="mt-2.5 rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-900 dark:text-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
@@ -3474,31 +3442,21 @@ export default function SharedProjectTrackingPage() {
                                   const latestFiles = uploadAttachments(latestUpload);
                                   const isResubmission = latestUpload.roundNumber > 1;
                                   return (
-                                    <div
-                                      className={`rounded-xl border p-4 shadow-xs ${
-                                        isApproved
-                                          ? "border-emerald-500/30 bg-emerald-50/20 dark:bg-emerald-950/10"
-                                          : isAwaitingReview
-                                            ? "border-purple-500/40 bg-purple-50/30 dark:bg-purple-950/20 ring-1 ring-purple-500/20"
-                                            : isRevision
-                                              ? "border-amber-500/30 bg-amber-50/20 dark:bg-amber-950/10"
-                                              : "border-border/90 bg-muted/20"
-                                      }`}
-                                    >
+                                    <div className="rounded-xl border border-border/70 bg-muted/25 p-4">
                                       <div className="flex flex-wrap items-center justify-between gap-2">
-                                        <p className="text-xs font-bold uppercase tracking-wide flex items-center gap-1.5 text-foreground">
+                                        <p className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
                                           <Upload className="h-3.5 w-3.5 text-primary" />
                                           {isResubmission
-                                            ? `Latest Resubmitted Proof (Round ${latestUpload.roundNumber})`
-                                            : "Milestone Deliverable Submitted"}
+                                            ? `Resubmitted Proof (Round ${latestUpload.roundNumber})`
+                                            : "Deliverable Submitted"}
                                         </p>
                                         <span className="text-xs text-muted-foreground">
                                           {date(latestUpload.createdAt)}
                                         </span>
                                       </div>
                                       {latestUpload.note && (
-                                        <p className="mt-2 text-sm text-foreground font-medium">
-                                          {latestUpload.note}
+                                        <p className="mt-1.5 text-sm text-foreground">
+                                          {capitalizeFirst(latestUpload.note)}
                                         </p>
                                       )}
                                       {latestFiles.length > 0 && (
@@ -3509,7 +3467,7 @@ export default function SharedProjectTrackingPage() {
                                               size="sm"
                                               variant="outline"
                                               asChild
-                                              className="h-8 gap-1.5 text-xs font-medium"
+                                              className="h-8 gap-1.5 bg-card text-xs font-medium"
                                             >
                                               <a href={file.url} target="_blank" rel="noreferrer">
                                                 <FileText className="h-3.5 w-3.5 text-primary" />
@@ -3547,34 +3505,36 @@ export default function SharedProjectTrackingPage() {
 
                       {/* Actions: Professional Submit */}
                       {isProfessional && isEligibleToWork && (
-                        <div className="pt-2 border-t flex flex-col sm:flex-row sm:items-center gap-2">
+                        <div className="space-y-3 border-t border-border/60 pt-4">
                           <FilePicker
                             inputId={`milestone-${m.id}-files`}
                             files={files}
                             setFiles={setFiles}
                           />
-                          <Input
-                            value={note}
-                            onChange={(e) => setNote(e.target.value)}
-                            placeholder={
-                              m.status === "REVISION_REQUESTED"
-                                ? "Describe changes/fixes made in this revised deliverable..."
-                                : "Deliverable note or comment for client"
-                            }
-                            className="flex-1"
-                          />
-                          <Button
-                            disabled={busy === "submit-milestone"}
-                            onClick={() => submit(m.id)}
-                            className="gap-1.5 shrink-0"
-                          >
-                            <Upload className="h-4 w-4" />
-                            {busy === "submit-milestone"
-                              ? "Submitting…"
-                              : m.status === "REVISION_REQUESTED"
-                                ? "Submit Revised Proof"
-                                : "Request Payment"}
-                          </Button>
+                          <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
+                            <Input
+                              value={note}
+                              onChange={(e) => setNote(e.target.value)}
+                              placeholder={
+                                m.status === "REVISION_REQUESTED"
+                                  ? "Describe changes/fixes made in this revised deliverable..."
+                                  : "Add a deliverable note or comment for the client..."
+                              }
+                              className="flex-1"
+                            />
+                            <Button
+                              disabled={busy === "submit-milestone"}
+                              onClick={() => submit(m.id)}
+                              className="gap-1.5 shrink-0 sm:w-auto"
+                            >
+                              <Upload className="h-4 w-4" />
+                              {busy === "submit-milestone"
+                                ? "Submitting…"
+                                : m.status === "REVISION_REQUESTED"
+                                  ? "Submit Revised Proof"
+                                  : "Request Payment"}
+                            </Button>
+                          </div>
                         </div>
                       )}
 

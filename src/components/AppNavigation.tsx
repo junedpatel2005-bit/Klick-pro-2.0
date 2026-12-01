@@ -132,6 +132,20 @@ function useUnreadNotifications(pathname: string) {
   return count;
 }
 
+const ACTIVE_NAV_PREFIXES: Record<string, string[]> = {
+  "/professional/running-projects": ["/project/"],
+  "/professional/my-jobs": ["/professional/job/", "/professional/jobs/"],
+  "/my-jobs": ["/job/", "/project/"],
+  "/discover": ["/pro/"],
+};
+
+function isNavItemActive(pathname: string, itemTo: string): boolean {
+  const itemPath = itemTo.split("?")[0] ?? itemTo;
+  if (pathname === itemPath || pathname.startsWith(`${itemPath}/`)) return true;
+  const aliases = ACTIVE_NAV_PREFIXES[itemPath];
+  return Boolean(aliases?.some((prefix) => pathname.startsWith(prefix)));
+}
+
 export function AppSidebar({
   items,
   pathname,
@@ -200,8 +214,7 @@ export function AppSidebar({
 
       <nav className="flex flex-col gap-1.5 px-4 py-3 overflow-hidden">
         {items.map((item) => {
-          const itemPath = item.to.split("?")[0];
-          const active = pathname === itemPath || pathname.startsWith(`${itemPath}/`);
+          const active = isNavItemActive(pathname, item.to);
           return (
             <Link
               key={item.to}
@@ -314,8 +327,7 @@ export function AppMobileNavigation({
     <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-surface/95 backdrop-blur-md lg:hidden">
       <div className="flex items-center justify-around w-full px-1 py-1">
         {primaryItems.map((item) => {
-          const itemPath = item.to.split("?")[0];
-          const active = pathname === itemPath || pathname.startsWith(`${itemPath}/`);
+          const active = isNavItemActive(pathname, item.to);
           const isMessages = item.label === "Messages" || item.to.includes("/messages");
           const isNotifications =
             item.label === "Notifications" ||
@@ -396,8 +408,7 @@ export function AppMobileNavigation({
 
             <div className="flex-1 overflow-y-auto px-3 py-2 space-y-1">
               {drawerItems.map((item) => {
-                const itemPath = item.to.split("?")[0];
-                const active = pathname === itemPath || pathname.startsWith(`${itemPath}/`);
+                const active = isNavItemActive(pathname, item.to);
                 const isMessages = item.label === "Messages" || item.to.includes("/messages");
                 const isNotifications =
                   item.label === "Notifications" ||

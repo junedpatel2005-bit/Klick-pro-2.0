@@ -371,6 +371,7 @@ export default function JobDetails({
   const [proposalBusy, setProposalBusy] = useState(false);
   const [proposalError, setProposalError] = useState<string | null>(null);
   const [acceptedProjectId, setAcceptedProjectId] = useState<number | null>(null);
+  const [acceptedProjectToken, setAcceptedProjectToken] = useState<string | null>(null);
   const [pendingAcceptProposal, setPendingAcceptProposal] = useState<JobProposal | null>(null);
   type NegotiationKind = "clientProposal" | "sentHireRequest" | "ownProposal";
   const [negotiateTarget, setNegotiateTarget] = useState<{
@@ -496,16 +497,19 @@ export default function JobDetails({
       } | null;
       setViewerRole(auth?.user?.role ?? null);
       let discoveredProjectId: number | null = null;
+      let discoveredProjectToken: string | null = null;
       const projectResponse = await fetch(
         `/api/v1/portal/project?jobId=${encodeURIComponent(jobId)}`,
       );
       if (projectResponse.ok) {
         const projectData = (await projectResponse.json().catch(() => null)) as {
-          project?: { id?: number };
+          project?: { id?: number; projectToken?: string | null };
         } | null;
         if (projectData?.project?.id) {
           discoveredProjectId = projectData.project.id;
+          discoveredProjectToken = projectData.project.projectToken ?? null;
           setAcceptedProjectId(discoveredProjectId);
+          setAcceptedProjectToken(discoveredProjectToken);
         }
       }
       const ownerResponse = await fetch(`/api/v1/client/jobs/${encodeURIComponent(jobId)}`);
@@ -532,7 +536,9 @@ export default function JobDetails({
       if (ownerResponse.status !== 404) throw new Error("Unable to load job");
 
       if (discoveredProjectId && auth?.user?.role === "PROFESSIONAL") {
-        window.location.replace(`/project/${discoveredProjectId}/tracking`);
+        window.location.replace(
+          `/project/${discoveredProjectToken ?? discoveredProjectId}/tracking`,
+        );
         return;
       }
 
@@ -544,9 +550,14 @@ export default function JobDetails({
               `/api/v1/professional/proposals?jobId=${encodeURIComponent(jobId)}`,
             );
             if (proposalCheck.ok) {
-              const pData = (await proposalCheck.json()) as { projectId?: number | null };
+              const pData = (await proposalCheck.json()) as {
+                projectId?: number | null;
+                projectToken?: string | null;
+              };
               if (pData?.projectId) {
-                window.location.replace(`/project/${pData.projectId}/tracking`);
+                window.location.replace(
+                  `/project/${pData.projectToken ?? pData.projectId}/tracking`,
+                );
                 return;
               }
             }
@@ -554,7 +565,9 @@ export default function JobDetails({
             // Ignore error and fall back to missing status
           }
           if (discoveredProjectId) {
-            window.location.replace(`/project/${discoveredProjectId}/tracking`);
+            window.location.replace(
+              `/project/${discoveredProjectToken ?? discoveredProjectId}/tracking`,
+            );
             return;
           }
           return setStatus("missing");
@@ -597,6 +610,7 @@ export default function JobDetails({
               previousMessage: string | null;
             } | null;
             projectId?: number | null;
+            projectToken?: string | null;
           };
           setOwnProposal(
             proposalData.proposal
@@ -612,7 +626,9 @@ export default function JobDetails({
           );
           if (proposalData.projectId) {
             setOwnProposalProjectId(proposalData.projectId);
-            window.location.replace(`/project/${proposalData.projectId}/tracking`);
+            window.location.replace(
+              `/project/${proposalData.projectToken ?? proposalData.projectId}/tracking`,
+            );
             return;
           }
           if (proposalData.proposal) {
@@ -907,6 +923,7 @@ export default function JobDetails({
         const projectPayload = await projectResponse.json().catch(() => null);
         if (projectResponse.ok && projectPayload?.project?.id) {
           setAcceptedProjectId(projectPayload.project.id);
+          setAcceptedProjectToken(projectPayload.project.projectToken ?? null);
           return;
         }
       }
@@ -915,6 +932,7 @@ export default function JobDetails({
     }
     if (action === "accept" && payload.project?.id) {
       setAcceptedProjectId(payload.project.id);
+      setAcceptedProjectToken(payload.project.projectToken ?? null);
       return;
     }
     await refresh();
@@ -1041,11 +1059,30 @@ export default function JobDetails({
   const deadlineFormatted = formatDate(job.deadline);
   const isDeadlinePassed = job.deadline ? new Date(job.deadline) < new Date() : false;
 
+  const clientReviewCount = job.client?.reviewsList?.length ?? job.client?.reviewCount ?? 0;
+  const openSubmitProposalModal = () => {
+    const defaultPrice =
+      job.timingType === "HOURLY"
+        ? job.hourlyRate
+        : job.budgetMin !== null && job.budgetMax !== null
+          ? Math.round((job.budgetMin + job.budgetMax) / 2)
+          : (job.budgetMax ?? job.budgetMin);
+    setProposalPrice(String(defaultPrice ?? ""));
+    setProposalHourlyRate(String(job.hourlyRate ?? ""));
+    setProposalTotalJobHours(String(job.totalJobHours ?? ""));
+    const daysLeft = daysUntilDeadline(job.deadline);
+    setProposalDuration(
+      daysLeft !== null ? `${daysLeft} day${daysLeft === 1 ? "" : "s"}` : "",
+    );
+    setProposalError(null);
+    setShowProposalForm(true);
+  };
+
   return (
     <JobShell viewerRole={viewerRole} embedded={embedded}>
-      <article className="mx-auto max-w-4xl rounded-2xl border border-border bg-card p-6 shadow-soft sm:p-8">
+      <div className="space-y-6">
         {effectiveProjectId && (
-          <div className="mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-primary/25 bg-primary/5 p-4 sm:p-5">
+          <div className="flex flex-col justify-between gap-3 rounded-2xl border border-primary/25 bg-primary/5 p-4 sm:flex-row sm:items-center sm:p-5">
             <div className="flex items-center gap-3">
               <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-primary text-primary-foreground shadow-sm">
                 <Briefcase className="h-5 w-5" />
@@ -1066,383 +1103,389 @@ export default function JobDetails({
             </Button>
           </div>
         )}
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap gap-2 text-xs">
-            {job.mainCategory && job.mainCategory !== job.category && (
-              <span className="rounded-full bg-primary/10 px-3 py-1 text-primary">
-                {capitalizeWords(job.mainCategory)}
-              </span>
-            )}
-            {job.categorySegment && (
-              <span className="rounded-full bg-muted px-3 py-1">
-                {formatReadableLabel(job.categorySegment)}
-              </span>
-            )}
-            <span className="rounded-full bg-primary/10 px-3 py-1 text-primary">
-              {capitalizeWords(job.category)}
-            </span>
-            <span className="rounded-full bg-muted px-3 py-1">
-              {job.urgency ? `${formatReadableLabel(job.urgency)} Urgency` : "Standard Urgency"}
-            </span>
-            {job.status && (
-              <span
-                className={`rounded-full px-3 py-1 ${
-                  job.status === "OPEN"
-                    ? "bg-success/10 text-success"
-                    : job.status === "CLOSED"
-                      ? "bg-destructive/10 text-destructive"
-                      : "bg-muted"
-                }`}
-              >
-                {formatReadableLabel(job.status)}
-              </span>
-            )}
-            <span className="rounded-full bg-blue/10 px-3 py-1 text-blue">
-              {job.timingType === "HOURLY" ? "Hourly" : "Fixed Price"}
-            </span>
-          </div>
 
-          {job.projectStatus === "COMPLETED" && (
-            <Button
-              variant="outline"
-              size="sm"
-              className="gap-1.5 h-8 text-xs font-medium"
-              disabled={downloadingDossier !== null}
-              onClick={() => void handleDownloadDossier()}
-            >
-              {downloadingDossier ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />
-              ) : (
-                <FileDown className="h-3.5 w-3.5 text-primary" />
-              )}
-              {downloadingDossier ? "Preparing PDF…" : "Download PDF"}
-            </Button>
-          )}
-        </div>
-        <h1 className="mt-4 text-3xl font-semibold tracking-tight">{capitalizeWords(job.title)}</h1>
-        <div className="mt-4 flex flex-wrap gap-4 text-sm text-muted-foreground">
-          <span className="inline-flex items-center gap-1">
-            <MapPin className="h-4 w-4" />
-            {job.location ?? "Remote"}
-          </span>
-          <span className="inline-flex items-center gap-1">
-            <Clock className="h-4 w-4" />
-            Posted {new Date(job.createdAt).toLocaleDateString()}
-          </span>
-          {job.proposalCount !== undefined && (
-            <span className="inline-flex items-center gap-1">
-              <Briefcase className="h-4 w-4" />
-              {job.proposalCount} saved applications
-            </span>
-          )}
-        </div>
-
-        {/* Key Details Grid */}
-        <dl className="mt-8 grid gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
-          <div className="rounded-2xl border border-border/75 bg-card p-5 shadow-xs">
-            <dt className="text-xs text-muted-foreground flex items-center gap-1">
-              <IndianRupee className="h-3.5 w-3.5" />
-              Budget
-            </dt>
-            <dd className="mt-1 font-semibold">{formatBudget(job)}</dd>
-          </div>
-          <div className="rounded-2xl border border-border/75 bg-card p-5 shadow-xs">
-            <dt className="text-xs text-muted-foreground flex items-center gap-1">
-              <MapPin className="h-3 w-3" />
-              Work mode
-            </dt>
-            <dd className="mt-1 font-semibold">{formatReadableLabel(job.workMode)}</dd>
-          </div>
-          {jobDateFormatted && (
-            <div className="rounded-2xl border border-border/75 bg-card p-5 shadow-xs">
-              <dt className="text-xs text-muted-foreground flex items-center gap-1">
-                <Calendar className="h-3 w-3" />
-                Preferred date
-              </dt>
-              <dd className="mt-1 font-semibold">{jobDateFormatted}</dd>
-            </div>
-          )}
-          {deadlineFormatted && (
-            <div className="rounded-2xl border border-border/75 bg-card p-5 shadow-xs">
-              <dt className="text-xs text-muted-foreground flex items-center gap-1">
-                <AlertTriangle className="h-3 w-3" />
-                Deadline
-              </dt>
-              <dd className={`mt-1 font-semibold ${isDeadlinePassed ? "text-destructive" : ""}`}>
-                {deadlineFormatted}
-                {isDeadlinePassed && (
-                  <span className="ml-1 text-xs text-destructive">(Passed)</span>
-                )}
-              </dd>
-            </div>
-          )}
-          {job.client && (
-            <div className="rounded-2xl border border-border/75 bg-card p-5 shadow-xs sm:col-span-2 lg:col-span-1">
-              <dt className="text-xs text-muted-foreground flex items-center gap-1">
-                <Briefcase className="h-3 w-3" />
-                Client rating
-              </dt>
-              <dd className="mt-1 font-semibold flex items-center justify-between">
-                <span>{job.client.rating.toFixed(1)} / 5</span>
-                {(job.client?.profileToken || (job.client?.id && Number(job.client.id) > 0)) ? (
-                  <Link
-                    href={`/client/${job.client.profileToken ?? job.client.id}`}
-                    className="text-xs font-normal text-primary hover:underline inline-flex items-center gap-1"
-                  >
-                    Profile <ExternalLink className="h-3 w-3" />
-                  </Link>
-                ) : null}
-              </dd>
-            </div>
-          )}
-          {job.locationAddress && (
-            <div className="rounded-2xl border border-border/75 bg-card p-5 shadow-xs sm:col-span-2 lg:col-span-2">
-              <dt className="text-xs text-muted-foreground flex items-center gap-1">
-                <MapPin className="h-3 w-3" />
-                Full address
-              </dt>
-              <dd className="mt-1 font-medium text-sm">{capitalizeWords(job.locationAddress)}</dd>
-            </div>
-          )}
-        </dl>
-
-        {(job.locationAddress || (job.locationLat !== null && job.locationLng !== null)) && (
-          <section className="mt-6 w-full">
-            <div className="flex items-center gap-2">
-              <MapPin className="h-5 w-5 text-primary" />
-              <div>
-                <h2 className="text-lg font-bold tracking-tight text-foreground">Project location</h2>
-                <p className="text-sm text-muted-foreground">Where this job was posted</p>
-              </div>
-            </div>
-            <iframe
-              title={`Map for ${job.title}`}
-              className="mt-3 h-[240px] w-full rounded-2xl border border-border sm:h-[260px]"
-              loading="lazy"
-              src={
-                job.locationLat !== null && job.locationLng !== null
-                  ? `https://www.google.com/maps?q=${job.locationLat},${job.locationLng}&z=15&output=embed`
-                  : `https://www.google.com/maps?q=${encodeURIComponent(job.locationAddress ?? job.location ?? "")}&output=embed`
-              }
-            />
-          </section>
-        )}
-
-        {/* Attachments */}
-        {job.attachments && job.attachments.length > 0 && (
-          <section className="mt-8">
-            <h2 className="text-lg font-bold tracking-tight text-foreground flex items-center gap-2">
-              <Paperclip className="h-5 w-5" />
-              Attachments
-            </h2>
-            <div className="mt-3 space-y-2">
-              {job.attachments.map((attachment) => (
-                <div
-                  key={attachment.id}
-                  className="flex items-center justify-between rounded-lg border border-border p-3 hover:bg-muted/50 transition-colors"
-                >
-                  <div className="flex items-center gap-3">
-                    <FileText className="h-5 w-5 text-muted-foreground" />
-                    <div>
-                      <p className="font-medium">{attachment.fileName}</p>
-                      <p className="text-xs text-muted-foreground">
-                        {attachment.fileType ? `${attachment.fileType.toUpperCase()} • ` : ""}
-                        {formatFileSize(attachment.fileSize)}
-                      </p>
-                    </div>
-                  </div>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    disabled={!attachment.previewUrl}
-                    asChild={Boolean(attachment.previewUrl)}
-                  >
-                    {attachment.previewUrl ? (
-                      <a href={attachment.previewUrl} target="_blank" rel="noreferrer">
-                        Download
-                      </a>
-                    ) : (
-                      "Download"
-                    )}
-                  </Button>
+        {/* Hero Job Header */}
+        <section className="overflow-hidden rounded-2xl border border-border/80 bg-card shadow-xs">
+          <div className="bg-gradient-to-r from-slate-950 via-slate-900 to-indigo-950 p-6 text-white sm:px-7">
+            <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                  {job.mainCategory && job.mainCategory !== job.category && (
+                    <span className="rounded-full border border-white/15 bg-white/10 px-2.5 py-0.5 font-medium text-white/90">
+                      {capitalizeWords(job.mainCategory)}
+                    </span>
+                  )}
+                  <span className="rounded-full border border-indigo-400/30 bg-indigo-400/15 px-2.5 py-0.5 font-semibold text-indigo-200">
+                    {capitalizeWords(job.category)}
+                  </span>
+                  {job.categorySegment && (
+                    <span className="rounded-full border border-white/15 bg-white/10 px-2.5 py-0.5 text-white/80">
+                      {formatReadableLabel(job.categorySegment)}
+                    </span>
+                  )}
+                  {job.status && (
+                    <span
+                      className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-semibold ${
+                        job.status === "OPEN"
+                          ? "border-emerald-400/30 bg-emerald-400/15 text-emerald-200"
+                          : job.status === "CLOSED"
+                            ? "border-rose-400/30 bg-rose-400/15 text-rose-200"
+                            : "border-white/15 bg-white/10 text-white/85"
+                      }`}
+                    >
+                      <span
+                        className={`h-1.5 w-1.5 rounded-full ${
+                          job.status === "OPEN"
+                            ? "bg-emerald-400"
+                            : job.status === "CLOSED"
+                              ? "bg-rose-400"
+                              : "bg-white/60"
+                        }`}
+                      />
+                      {formatReadableLabel(job.status)}
+                    </span>
+                  )}
+                  <span className="rounded-full border border-white/15 bg-white/10 px-2.5 py-0.5 text-white/85">
+                    {job.urgency ? `${formatReadableLabel(job.urgency)} Urgency` : "Standard Urgency"}
+                  </span>
+                  <span className="rounded-full border border-white/15 bg-white/10 px-2.5 py-0.5 text-white/85">
+                    {job.timingType === "HOURLY" ? "Hourly" : "Fixed Price"}
+                  </span>
                 </div>
-              ))}
-            </div>
-          </section>
-        )}
 
-        {/* Description */}
-        <section className="mt-8">
-          <h2 className="text-lg font-bold tracking-tight text-foreground">Description</h2>
-          <p className="mt-3 whitespace-pre-wrap leading-7 text-muted-foreground">
-            {job.description}
-          </p>
-        </section>
+                <h1 className="mt-3 font-display text-2xl font-bold tracking-tight text-white sm:text-3xl">
+                  {capitalizeWords(job.title)}
+                </h1>
 
-        {/* Milestones */}
-        {job.milestones && job.milestones.length > 0 && (
-          <section className="mt-8">
-            <div className="flex items-center gap-2">
-              <CheckCircle2 className="h-5 w-5 text-primary" />
-              <h2 className="text-lg font-bold tracking-tight text-foreground">
-                Project Milestones ({job.milestones.length})
-              </h2>
-            </div>
-            <p className="mt-1 text-sm text-muted-foreground">
-              Payment milestones and escrow validity periods defined by the client for this project
-            </p>
-            <div className="mt-4 space-y-3">
-              {job.milestones.map((milestone, idx) => {
-                const validityDays = Number(milestone.validityDays) || 0;
-                return (
-                  <div
-                    key={milestone.id ?? idx}
-                    className="rounded-xl border border-border bg-card/60 p-4 transition-colors"
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <span className="flex h-6 w-6 items-center justify-center rounded-full bg-primary/10 text-xs font-bold text-primary">
-                          {idx + 1}
-                        </span>
-                        <h3 className="font-semibold text-sm sm:text-base">{capitalizeWords(milestone.title)}</h3>
-                      </div>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-semibold text-primary">
-                          {milestone.percentage}%
-                        </span>
-                        {milestone.amount != null && (
-                          <span className="text-xs font-medium text-muted-foreground">
-                            ≈ ₹{milestone.amount.toLocaleString("en-IN")}
-                          </span>
-                        )}
-                        <span
-                          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-semibold border ${
-                            validityDays > 0
-                              ? "border-amber-500/25 bg-amber-500/10 text-amber-700 dark:text-amber-300"
-                              : "border-emerald-500/25 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
-                          }`}
-                        >
-                          <Clock className="h-3 w-3" />
-                          {validityDays > 0 ? `${validityDays}-Day Validity Hold` : "Instant Release"}
-                        </span>
-                      </div>
-                    </div>
-                    {milestone.description && (
-                      <p className="mt-2 text-sm text-muted-foreground pl-8">
-                        {capitalizeFirst(milestone.description)}
-                      </p>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          </section>
-        )}
+                <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs sm:text-sm text-white/75">
+                  <span className="inline-flex items-center gap-1.5">
+                    <MapPin className="h-3.5 w-3.5 text-white/65" />
+                    {capitalizeWords(job.locationAddress || job.location || "Remote")}
+                  </span>
+                  <span>·</span>
+                  <span className="inline-flex items-center gap-1.5">
+                    <Clock className="h-3.5 w-3.5 text-white/65" />
+                    Posted{" "}
+                    {new Date(job.createdAt).toLocaleDateString(undefined, {
+                      month: "short",
+                      day: "numeric",
+                      year: "numeric",
+                    })}
+                  </span>
+                  {typeof job.proposalCount === "number" && job.proposalCount > 0 && (
+                    <>
+                      <span>·</span>
+                      <span className="inline-flex items-center gap-1.5">
+                        <Briefcase className="h-3.5 w-3.5 text-white/65" />
+                        {job.proposalCount} saved {job.proposalCount === 1 ? "application" : "applications"}
+                      </span>
+                    </>
+                  )}
+                </div>
+              </div>
 
-        {/* Client History & Reviews from Professionals */}
-        {job.client && (
-          <section className="mt-8 rounded-2xl border border-border bg-card p-6 shadow-xs">
-            <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-4">
-              <div>
-                <div className="flex items-center gap-2">
-                  <h2 className="text-lg font-bold tracking-tight text-foreground">About the Client</h2>
-                  {(job.client?.profileToken || (job.client?.id && Number(job.client.id) > 0)) ? (
+              <div className="flex flex-col items-start gap-3 border-t border-white/10 pt-4 lg:items-end lg:border-t-0 lg:pt-0 shrink-0">
+                <div className="lg:text-right">
+                  <p className="text-[11px] font-medium text-white/65">
+                    {job.timingType === "HOURLY" ? "Hourly budget" : "Estimated budget"}
+                  </p>
+                  <p className="mt-0.5 font-display text-xl font-bold text-white tabular-nums sm:text-2xl">
+                    {formatBudget(job)}
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  {job.projectStatus === "COMPLETED" && (
                     <Button
-                      variant="ghost"
+                      variant="outline"
+                      size="sm"
+                      className="gap-1.5 border-white/20 bg-white/10 text-white hover:bg-white/20"
+                      disabled={downloadingDossier !== null}
+                      onClick={() => void handleDownloadDossier()}
+                    >
+                      {downloadingDossier ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <FileDown className="h-3.5 w-3.5" />
+                      )}
+                      {downloadingDossier ? "Preparing PDF…" : "Download PDF"}
+                    </Button>
+                  )}
+
+                  {!isOwner &&
+                    job.client &&
+                    viewerRole === "PROFESSIONAL" &&
+                    !ownProposal &&
+                    !effectiveProjectId &&
+                    job.status === "OPEN" && (
+                      <Button
+                        size="sm"
+                        className="bg-primary text-primary-foreground hover:bg-primary/90 font-semibold"
+                        onClick={openSubmitProposalModal}
+                      >
+                        <Send className="mr-1.5 h-3.5 w-3.5" />
+                        Submit Proposal
+                      </Button>
+                    )}
+
+                  {effectiveProjectId && (
+                    <Button
                       size="sm"
                       asChild
-                      className="h-7 text-xs text-primary hover:text-primary gap-1 px-2"
+                      className="bg-primary text-primary-foreground hover:bg-primary/90 font-semibold"
                     >
-                      <Link href={`/client/${job.client.profileToken ?? job.client.id}`}>
-                        View Profile
-                        <ExternalLink className="h-3 w-3" />
+                      <Link href={`/project/${effectiveProjectRef}/tracking`}>
+                        Track Project <ArrowRight className="ml-1.5 h-3.5 w-3.5" />
                       </Link>
                     </Button>
-                  ) : null}
+                  )}
                 </div>
-                <p className="mt-0.5 text-sm text-muted-foreground">
-                  Feedback from professionals who previously worked with this client
-                </p>
-              </div>
-              <div className="flex items-center gap-3">
-                <div className="flex items-center gap-1.5 rounded-xl bg-amber-500/10 px-3 py-1.5 text-base font-bold text-amber-600 dark:text-amber-400">
-                  <Star className="h-5 w-5 fill-amber-400 text-amber-400" />
-                  <span>{job.client.rating.toFixed(1)}</span>
-                  <span className="text-xs font-normal text-muted-foreground">/ 5.0</span>
-                </div>
-                <span className="text-sm text-muted-foreground">
-                  ({job.client.reviewsList?.length ?? job.client.reviewCount ?? 0} reviews)
-                </span>
               </div>
             </div>
+          </div>
+        </section>
 
-            {!job.client.reviewsList || job.client.reviewsList.length === 0 ? (
-              <div className="py-8 text-center">
-                <p className="text-sm text-muted-foreground">
-                  This client has no previous professional reviews yet.
+        {/* Main 2-Column Workspace */}
+        <div className="grid gap-6 xl:grid-cols-[minmax(0,1.65fr)_340px] items-start">
+          {/* Left Column: Description, Milestones, Attachments, Map, Proposals */}
+          <div className="space-y-6">
+            {/* Description */}
+            <section className="rounded-2xl border border-border/80 bg-card p-6 shadow-xs">
+              <h2 className="font-display text-base font-bold tracking-tight text-foreground">
+                Job Description
+              </h2>
+              <p className="mt-3 whitespace-pre-wrap text-sm leading-7 text-muted-foreground">
+                {job.description
+                  ? capitalizeFirst(job.description)
+                  : "No detailed job description provided."}
+              </p>
+            </section>
+
+            {/* Milestones */}
+            {job.milestones && job.milestones.length > 0 && (
+              <section className="rounded-2xl border border-border/80 bg-card p-6 shadow-xs">
+                <div className="flex items-center gap-2">
+                  <CheckCircle2 className="h-5 w-5 text-primary" />
+                  <h2 className="font-display text-base font-bold tracking-tight text-foreground">
+                    Project Milestones ({job.milestones.length})
+                  </h2>
+                </div>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Payment milestones and escrow validity periods defined for this project.
                 </p>
-              </div>
-            ) : (
-              <div className="mt-6 space-y-4">
-                {job.client.reviewsList.map((review) => (
-                  <div
-                    key={review.id}
-                    className="rounded-xl border border-border/80 bg-muted/20 p-4 transition-colors hover:border-border"
-                  >
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-2.5">
-                        <div className="flex h-8 w-8 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary">
-                          {review.reviewerName[0]?.toUpperCase() ?? "P"}
-                        </div>
-                        <div>
-                          <p className="text-sm font-semibold text-foreground">
-                            {capitalizeWords(review.reviewerName)}
-                          </p>
-                          {review.reviewerCategory && (
-                            <p className="text-xs text-muted-foreground">
-                              {capitalizeWords(review.reviewerCategory)}
-                            </p>
-                          )}
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <div className="flex items-center text-amber-500">
-                          {Array.from({ length: 5 }).map((_, i) => (
-                            <Star
-                              key={i}
-                              className={`h-3 w-3 ${
-                                i < review.rating
-                                  ? "fill-amber-400 text-amber-400"
-                                  : "text-muted-foreground/30"
+                <div className="mt-4 space-y-3">
+                  {job.milestones.map((milestone, idx) => {
+                    const validityDays = Number(milestone.validityDays) || 0;
+                    return (
+                      <div
+                        key={milestone.id ?? idx}
+                        className="rounded-xl border border-border/80 bg-background/60 p-4"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-2">
+                            <span className="flex h-6 w-6 items-center justify-center rounded-full bg-primary/10 text-xs font-bold text-primary">
+                              {idx + 1}
+                            </span>
+                            <h3 className="text-sm font-semibold">
+                              {capitalizeWords(milestone.title)}
+                            </h3>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-semibold text-primary tabular-nums">
+                              {milestone.percentage}%
+                            </span>
+                            {milestone.amount != null && (
+                              <span className="text-xs font-medium text-muted-foreground tabular-nums">
+                                ≈ ₹{milestone.amount.toLocaleString("en-IN")}
+                              </span>
+                            )}
+                            <span
+                              className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${
+                                validityDays > 0
+                                  ? "border-amber-500/25 bg-amber-500/10 text-amber-700 dark:text-amber-300"
+                                  : "border-emerald-500/25 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
                               }`}
-                            />
-                          ))}
+                            >
+                              <Clock className="h-3 w-3" />
+                              {validityDays > 0 ? `${validityDays}-Day Validity Hold` : "Instant Release"}
+                            </span>
+                          </div>
                         </div>
-                        <span className="text-xs text-muted-foreground">
-                          {new Date(review.createdAt).toLocaleDateString("en-US", {
-                            month: "short",
-                            day: "numeric",
-                            year: "numeric",
-                          })}
-                        </span>
+                        {milestone.description && (
+                          <p className="mt-2 pl-8 text-xs leading-relaxed text-muted-foreground">
+                            {capitalizeFirst(milestone.description)}
+                          </p>
+                        )}
                       </div>
-                    </div>
-                    {review.comment ? (
-                      <p className="mt-2.5 text-sm text-foreground/90 whitespace-pre-wrap">
-                        "{review.comment}"
-                      </p>
-                    ) : (
-                      <p className="mt-1.5 text-xs italic text-muted-foreground">Rating only</p>
-                    )}
-                  </div>
-                ))}
-              </div>
+                    );
+                  })}
+                </div>
+              </section>
             )}
-          </section>
-        )}
 
-        {isOwner && (
-          <section className="mt-8 border-t border-border pt-6">
+            {/* Attachments */}
+            {job.attachments && job.attachments.length > 0 && (
+              <section className="rounded-2xl border border-border/80 bg-card p-6 shadow-xs">
+                <h2 className="flex items-center gap-2 font-display text-base font-bold tracking-tight text-foreground">
+                  <Paperclip className="h-4 w-4 text-primary" />
+                  Attachments ({job.attachments.length})
+                </h2>
+                <div className="mt-3 space-y-2">
+                  {job.attachments.map((attachment) => (
+                    <div
+                      key={attachment.id}
+                      className="flex items-center justify-between rounded-xl border border-border/80 p-3 transition-colors hover:bg-muted/40"
+                    >
+                      <div className="flex items-center gap-3">
+                        <FileText className="h-4 w-4 text-muted-foreground" />
+                        <div>
+                          <p className="text-sm font-medium">{attachment.fileName}</p>
+                          <p className="text-xs text-muted-foreground">
+                            {attachment.fileType ? `${attachment.fileType.toUpperCase()} • ` : ""}
+                            {formatFileSize(attachment.fileSize)}
+                          </p>
+                        </div>
+                      </div>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={!attachment.previewUrl}
+                        asChild={Boolean(attachment.previewUrl)}
+                      >
+                        {attachment.previewUrl ? (
+                          <a href={attachment.previewUrl} target="_blank" rel="noreferrer">
+                            Download
+                          </a>
+                        ) : (
+                          "Download"
+                        )}
+                      </Button>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            )}
+
+            {/* Project Location */}
+            {(job.locationAddress || (job.locationLat !== null && job.locationLng !== null)) && (
+              <section className="rounded-2xl border border-border/80 bg-card p-6 shadow-xs">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <h2 className="font-display text-base font-bold tracking-tight text-foreground">
+                      Project Location
+                    </h2>
+                    <p className="mt-0.5 text-xs text-muted-foreground">
+                      {capitalizeWords(job.locationAddress || job.location || "Approximate area")}
+                    </p>
+                  </div>
+                </div>
+                <iframe
+                  title={`Map for ${job.title}`}
+                  className="mt-3 h-[260px] w-full rounded-xl border border-border/80"
+                  loading="lazy"
+                  src={
+                    job.locationLat !== null && job.locationLng !== null
+                      ? `https://www.google.com/maps?q=${job.locationLat},${job.locationLng}&z=15&output=embed`
+                      : `https://www.google.com/maps?q=${encodeURIComponent(job.locationAddress ?? job.location ?? "")}&output=embed`
+                  }
+                />
+              </section>
+            )}
+
+            {/* Client History & Reviews from Professionals */}
+            {job.client && (
+              <section className="rounded-2xl border border-border/80 bg-card p-6 shadow-xs">
+                <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border/60 pb-4">
+                  <div>
+                    <h2 className="font-display text-base font-bold tracking-tight text-foreground">
+                      Client Feedback History
+                    </h2>
+                    <p className="mt-0.5 text-xs text-muted-foreground">
+                      Feedback from professionals who previously worked with this client.
+                    </p>
+                  </div>
+                  {job.client.rating > 0 && clientReviewCount > 0 ? (
+                    <div className="flex items-center gap-2 rounded-xl bg-amber-500/10 px-3 py-1.5 text-sm font-bold text-amber-600 dark:text-amber-400">
+                      <Star className="h-4 w-4 fill-amber-400 text-amber-400" />
+                      <span>{job.client.rating.toFixed(1)}</span>
+                      <span className="text-xs font-normal text-muted-foreground">
+                        ({clientReviewCount} {clientReviewCount === 1 ? "review" : "reviews"})
+                      </span>
+                    </div>
+                  ) : (
+                    <span className="rounded-full border border-border bg-muted/50 px-3 py-1 text-xs font-medium text-muted-foreground">
+                      No ratings yet
+                    </span>
+                  )}
+                </div>
+
+                {!job.client.reviewsList || job.client.reviewsList.length === 0 ? (
+                  <div className="py-6 text-center">
+                    <p className="text-xs text-muted-foreground">
+                      This client has no previous professional reviews yet.
+                    </p>
+                  </div>
+                ) : (
+                  <div className="mt-4 space-y-3">
+                    {job.client.reviewsList.map((review) => (
+                      <div
+                        key={review.id}
+                        className="rounded-xl border border-border/80 bg-muted/20 p-4"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-2.5">
+                            <div className="flex h-8 w-8 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary">
+                              {review.reviewerName[0]?.toUpperCase() ?? "P"}
+                            </div>
+                            <div>
+                              <p className="text-sm font-semibold text-foreground">
+                                {capitalizeWords(review.reviewerName)}
+                              </p>
+                              {review.reviewerCategory && (
+                                <p className="text-xs text-muted-foreground">
+                                  {capitalizeWords(review.reviewerCategory)}
+                                </p>
+                              )}
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <div className="flex items-center text-amber-500">
+                              {Array.from({ length: 5 }).map((_, i) => (
+                                <Star
+                                  key={i}
+                                  className={`h-3 w-3 ${
+                                    i < review.rating
+                                      ? "fill-amber-400 text-amber-400"
+                                      : "text-muted-foreground/30"
+                                  }`}
+                                />
+                              ))}
+                            </div>
+                            <span className="text-xs text-muted-foreground">
+                              {new Date(review.createdAt).toLocaleDateString("en-US", {
+                                month: "short",
+                                day: "numeric",
+                                year: "numeric",
+                              })}
+                            </span>
+                          </div>
+                        </div>
+                        {review.comment ? (
+                          <p className="mt-2 text-sm text-foreground/90 whitespace-pre-wrap">
+                            &ldquo;{capitalizeFirst(review.comment)}&rdquo;
+                          </p>
+                        ) : (
+                          <p className="mt-1.5 text-xs italic text-muted-foreground">Rating only</p>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </section>
+            )}
+
+            {isOwner && (
+              <section className="rounded-2xl border border-border/80 bg-card p-6 shadow-xs">
             {/* Header */}
             <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between mb-5">
               <div className="flex items-center gap-3">
@@ -1996,31 +2039,26 @@ export default function JobDetails({
             )}
           </section>
         )}
-        {!isOwner && job.client && viewerRole === "PROFESSIONAL" && (
-          <section className="mt-8 border-t border-border pt-6">
-            <div className="flex items-center justify-between mb-4">
+        {!isOwner && job.client && viewerRole === "PROFESSIONAL" && ownProposal && (
+          <section className="rounded-2xl border border-border/80 bg-card p-6 shadow-xs">
+            <div className="mb-4 flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <Briefcase className="h-5 w-5 text-primary" />
                 <div>
-                  <h2 className="text-lg font-bold tracking-tight text-foreground">
-                    {ownProposal
-                      ? ownProposal.origin === "CLIENT_HIRE"
-                        ? "Direct Hire Request from Client"
-                        : "Your Proposal"
-                      : "Send Your Proposal"}
+                  <h2 className="font-display text-base font-bold tracking-tight text-foreground">
+                    {ownProposal.origin === "CLIENT_HIRE"
+                      ? "Direct Hire Request from Client"
+                      : "Your Proposal"}
                   </h2>
-                  <p className="text-sm text-muted-foreground">
-                    {ownProposal
-                      ? "Review terms, negotiate, or access your project workroom"
-                      : "Submit your bid and let the client review your offer"}
+                  <p className="text-xs text-muted-foreground">
+                    Review terms, negotiate, or access your project workroom.
                   </p>
                 </div>
               </div>
             </div>
 
-            {ownProposal ? (
               <div
-                className={`rounded-2xl border bg-card p-5 shadow-soft transition-all ${
+                className={`rounded-xl border bg-background/60 p-5 transition-all ${
                   ownProposal.status === "ACCEPTED"
                     ? "border-emerald-500/40 bg-emerald-50/15 dark:bg-emerald-950/10"
                     : ownProposal.status === "REJECTED"
@@ -2331,156 +2369,212 @@ export default function JobDetails({
                   )}
                 </div>
               </div>
-            ) : (
-              <div className="rounded-2xl border border-border p-6 bg-card">
-                <p className="text-sm text-muted-foreground mb-4">
-                  Submit a proposal for this job. Include your price, delivery estimate, and a
-                  message for the client.
-                </p>
-                <Button
-                  size="lg"
-                  className="w-full"
-                  onClick={() => {
-                    const defaultPrice =
-                      job.timingType === "HOURLY"
-                        ? job.hourlyRate
-                        : job.budgetMin !== null && job.budgetMax !== null
-                          ? Math.round((job.budgetMin + job.budgetMax) / 2)
-                          : (job.budgetMax ?? job.budgetMin);
-                    setProposalPrice(String(defaultPrice ?? ""));
-                    setProposalHourlyRate(String(job.hourlyRate ?? ""));
-                    setProposalTotalJobHours(String(job.totalJobHours ?? ""));
-                    const daysLeft = daysUntilDeadline(job.deadline);
-                    setProposalDuration(
-                      daysLeft !== null ? `${daysLeft} day${daysLeft === 1 ? "" : "s"}` : "",
-                    );
-                    setProposalError(null);
-                    setShowProposalForm(true);
-                  }}
-                >
-                  Submit Proposal
-                </Button>
-              </div>
-            )}
           </section>
         )}
-        {/* Actions - Footer Section */}
-        <div className="mt-8 border-t border-border pt-6">
-          {job.client ? (
-            <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-              <div className="flex items-center gap-3">
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary/10 font-bold text-primary overflow-hidden">
-                  {job.client.avatar ? (
-                    <img
-                      src={job.client.avatar}
-                      alt={job.client.name}
-                      className="h-full w-full rounded-full object-cover"
-                    />
-                  ) : (
-                    <span>{job.client.name.charAt(0).toUpperCase()}</span>
-                  )}
+          </div>
+
+          {/* Right Sticky Sidebar: Job Summary, Proposal/Owner Actions & Client Info */}
+          <aside className="space-y-6 xl:sticky xl:top-20">
+            {/* Job Summary Card */}
+            <div className="rounded-2xl border border-border/80 bg-card p-5 shadow-xs">
+              <h2 className="font-display text-base font-bold tracking-tight text-foreground">
+                Job Details
+              </h2>
+              <dl className="mt-4 space-y-3 text-sm">
+                <div className="flex items-start justify-between gap-3 border-b border-border/50 pb-2.5">
+                  <dt className="text-xs text-muted-foreground">
+                    {job.timingType === "HOURLY" ? "Hourly Rate" : "Budget"}
+                  </dt>
+                  <dd className="text-right font-semibold text-foreground tabular-nums">
+                    {formatBudget(job)}
+                  </dd>
                 </div>
-                <div>
-                  <p className="text-xs text-muted-foreground">Posted by</p>
-                  {(job.client?.profileToken || (job.client?.id && Number(job.client.id) > 0)) ? (
-                    <Link
-                      href={`/client/${job.client.profileToken ?? job.client.id}`}
-                      className="group inline-flex items-center gap-1.5 font-semibold text-foreground hover:text-primary transition-colors"
-                    >
-                      <span className="underline-offset-4 group-hover:underline">
-                        {job.client.name}
-                      </span>
-                      <ExternalLink className="h-3.5 w-3.5 opacity-60 transition-opacity group-hover:opacity-100" />
-                    </Link>
+                <div className="flex items-center justify-between gap-3 border-b border-border/50 pb-2.5">
+                  <dt className="text-xs text-muted-foreground">Work Mode</dt>
+                  <dd className="font-medium text-foreground">
+                    {formatReadableLabel(job.workMode)}
+                  </dd>
+                </div>
+                <div className="flex items-start justify-between gap-3 border-b border-border/50 pb-2.5">
+                  <dt className="text-xs text-muted-foreground">Location</dt>
+                  <dd className="max-w-[190px] text-right font-medium text-foreground">
+                    {capitalizeWords(job.locationAddress || job.location || "Remote")}
+                  </dd>
+                </div>
+                {jobDateFormatted && (
+                  <div className="flex items-center justify-between gap-3 border-b border-border/50 pb-2.5">
+                    <dt className="text-xs text-muted-foreground">Preferred Date</dt>
+                    <dd className="font-medium text-foreground">{jobDateFormatted}</dd>
+                  </div>
+                )}
+                {deadlineFormatted && (
+                  <div className="flex items-center justify-between gap-3 border-b border-border/50 pb-2.5">
+                    <dt className="text-xs text-muted-foreground">Deadline</dt>
+                    <dd className={`font-medium ${isDeadlinePassed ? "text-destructive" : "text-foreground"}`}>
+                      {deadlineFormatted}
+                      {isDeadlinePassed && <span className="ml-1 text-xs">(Passed)</span>}
+                    </dd>
+                  </div>
+                )}
+                <div className="flex items-center justify-between gap-3">
+                  <dt className="text-xs text-muted-foreground">Status</dt>
+                  <dd className="font-medium text-foreground">
+                    {formatReadableLabel(job.status)}
+                  </dd>
+                </div>
+              </dl>
+            </div>
+
+            {/* Submit Proposal / Owner Actions */}
+            {!isOwner && job.client && viewerRole === "PROFESSIONAL" ? (
+              !ownProposal ? (
+                <div className="rounded-2xl border border-border/80 bg-card p-5 shadow-xs">
+                  <h2 className="font-display text-base font-bold tracking-tight text-foreground">
+                    Apply for This Job
+                  </h2>
+                  <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                    Submit your proposed quote, delivery timeline, and a tailored pitch for the client.
+                  </p>
+                  <Button
+                    size="default"
+                    className="mt-4 w-full font-semibold"
+                    disabled={job.status !== "OPEN"}
+                    onClick={openSubmitProposalModal}
+                  >
+                    <Send className="mr-1.5 h-4 w-4" />
+                    Submit Proposal
+                  </Button>
+                </div>
+              ) : null
+            ) : isOwner ? (
+              <div className="rounded-2xl border border-border/80 bg-card p-5 shadow-xs">
+                <h2 className="font-display text-base font-bold tracking-tight text-foreground">
+                  Manage Posting
+                </h2>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  This is your job posting.
+                </p>
+                <div className="mt-4 flex flex-col gap-2">
+                  {effectiveProjectId ? (
+                    <>
+                      <Button className="w-full" asChild>
+                        <Link href={`/project/${effectiveProjectRef}/tracking`}>Track Project</Link>
+                      </Button>
+                      {job.status === "CLOSED" && (
+                        <Button variant="outline" className="w-full" asChild>
+                          <Link href={`/project/${effectiveProjectRef}/tracking#project-feedback`}>
+                            Write Review
+                          </Link>
+                        </Button>
+                      )}
+                      {SHOW_DISPUTE_BUTTONS ? (
+                        <Button
+                          variant="outline"
+                          className="w-full text-destructive border-destructive/30 hover:bg-destructive/10"
+                          asChild
+                        >
+                          <Link href={`/project/${effectiveProjectRef}/tracking#project-dispute-center`}>
+                            <ShieldAlert className="h-4 w-4 mr-1.5" />
+                            Raise Dispute
+                          </Link>
+                        </Button>
+                      ) : null}
+                    </>
                   ) : (
-                    <p className="font-semibold text-foreground">{job.client.name}</p>
+                    job.status === "OPEN" && (
+                      <>
+                        <Button className="w-full" onClick={openFinder}>
+                          Find a professional
+                        </Button>
+                        <Button variant="outline" className="w-full" asChild>
+                          <a href={`/post-job?edit=${jobId}`}>Edit Job</a>
+                        </Button>
+                        <Button
+                          variant="destructive"
+                          className="w-full"
+                          onClick={() => setCloseJobConfirmOpen(true)}
+                        >
+                          Close Job
+                        </Button>
+                      </>
+                    )
+                  )}
+                  {job.status === "CLOSED" && (
+                    <Button
+                      className="w-full gap-1.5 bg-primary text-primary-foreground hover:bg-primary/90"
+                      onClick={() => {
+                        setReopenError(null);
+                        setReopenWorkDescription("");
+                        setReopenAmount("");
+                        setReopenJobConfirmOpen(true);
+                      }}
+                    >
+                      <RotateCcw className="h-4 w-4" />
+                      Reopen Job
+                    </Button>
+                  )}
+                  {job.status === "DRAFT" && (
+                    <Button className="w-full" asChild>
+                      <a href={`/post-job?edit=${jobId}`}>Publish Job</a>
+                    </Button>
                   )}
                 </div>
               </div>
-              {(job.client?.profileToken || (job.client?.id && Number(job.client.id) > 0)) ? (
-                <Button variant="outline" size="sm" asChild>
-                  <Link
-                    href={`/client/${job.client.profileToken ?? job.client.id}`}
-                    className="inline-flex items-center gap-1.5 font-medium"
-                  >
-                    View Client Profile
-                    <ExternalLink className="h-3.5 w-3.5" />
-                  </Link>
-                </Button>
-              ) : null}
-            </div>
-          ) : (
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-              <p className="font-medium text-muted-foreground">This is your job posting.</p>
-              {effectiveProjectId ? (
-                <div className="flex flex-wrap gap-2">
-                  <Button className="w-full sm:w-auto" asChild>
-                    <Link href={`/project/${effectiveProjectRef}/tracking`}>Track Project</Link>
-                  </Button>
-                  {job.status === "CLOSED" && (
-                    <Button variant="outline" className="w-full sm:w-auto" asChild>
-                      <Link href={`/project/${effectiveProjectRef}/tracking#project-feedback`}>
-                        Write Review
-                      </Link>
-                    </Button>
-                  )}
-                  {SHOW_DISPUTE_BUTTONS ? (
-                    <Button
-                      variant="outline"
-                      className="w-full sm:w-auto text-destructive border-destructive/30 hover:bg-destructive/10"
-                      asChild
-                    >
-                      <Link href={`/project/${effectiveProjectRef}/tracking#project-dispute-center`}>
-                        <ShieldAlert className="h-4 w-4 mr-1.5" />
-                        Raise Dispute
-                      </Link>
-                    </Button>
-                  ) : null}
+            ) : null}
+
+            {/* Client Profile Card */}
+            {job.client && (
+              <div className="rounded-2xl border border-border/80 bg-card p-5 shadow-xs">
+                <h2 className="font-display text-base font-bold tracking-tight text-foreground">
+                  Posted by
+                </h2>
+                <div className="mt-4 flex items-center gap-3">
+                  <div className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-primary/10 font-bold text-primary">
+                    {job.client.avatar ? (
+                      <img
+                        src={job.client.avatar}
+                        alt={job.client.name}
+                        className="h-full w-full object-cover"
+                      />
+                    ) : (
+                      <span>{job.client.name.charAt(0).toUpperCase()}</span>
+                    )}
+                  </div>
+                  <div className="min-w-0">
+                    <p className="truncate font-semibold text-sm text-foreground">
+                      {capitalizeWords(job.client.name)}
+                    </p>
+                    {job.client.rating > 0 && clientReviewCount > 0 ? (
+                      <p className="mt-0.5 inline-flex items-center gap-1 text-xs text-muted-foreground tabular-nums">
+                        <Star className="h-3 w-3 fill-amber-400 text-amber-500" />
+                        <span className="font-semibold text-foreground">
+                          {job.client.rating.toFixed(1)}
+                        </span>
+                        <span>({clientReviewCount} reviews)</span>
+                      </p>
+                    ) : (
+                      <p className="mt-0.5 text-xs text-muted-foreground">
+                        New client · No ratings yet
+                      </p>
+                    )}
+                  </div>
                 </div>
-              ) : (
-                job.status === "OPEN" && (
-                  <>
-                    <Button className="w-full sm:w-auto" onClick={openFinder}>
-                      Find a professional
-                    </Button>
-                    <Button variant="outline" asChild>
-                      <a href={`/post-job?edit=${jobId}`} className="w-full sm:w-auto">
-                        Edit Job
-                      </a>
-                    </Button>
-                    <Button
-                      variant="destructive"
-                      className="w-full sm:w-auto"
-                      onClick={() => setCloseJobConfirmOpen(true)}
+                {(job.client?.profileToken || (job.client?.id && Number(job.client.id) > 0)) && (
+                  <Button variant="outline" size="sm" asChild className="mt-4 w-full">
+                    <Link
+                      href={`/client/${job.client.profileToken ?? job.client.id}`}
+                      className="inline-flex items-center justify-center gap-1.5 font-medium"
                     >
-                      Close Job
-                    </Button>
-                  </>
-                )
-              )}
-              {job.status === "CLOSED" && (
-                <Button
-                  className="w-full sm:w-auto gap-1.5 bg-primary text-primary-foreground hover:bg-primary/90"
-                  onClick={() => {
-                    setReopenError(null);
-                    setReopenWorkDescription("");
-                    setReopenAmount("");
-                    setReopenJobConfirmOpen(true);
-                  }}
-                >
-                  <RotateCcw className="h-4 w-4" />
-                  Reopen Job
-                </Button>
-              )}
-              {job.status === "DRAFT" && (
-                <Button className="w-full sm:w-auto" asChild>
-                  <a href={`/post-job?edit=${jobId}`}>Publish Job</a>
-                </Button>
-              )}
-            </div>
-          )}
+                      View Client Profile
+                      <ExternalLink className="h-3.5 w-3.5" />
+                    </Link>
+                  </Button>
+                )}
+              </div>
+            )}
+          </aside>
         </div>
-      </article>
+      </div>
       <Dialog
         open={showProposalForm}
         onOpenChange={(open) => {
@@ -2628,7 +2722,10 @@ export default function JobDetails({
       <Dialog
         open={acceptedProjectId !== null}
         onOpenChange={(open) => {
-          if (!open) setAcceptedProjectId(null);
+          if (!open) {
+            setAcceptedProjectId(null);
+            setAcceptedProjectToken(null);
+          }
         }}
       >
         <DialogContent className="max-w-md">
@@ -2655,7 +2752,9 @@ export default function JobDetails({
                 </Button>
                 <Button
                   onClick={() => {
-                    if (acceptedProjectId !== null) router.push(`/project/${acceptedProjectId}`);
+                    if (acceptedProjectId !== null) {
+                      router.push(`/project/${acceptedProjectToken ?? acceptedProjectId}/tracking`);
+                    }
                   }}
                 >
                   View Project Workroom
@@ -2668,7 +2767,9 @@ export default function JobDetails({
                 </Button>
                 <Button
                   onClick={() => {
-                    if (acceptedProjectId !== null) router.push(`/project/${acceptedProjectId}`);
+                    if (acceptedProjectId !== null) {
+                      router.push(`/project/${acceptedProjectToken ?? acceptedProjectId}/tracking`);
+                    }
                   }}
                 >
                   View Project &amp; Escrow

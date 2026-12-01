@@ -207,27 +207,7 @@ export type InvoiceParty = {
   address?: string | null;
 };
 
-export function InvoiceDocument({
-  invoiceNumber,
-  issuedAt,
-  status,
-  description,
-  from,
-  billedTo,
-  paidTo,
-  grossAmount,
-  commissionAmount,
-  netAmount,
-  grossLabel = "Amount",
-  feeLabel = "Platform commission",
-  netLabel = "Total Amount",
-  lineDescription = "Gross payment collected from client",
-  note,
-  currency,
-  paymentReference,
-  jobTitle,
-  showCommission = false,
-}: {
+export type InvoiceProps = {
   invoiceNumber: string;
   issuedAt: Date;
   status: string;
@@ -247,12 +227,33 @@ export function InvoiceDocument({
   paymentReference?: string | null;
   jobTitle?: string;
   showCommission?: boolean;
-}) {
+};
+
+export function InvoicePage({
+  invoiceNumber,
+  issuedAt,
+  status,
+  description,
+  from,
+  billedTo,
+  paidTo,
+  grossAmount,
+  commissionAmount,
+  netAmount,
+  grossLabel = "Amount",
+  feeLabel = "Platform commission",
+  netLabel = "Total Amount",
+  lineDescription = "Gross payment collected from client",
+  note,
+  currency,
+  paymentReference,
+  jobTitle,
+  showCommission = false,
+}: InvoiceProps) {
   const money = (amount?: number | null) => `${currency} ${(amount ?? 0).toLocaleString("en-IN")}`;
   const brandLogo = getBrandLogoBase64();
 
   return (
-    <Document title={`Invoice ${invoiceNumber}`}>
       <Page size="A4" style={styles.page}>
         <View style={styles.topRow}>
           <View>
@@ -380,6 +381,29 @@ export function InvoiceDocument({
           />
         </View>
       </Page>
+  );
+}
+
+export function InvoiceDocument(props: InvoiceProps) {
+  return (
+    <Document title={`Invoice ${props.invoiceNumber}`}>
+      <InvoicePage {...props} />
+    </Document>
+  );
+}
+
+export function MultiInvoiceDocument({
+  invoices,
+  title = "Klick-Pro Invoices & Settlement Receipts",
+}: {
+  invoices: InvoiceProps[];
+  title?: string;
+}) {
+  return (
+    <Document title={title} author="Klick-Pro">
+      {invoices.map((invoice, index) => (
+        <InvoicePage key={`${invoice.invoiceNumber}-${index}`} {...invoice} />
+      ))}
     </Document>
   );
 }

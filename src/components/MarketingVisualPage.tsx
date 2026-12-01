@@ -42,6 +42,7 @@ import { getAllStates, getDistrictsByState } from "@/lib/india-locations";
 
 type ServiceJob = {
   id: number;
+  jobToken?: string;
   title: string | null;
   description: string | null;
   category: string | null;
@@ -657,7 +658,7 @@ function ServicesJobsSection({ cmsMode }: { cmsMode: boolean }) {
                 {filteredJobs.map((job) => (
                   <Link
                     key={job.id}
-                    href={`/job/${job.id}`}
+                    href={`/job/${job.jobToken ?? job.id}`}
                     className="rounded-2xl border border-border bg-card p-5 shadow-soft transition hover:-translate-y-0.5 hover:shadow-card"
                   >
                     <p className="text-xs font-semibold uppercase tracking-wide text-primary">

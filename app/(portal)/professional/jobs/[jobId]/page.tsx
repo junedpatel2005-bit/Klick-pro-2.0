@@ -35,6 +35,9 @@ export default async function ProfessionalJobsPage({
         }
       }
     }
+    if (/^\d+$/.test(jobId)) {
+      redirect(`/professional/jobs/${encryptRouteToken("job", numJobId)}`);
+    }
   }
 
   return <JobDetails initialViewerRole="PROFESSIONAL" />;

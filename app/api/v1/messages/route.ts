@@ -71,6 +71,7 @@ export async function GET(request: NextRequest) {
             ...(session.role === "CLIENT"
               ? { clientId: session.userId }
               : { professionalId: session.userId }),
+            status: { notIn: ["COMPLETED", "CLOSED", "CANCELLED"] },
           },
           include: {
             job: { select: { id: true, title: true, category: true } },
@@ -244,6 +245,7 @@ export async function GET(request: NextRequest) {
 
   type ContactRowItem = {
     id: number;
+    userToken: string;
     conversationKey: string;
     name: string;
     firstName: string;
@@ -296,6 +298,7 @@ export async function GET(request: NextRequest) {
       );
       contactRows.push({
         id: contact.id,
+        userToken: encryptRouteToken("user", contact.id),
         conversationKey: `user_${contact.id}`,
         name:
           `${contact.firstName} ${contact.lastName}`.trim() ||
@@ -337,11 +340,6 @@ export async function GET(request: NextRequest) {
             ((item.userAId === session.userId && item.userBId === partner.id) ||
               (item.userAId === partner.id && item.userBId === session.userId)) &&
             item.job === p.job?.title,
-        ) ??
-        conversations.find(
-          (item) =>
-            (item.userAId === session.userId && item.userBId === partner.id) ||
-            (item.userAId === partner.id && item.userBId === session.userId),
         );
 
       const projectSummary = {
@@ -360,6 +358,7 @@ export async function GET(request: NextRequest) {
 
       contactRows.push({
         id: partner.id,
+        userToken: encryptRouteToken("user", partner.id),
         conversationKey: `project_${p.id}`,
         name:
           `${partner.firstName} ${partner.lastName}`.trim() ||
@@ -381,9 +380,9 @@ export async function GET(request: NextRequest) {
       });
     }
 
-    // Also include contacts without projects (e.g. Official Support or direct messages)
+    // Include Official Support (Admin) conversations even without an active project
     for (const contact of contacts) {
-      if (!partnerIdsWithProjects.has(contact.id) || contact.role === "ADMIN") {
+      if (contact.role === "ADMIN") {
         const isContactAdmin = contact.role === "ADMIN";
         const conversation = conversations.find(
           (item) =>
@@ -392,6 +391,7 @@ export async function GET(request: NextRequest) {
         );
         contactRows.push({
           id: contact.id,
+          userToken: encryptRouteToken("user", contact.id),
           conversationKey: `user_${contact.id}`,
           name: isContactAdmin
             ? "KLICK-PRO Official Support"

@@ -1,50 +1,79 @@
 import "server-only";
-import { createCipheriv, createDecipheriv, createHash, createHmac } from "node:crypto";
+import {
+  createCipheriv,
+  createDecipheriv,
+  createHash,
+  createHmac,
+  timingSafeEqual,
+} from "node:crypto";
 
 export type RouteEntityType = "user" | "pro" | "client" | "job" | "project";
 
-const TOKEN_PREFIX = "enc_";
+const LEGACY_PREFIX = "enc_";
+const TOKEN_VERSION = 0x02;
+const ENTITY_CODES: Record<RouteEntityType, number> = {
+  user: 1,
+  pro: 2,
+  client: 3,
+  job: 4,
+  project: 5,
+};
+const CODE_TO_ENTITY: Record<number, RouteEntityType> = {
+  1: "user",
+  2: "pro",
+  3: "client",
+  4: "job",
+  5: "project",
+};
 
-function getCipherKey(): Buffer {
-  const secret =
+function getRouteSecret(): string {
+  return (
     process.env.AUTH_SECRET?.trim() ||
     process.env.OAUTH_STATE_SECRET?.trim() ||
-    "klick-pro-dev-route-cipher-key";
-  return createHash("sha256").update(`kp-route-key:${secret}`).digest();
+    "klick-pro-dev-route-cipher-key"
+  );
+}
+
+function getCipherKey(): Buffer {
+  return createHash("sha256").update(`kp-route-key:${getRouteSecret()}`).digest();
+}
+
+function getSivEncKey(): Buffer {
+  return createHash("sha256").update(`kp-siv-enc:${getRouteSecret()}`).digest();
+}
+
+function getSivMacKey(): Buffer {
+  return createHash("sha256").update(`kp-siv-mac:${getRouteSecret()}`).digest();
 }
 
 /**
  * Encrypts an internal integer primary key into a deterministic, URL-safe,
- * authenticated AES-256-GCM token (`enc_...`) bound to its entity type so raw
- * database/user IDs are never exposed in browser URLs or emails.
+ * authenticated 27-character opaque token bound to its entity type so raw
+ * database/user IDs and encryption prefixes are never exposed in browser URLs.
  */
 export function encryptRouteToken(type: RouteEntityType, id: number): string {
-  if (!Number.isSafeInteger(id) || id <= 0) {
+  if (!Number.isSafeInteger(id) || id <= 0 || id > 0xffff_ffff_ffff) {
     throw new Error(`Invalid ${type} id for route encryption.`);
   }
-  const key = getCipherKey();
-  const iv = createHmac("sha256", key).update(`kp-iv:${type}:${id}`).digest().subarray(0, 12);
-  const cipher = createCipheriv("aes-256-gcm", key, iv);
-  const payload = Buffer.from(`kp1:${type}:${id}`, "utf8");
-  const encrypted = Buffer.concat([cipher.update(payload), cipher.final()]);
-  const tag = cipher.getAuthTag();
-  return `${TOKEN_PREFIX}${Buffer.concat([iv, tag, encrypted]).toString("base64url")}`;
+  const plaintext = Buffer.alloc(8);
+  plaintext[0] = TOKEN_VERSION;
+  plaintext[1] = ENTITY_CODES[type];
+  plaintext.writeUIntBE(id, 2, 6);
+
+  const mac12 = createHmac("sha256", getSivMacKey()).update(plaintext).digest().subarray(0, 12);
+  const iv16 = Buffer.concat([mac12, Buffer.alloc(4)]);
+  const cipher = createCipheriv("aes-256-ctr", getSivEncKey(), iv16);
+  const ciphertext8 = Buffer.concat([cipher.update(plaintext), cipher.final()]);
+
+  return Buffer.concat([mac12, ciphertext8]).toString("base64url");
 }
 
-/**
- * Verifies and decrypts an `enc_...` route token for the expected entity type.
- * Returns null if invalid, tampered, or belonging to a different entity type.
- */
-export function decryptRouteToken(
-  raw: string | null | undefined,
+function decryptLegacyToken(
+  trimmed: string,
   expectedType?: RouteEntityType,
 ): number | null {
-  if (!raw || typeof raw !== "string") return null;
-  const trimmed = raw.trim();
-  if (!trimmed.startsWith(TOKEN_PREFIX)) return null;
-
   try {
-    const buf = Buffer.from(trimmed.slice(TOKEN_PREFIX.length), "base64url");
+    const buf = Buffer.from(trimmed.slice(LEGACY_PREFIX.length), "base64url");
     if (buf.length < 12 + 16 + 3) return null;
     const iv = buf.subarray(0, 12);
     const tag = buf.subarray(12, 28);
@@ -56,10 +85,51 @@ export function decryptRouteToken(
     if (!match) return null;
     const [, tokenType, idStr] = match;
     if (expectedType && tokenType !== expectedType) {
-      // Allow "user" tokens only when explicitly expected as "user", strict otherwise
       return null;
     }
     const parsedId = Number(idStr);
+    return Number.isSafeInteger(parsedId) && parsedId > 0 ? parsedId : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Verifies and decrypts an opaque route token (or legacy `enc_...` token)
+ * for the expected entity type. Returns null if invalid, tampered, or mismatched.
+ */
+export function decryptRouteToken(
+  raw: string | null | undefined,
+  expectedType?: RouteEntityType,
+): number | null {
+  if (!raw || typeof raw !== "string") return null;
+  const trimmed = raw.trim();
+  if (trimmed.startsWith(LEGACY_PREFIX)) {
+    return decryptLegacyToken(trimmed, expectedType);
+  }
+  if (!/^[A-Za-z0-9_-]{27}$/.test(trimmed)) return null;
+
+  try {
+    const buf = Buffer.from(trimmed, "base64url");
+    if (buf.length !== 20) return null;
+    const mac12 = buf.subarray(0, 12);
+    const ciphertext8 = buf.subarray(12);
+    const iv16 = Buffer.concat([mac12, Buffer.alloc(4)]);
+    const decipher = createDecipheriv("aes-256-ctr", getSivEncKey(), iv16);
+    const plaintext = Buffer.concat([decipher.update(ciphertext8), decipher.final()]);
+    const expectedMac12 = createHmac("sha256", getSivMacKey())
+      .update(plaintext)
+      .digest()
+      .subarray(0, 12);
+    if (!timingSafeEqual(mac12, expectedMac12)) return null;
+    if (plaintext[0] !== TOKEN_VERSION) return null;
+
+    const tokenType = CODE_TO_ENTITY[plaintext[1] ?? 0];
+    if (!tokenType) return null;
+    if (expectedType && tokenType !== expectedType) {
+      return null;
+    }
+    const parsedId = plaintext.readUIntBE(2, 6);
     return Number.isSafeInteger(parsedId) && parsedId > 0 ? parsedId : null;
   } catch {
     return null;

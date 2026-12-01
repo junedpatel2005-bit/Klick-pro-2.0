@@ -16,7 +16,7 @@ import {
   Send,
   ShieldCheck,
 } from "lucide-react";
-import { capitalizeFirst, formatReadableLabel } from "@/lib/utils";
+import { capitalizeFirst, capitalizeWords, formatReadableLabel } from "@/lib/utils";
 
 export type ContactProject = {
   id: number;
@@ -34,6 +34,7 @@ export type ContactProject = {
 
 export type Contact = {
   id: number;
+  userToken?: string;
   conversationKey: string;
   name: string;
   firstName: string;
@@ -403,7 +404,7 @@ function MessagesWorkspaceInner({ admin = false }: { admin?: boolean }) {
       if (data.conversationId) {
         setContacts((current) =>
           current.map((c) =>
-            c.id === selected.id
+            c.conversationKey === selected.conversationKey
               ? { ...c, conversationId: data.conversationId!, lastMessage: data.message! }
               : c,
           ),
@@ -528,11 +529,13 @@ function MessagesWorkspaceInner({ admin = false }: { admin?: boolean }) {
                 const isSelected =
                   selected?.conversationKey === contact.conversationKey ||
                   (!selected && contact.conversationKey === visibleContacts[0]?.conversationKey);
-                const primaryTitle =
-                  contact.projectTitle ||
-                  (contact.isAdminTeam ? "KLICK-PRO Support" : contact.name);
+                const primaryTitle = contact.projectTitle
+                  ? capitalizeWords(contact.projectTitle)
+                  : contact.isAdminTeam
+                    ? "KLICK-PRO Support"
+                    : capitalizeWords(contact.name);
                 const collaboratorName = contact.projectTitle
-                  ? contact.name
+                  ? capitalizeWords(contact.name)
                   : contact.isAdminTeam
                     ? "Official Support"
                     : contact.email || "Direct Chat";
@@ -714,34 +717,65 @@ function MessagesWorkspaceInner({ admin = false }: { admin?: boolean }) {
                   </div>
 
                   <div className="min-w-0">
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <p className={`truncate text-sm font-bold ${admin ? "text-slate-900" : "text-foreground"}`}>
-                        {selected.name}
+                        {currentProject && !isSelectedAdmin
+                          ? capitalizeWords(currentProject.title)
+                          : capitalizeWords(selected.name)}
                       </p>
-                      <span
-                        className={`rounded-full px-2 py-0.5 text-[10px] font-semibold border ${
-                          admin
-                            ? selected.role === "PROFESSIONAL"
-                              ? "bg-indigo-50 text-indigo-700 border-indigo-200"
-                              : "bg-sky-50 text-sky-700 border-sky-200"
-                            : isSelectedAdmin
-                              ? "bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 border-indigo-200 dark:border-indigo-800"
-                              : selected.role === "PROFESSIONAL"
-                                ? "bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border-indigo-500/20"
-                                : "bg-sky-500/10 text-sky-600 dark:text-sky-400 border-sky-500/20"
-                        }`}
-                      >
-                        {isSelectedAdmin
-                          ? "Official Support"
-                          : selected.role === "PROFESSIONAL"
-                            ? "Professional"
-                            : "Client"}
-                      </span>
+                      {currentProject && !isSelectedAdmin ? (
+                        <span
+                          className={`rounded-full border px-2 py-0.5 text-[10px] font-semibold ${projectStatusColor(currentProject.status, admin)}`}
+                        >
+                          {formatProjectStatus(currentProject.status)}
+                        </span>
+                      ) : (
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[10px] font-semibold border ${
+                            admin
+                              ? selected.role === "PROFESSIONAL"
+                                ? "bg-indigo-50 text-indigo-700 border-indigo-200"
+                                : "bg-sky-50 text-sky-700 border-sky-200"
+                              : isSelectedAdmin
+                                ? "bg-indigo-500/15 text-indigo-600 dark:text-indigo-400 border-indigo-200 dark:border-indigo-800"
+                                : selected.role === "PROFESSIONAL"
+                                  ? "bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border-indigo-500/20"
+                                  : "bg-sky-500/10 text-sky-600 dark:text-sky-400 border-sky-500/20"
+                          }`}
+                        >
+                          {isSelectedAdmin
+                            ? "Official Support"
+                            : selected.role === "PROFESSIONAL"
+                              ? "Professional"
+                              : "Client"}
+                        </span>
+                      )}
                     </div>
 
-                    <div className="flex items-center gap-1.5 text-xs text-muted-foreground mt-0.5">
-                      <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 inline-block animate-pulse" />
-                      <span className="text-[11px] font-medium text-emerald-600 dark:text-emerald-400">Active</span>
+                    <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground mt-0.5">
+                      {currentProject && !isSelectedAdmin ? (
+                        <>
+                          <span className="truncate max-w-[220px] text-xs font-medium text-muted-foreground">
+                            {capitalizeWords(selected.name)}
+                          </span>
+                          <span
+                            className={`rounded px-1.5 py-0.2 text-[9px] font-semibold border ${
+                              selected.role === "PROFESSIONAL"
+                                ? "bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border-indigo-500/20"
+                                : "bg-sky-500/10 text-sky-600 dark:text-sky-400 border-sky-500/20"
+                            }`}
+                          >
+                            {selected.role === "PROFESSIONAL" ? "Professional" : "Client"}
+                          </span>
+                        </>
+                      ) : (
+                        <>
+                          <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 inline-block" />
+                          <span className="text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
+                            Active
+                          </span>
+                        </>
+                      )}
                       {admin && selected.email && (
                         <>
                           <span className="text-slate-300">•</span>
@@ -768,7 +802,7 @@ function MessagesWorkspaceInner({ admin = false }: { admin?: boolean }) {
                   )}
                   {admin && (
                     <Link
-                      href={`/admin/users/${selected.id}`}
+                      href={`/admin/users/${selected.userToken ?? selected.id}`}
                       className="inline-flex items-center gap-1 rounded-xl border border-indigo-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-50 transition"
                     >
                       Profile <ExternalLink className="h-3 w-3" />
@@ -886,7 +920,9 @@ function MessagesWorkspaceInner({ admin = false }: { admin?: boolean }) {
                     <h3
                       className={`text-base font-bold ${admin ? "text-slate-900" : "text-foreground"}`}
                     >
-                      Connected with {selected.name}
+                      {currentProject && !admin
+                        ? capitalizeWords(currentProject.title)
+                        : `Connected with ${capitalizeWords(selected.name)}`}
                     </h3>
                     <p
                       className={`mt-1 text-xs ${admin ? "text-slate-500" : "text-muted-foreground"}`}
@@ -894,7 +930,7 @@ function MessagesWorkspaceInner({ admin = false }: { admin?: boolean }) {
                       {admin
                         ? "Send an official support message to this user below."
                         : currentProject
-                          ? "Collaborating on active project"
+                          ? `${selected.role === "PROFESSIONAL" ? "Professional" : "Client"}: ${capitalizeWords(selected.name)}`
                           : "Start the conversation"}
                     </p>
 
@@ -929,7 +965,7 @@ function MessagesWorkspaceInner({ admin = false }: { admin?: boolean }) {
                         <p
                           className={`mt-1.5 font-bold text-sm ${admin ? "text-slate-900" : "text-foreground"}`}
                         >
-                          {currentProject.title}
+                          {capitalizeWords(currentProject.title)}
                         </p>
                         <div className="mt-3 flex items-center justify-between border-t border-slate-100 pt-2 text-xs">
                           <span className="text-slate-500">

@@ -234,7 +234,7 @@ async function buildSearchWhere(filter: ProfessionalDiscoveryFilter) {
   }
 
   if (filter.availability) {
-    where.availabilityStatus = filter.availability;
+    where.availabilityStatus = { equals: filter.availability, mode: "insensitive" };
   }
 
   if (typeof filter.minRating === "number") {
@@ -308,12 +308,15 @@ function toPublicProfessional(
     professionalLongitude: number | null;
   },
   distanceKm: number | null,
+  actualReviewStats?: { rating: number; reviewCount: number },
 ): ProfessionalDiscoveryResult {
   const cityPoint = getCityCoordinates(professional.professionalCity) ?? undefined;
   const basePoint =
     professional.professionalLatitude !== null && professional.professionalLongitude !== null
       ? { lat: professional.professionalLatitude, lng: professional.professionalLongitude }
       : cityPoint;
+  const resolvedRating = actualReviewStats ? actualReviewStats.rating : 0;
+  const resolvedReviewCount = actualReviewStats ? actualReviewStats.reviewCount : 0;
   return {
     id: String(professional.id),
     profileToken: encryptRouteToken("pro", professional.id),
@@ -321,8 +324,8 @@ function toPublicProfessional(
     title: professional.professionalCategory ?? "Professional",
     avatarUrl: professional.avatarUrl,
     verified: professional.isVerified,
-    rating: professional.averageRating,
-    reviewCount: professional.reviewCount,
+    rating: resolvedRating,
+    reviewCount: resolvedReviewCount,
     hourlyRate: professional.hourlyRate,
     location: professional.professionalDistrict
       ? `${professional.professionalDistrict}, ${professional.professionalState ?? ""}`.replace(
@@ -535,6 +538,25 @@ export async function searchProfessionals(filter: ProfessionalDiscoveryFilter) {
     pagedProfessionals = professionals.slice(0, limit);
   }
 
+  const proIds = pagedProfessionals.map((p) => p.id);
+  const reviewAggs = proIds.length
+    ? await db.projectReview.groupBy({
+        by: ["professionalId"],
+        where: { professionalId: { in: proIds }, rating: { not: null } },
+        _avg: { rating: true },
+        _count: { _all: true },
+      })
+    : [];
+  const reviewStatsByProId = new Map(
+    reviewAggs.map((row) => [
+      row.professionalId,
+      {
+        rating: Number((row._avg.rating ?? 0).toFixed(1)),
+        reviewCount: row._count._all,
+      },
+    ]),
+  );
+
   const results = pagedProfessionals.map((professional) => {
     const distance =
       distanceFilteredResults?.find((item) => item.professional.id === professional.id)?.distance ??
@@ -543,6 +565,7 @@ export async function searchProfessionals(filter: ProfessionalDiscoveryFilter) {
     return toPublicProfessional(
       professional,
       typeof distance === "number" && Number.isFinite(distance) ? distance : null,
+      reviewStatsByProId.get(professional.id),
     );
   });
 

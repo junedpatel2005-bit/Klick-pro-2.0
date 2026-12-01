@@ -2,6 +2,7 @@ import "server-only";
 import { db } from "@/lib/db";
 import { notifyContractAwarded, notifyUsers } from "@/lib/marketplace-notifications";
 import { emitRealtimeProjectUpdate, emitRealtimeProposalNew } from "@/lib/realtime";
+import { buildEncryptedAppPath, encryptRouteToken } from "@/lib/secure-link";
 
 type Actor = { userId: number; role: "CLIENT" | "PROFESSIONAL" };
 type CounterInput = {
@@ -16,7 +17,10 @@ type ActionResult =
   | { error: string; status: number }
   | { ok: true; status: "REJECTED" }
   | { ok: true; request: Awaited<ReturnType<typeof db.projectRequest.update>> }
-  | { ok: true; project: Awaited<ReturnType<typeof db.projectTracking.create>> };
+  | {
+      ok: true;
+      project: Awaited<ReturnType<typeof db.projectTracking.create>> & { projectToken: string };
+    };
 
 export function determineLastActorRole(
   origin: string,
@@ -81,7 +85,7 @@ export async function respondToProjectRequest(
       type: "REQUEST_DECLINED",
       title: `${job?.title ?? "Project"} · Request Declined`,
       description: `Your request for ${job?.title ?? "the job"} was declined.`,
-      href: `/job/${hireRequest.jobId}`,
+      href: buildEncryptedAppPath("job", hireRequest.jobId),
     });
     emitRealtimeProposalNew([hireRequest.clientId, hireRequest.professionalId], {
       jobId: hireRequest.jobId,
@@ -163,7 +167,7 @@ export async function respondToProjectRequest(
       type: "REQUEST_COUNTERED",
       title: `${job?.title ?? "Project"} · New Counter-Offer`,
       description: `New terms proposed for ${job?.title ?? "the job"}: ₹${bidAmount.toLocaleString()}.`,
-      href: `/job/${hireRequest.jobId}`,
+      href: buildEncryptedAppPath("job", hireRequest.jobId),
     });
     emitRealtimeProposalNew([hireRequest.clientId, hireRequest.professionalId], {
       jobId: hireRequest.jobId,
@@ -310,7 +314,13 @@ export async function respondToProjectRequest(
     projectId: tracking.id,
   });
 
-  return { ok: true, project: tracking };
+  return {
+    ok: true,
+    project: {
+      ...tracking,
+      projectToken: encryptRouteToken("project", tracking.id),
+    },
+  };
 }
 
 /**

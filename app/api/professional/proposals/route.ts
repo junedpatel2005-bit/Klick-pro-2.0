@@ -9,7 +9,7 @@ import {
 } from "@/lib/marketplace-notifications";
 import { attachLastActorRole } from "@/lib/project-request-actions";
 import { emitRealtimeProposalNew } from "@/lib/realtime";
-import { resolveRouteEntityId } from "@/lib/secure-link";
+import { encryptRouteToken, resolveRouteEntityId } from "@/lib/secure-link";
 
 const proposalSchema = z.object({
   jobId: z.number().int().positive(),
@@ -60,6 +60,7 @@ export async function GET(request: NextRequest) {
       proposal: proposalWithActor ?? null,
       negotiation,
       projectId: project?.id ?? null,
+      projectToken: project?.id ? encryptRouteToken("project", project.id) : null,
     });
   } catch {
     return NextResponse.json({ error: "Unable to load your proposal." }, { status: 500 });

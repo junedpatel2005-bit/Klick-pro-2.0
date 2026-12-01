@@ -9,6 +9,7 @@ import {
 import { pdfResponse, renderReportPdf } from "@/lib/reports/pdf/render";
 import { resolveRouteEntityId } from "@/lib/secure-link";
 import { formatProjectPdfFilename } from "@/lib/utils";
+import { isCommissionEnabled } from "@/lib/platform-settings";
 
 export const runtime = "nodejs";
 
@@ -166,12 +167,15 @@ export async function GET(
     }),
   ]);
 
-  const disputeMessages = dispute
-    ? await db.projectDisputeMessage.findMany({
-        where: { disputeId: dispute.id },
-        orderBy: { createdAt: "asc" },
-      })
-    : [];
+  const [commissionEnabled, disputeMessages] = await Promise.all([
+    isCommissionEnabled(),
+    dispute
+      ? db.projectDisputeMessage.findMany({
+          where: { disputeId: dispute.id },
+          orderBy: { createdAt: "asc" },
+        })
+      : Promise.resolve([]),
+  ]);
 
   const clientName = fullName(project.client);
   const professionalName = fullName(project.professional);
@@ -358,7 +362,7 @@ export async function GET(
                 label: "Professional payout",
                 value: formatMoney(item.professionalPayoutAmount, item.currency),
               },
-              ...(item.adminNetAmount > 0
+              ...(commissionEnabled && item.adminNetAmount > 0
                 ? [{ label: "Platform amount", value: formatMoney(item.adminNetAmount, item.currency) }]
                 : []),
             ]
@@ -369,7 +373,7 @@ export async function GET(
                   label: "Milestone amount",
                   value: formatMoney(item.baseAmount, item.currency),
                 },
-                ...(item.clientFeeAmount > 0
+                ...(commissionEnabled && item.clientFeeAmount > 0
                   ? [{ label: "Client service fee", value: formatMoney(item.clientFeeAmount, item.currency) }]
                   : []),
               ]
@@ -378,12 +382,15 @@ export async function GET(
                   label: "Client milestone payment",
                   value: formatMoney(item.baseAmount, item.currency),
                 },
-                ...(item.commissionAmount > 0
+                ...(commissionEnabled && item.commissionAmount > 0
                   ? [{ label: "Platform commission", value: formatMoney(item.commissionAmount, item.currency) }]
                   : []),
                 {
                   label: "Net earnings",
-                  value: formatMoney(item.professionalPayoutAmount, item.currency),
+                  value: formatMoney(
+                    commissionEnabled ? item.professionalPayoutAmount : item.baseAmount,
+                    item.currency,
+                  ),
                 },
               ];
       return {

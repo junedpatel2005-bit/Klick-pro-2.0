@@ -42,6 +42,7 @@ import { CmsPageProvider, CmsText, type PageTextsMap } from "@/components/cms/Cm
 
 type HomeJob = {
   id: number;
+  jobToken?: string;
   title: string | null;
   category: string | null;
   description: string | null;
@@ -1054,7 +1055,7 @@ export default function ProfessionalHome({
                   {jobs.slice(0, 4).map((job) => (
                     <Link
                       key={job.id}
-                      href={`/professional/job/${job.id}`}
+                      href={`/professional/job/${job.jobToken ?? job.id}`}
                       className="group flex min-h-60 flex-col rounded-2xl border border-slate-200/80 bg-white p-5 shadow-soft hover:shadow-md hover:border-blue-400 transition"
                     >
                       <p className="text-xs font-semibold uppercase tracking-wider text-blue-600">
