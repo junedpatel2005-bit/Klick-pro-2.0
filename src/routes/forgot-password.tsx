@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ClipboardEvent, FormEvent, KeyboardEvent, useRef, useState } from "react";
+import { ClipboardEvent, FormEvent, KeyboardEvent, useEffect, useRef, useState } from "react";
 import { ArrowRight, Loader2 } from "lucide-react";
 import { AuthLayout } from "@/components/AuthLayout";
 import { Button } from "@/components/ui/button";
@@ -21,19 +21,26 @@ function EmailTab() {
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
 
+  useEffect(() => {
+    const emailParam = new URLSearchParams(window.location.search).get("email")?.trim();
+    if (emailParam) {
+      setEmail(emailParam);
+    }
+  }, []);
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (pending) return;
 
     const trimmed = email.trim();
     if (!trimmed) {
-      setFieldError("Email is required.");
-      setError("Please enter your email.");
+      setFieldError("Please enter your email.");
+      setError(null);
       return;
     }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
       setFieldError("Enter a valid email.");
-      setError("Enter a valid email.");
+      setError(null);
       return;
     }
 

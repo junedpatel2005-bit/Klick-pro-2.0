@@ -13,6 +13,7 @@ import { FullPageLogoLoader } from "@/components/FullPageLogoLoader";
 import { LegalConsentDialog, LegalDocumentDialog } from "@/components/LegalDocumentDialog";
 import { invalidateCurrentUser } from "@/lib/current-user";
 import { isValidEmailFormat } from "@/lib/email-validation";
+import { buildGoogleOAuthStartUrl, sanitizeAuthNextPath } from "@/lib/google-auth-client";
 import type { LegalDocumentKey } from "@/lib/legal-content";
 
 function SignupContent() {
@@ -38,6 +39,8 @@ function SignupContent() {
   const [pendingConsentMode, setPendingConsentMode] = useState<"email" | "google" | null>(null);
   const [emailCheckStatus, setEmailCheckStatus] = useState<"idle" | "checking" | "valid" | "invalid">("idle");
   const oauthError = searchParams.get("oauthError");
+  const oauthEmail = searchParams.get("email")?.trim() || null;
+  const nextPath = sanitizeAuthNextPath(searchParams.get("next"));
   const emailCheckSeqRef = useRef(0);
   const emailCheckAbortRef = useRef<AbortController | null>(null);
   const emailErrorCacheRef = useRef<Map<string, string>>(new Map());
@@ -233,6 +236,16 @@ function SignupContent() {
     }
   }
 
+  function startGoogleRegistration() {
+    setGoogleLoading(true);
+    window.location.href = buildGoogleOAuthStartUrl({
+      intent: "register",
+      role: role === "pro" ? "PROFESSIONAL" : "CLIENT",
+      nextPath,
+      termsAccepted: true,
+    });
+  }
+
   function handleAcceptConsent() {
     const mode = pendingConsentMode;
     setPendingConsentMode(null);
@@ -245,12 +258,7 @@ function SignupContent() {
     });
 
     if (mode === "google") {
-      setGoogleLoading(true);
-      const googleUrl = new URL("/api/auth/google", window.location.origin);
-      googleUrl.searchParams.set("intent", "register");
-      googleUrl.searchParams.set("role", role === "pro" ? "PROFESSIONAL" : "CLIENT");
-      googleUrl.searchParams.set("termsAccepted", "1");
-      window.location.href = googleUrl.toString();
+      startGoogleRegistration();
       return;
     }
 
@@ -317,6 +325,10 @@ function SignupContent() {
           className="mb-5 h-11 w-full transition-transform hover:-translate-y-0.5"
           onClick={() => {
             setError(null);
+            if (draft.terms) {
+              startGoogleRegistration();
+              return;
+            }
             setPendingConsentMode("google");
           }}
         >
@@ -342,6 +354,23 @@ function SignupContent() {
             Google sign-up was cancelled.
           </p>
         ) : null}
+        {oauthError === "use-password-login" ? (
+          <p className="mb-4 text-sm text-destructive">
+            This email is already registered with a password. Please{" "}
+            <Link
+              href={oauthEmail ? `/login?email=${encodeURIComponent(oauthEmail)}` : "/login"}
+              className="font-semibold underline underline-offset-2"
+            >
+              log in with your email and password
+            </Link>
+            .
+          </p>
+        ) : null}
+        {oauthError === "admin-oauth-disabled" ? (
+          <p className="mb-4 text-sm text-destructive">
+            Administrator accounts cannot register or sign in with Google.
+          </p>
+        ) : null}
         {oauthError === "account-inactive" ? (
           <p className="mb-4 text-sm text-destructive">
             This account is disabled. Please contact admin or support team.
@@ -353,9 +382,14 @@ function SignupContent() {
           </p>
         ) : null}
         {oauthError &&
-        !["google-not-configured", "access_denied", "account-inactive", "terms-required"].includes(
-          oauthError,
-        ) ? (
+        ![
+          "google-not-configured",
+          "access_denied",
+          "use-password-login",
+          "admin-oauth-disabled",
+          "account-inactive",
+          "terms-required",
+        ].includes(oauthError) ? (
           <p className="mb-4 text-sm text-destructive">
             Google sign-up could not be completed. Please try again.
           </p>
