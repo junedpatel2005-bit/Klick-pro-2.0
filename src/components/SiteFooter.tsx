@@ -22,7 +22,7 @@ export function SiteFooter() {
               <Mail className="h-4 w-4 text-primary shrink-0" />
               <a
                 href="mailto:support@klick-pro.com"
-                className="hover:text-white transition-colors underline-offset-4 hover:underline"
+                className="inline-block transition-all duration-200 hover:translate-x-0.5 hover:text-white underline-offset-4 hover:underline"
               >
                 support@klick-pro.com
               </a>
@@ -31,7 +31,7 @@ export function SiteFooter() {
               <Phone className="h-4 w-4 text-primary shrink-0" />
               <a
                 href="tel:+918000000000"
-                className="hover:text-white transition-colors underline-offset-4 hover:underline font-medium"
+                className="inline-block transition-all duration-200 hover:translate-x-0.5 hover:text-white underline-offset-4 hover:underline font-medium"
               >
                 +91 80000 00000
               </a>
@@ -48,7 +48,7 @@ export function SiteFooter() {
               href="https://www.facebook.com"
               target="_blank"
               rel="noreferrer"
-              className="rounded-md p-2 hover:bg-white/10 hover:text-white transition-colors"
+              className="rounded-md p-2 transition-all duration-200 hover:-translate-y-0.5 hover:scale-105 hover:bg-white/15 hover:text-white active:scale-95"
               aria-label="Facebook"
             >
               <Facebook className="h-4 w-4" />
@@ -57,7 +57,7 @@ export function SiteFooter() {
               href="https://www.instagram.com"
               target="_blank"
               rel="noreferrer"
-              className="rounded-md p-2 hover:bg-white/10 hover:text-white transition-colors"
+              className="rounded-md p-2 transition-all duration-200 hover:-translate-y-0.5 hover:scale-105 hover:bg-white/15 hover:text-white active:scale-95"
               aria-label="Instagram"
             >
               <Instagram className="h-4 w-4" />
@@ -66,7 +66,7 @@ export function SiteFooter() {
               href="https://www.linkedin.com"
               target="_blank"
               rel="noreferrer"
-              className="rounded-md p-2 hover:bg-white/10 hover:text-white transition-colors"
+              className="rounded-md p-2 transition-all duration-200 hover:-translate-y-0.5 hover:scale-105 hover:bg-white/15 hover:text-white active:scale-95"
               aria-label="LinkedIn"
             >
               <Linkedin className="h-4 w-4" />
@@ -75,7 +75,7 @@ export function SiteFooter() {
               href="https://www.twitter.com"
               target="_blank"
               rel="noreferrer"
-              className="rounded-md p-2 hover:bg-white/10 hover:text-white transition-colors"
+              className="rounded-md p-2 transition-all duration-200 hover:-translate-y-0.5 hover:scale-105 hover:bg-white/15 hover:text-white active:scale-95"
               aria-label="Twitter"
             >
               <Twitter className="h-4 w-4" />
@@ -149,9 +149,11 @@ function FooterCol({ title, links }: { title: string; links: { l: string; to: st
             <Link
               href={l.to}
               prefetch={false}
-              className="hover:text-white transition-colors duration-150"
+              className="group relative inline-flex items-center py-0.5 text-white/65 transition-all duration-200 hover:translate-x-1 hover:text-white"
             >
-              {l.l}
+              <span className="relative after:absolute after:inset-x-0 after:-bottom-0.5 after:h-px after:origin-left after:scale-x-0 after:bg-white/80 after:transition-transform after:duration-200 group-hover:after:scale-x-100">
+                {l.l}
+              </span>
             </Link>
           </li>
         ))}

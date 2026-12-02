@@ -33,6 +33,7 @@ import {
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import Landing from "@/routes/index";
+import GuestHome from "@/routes/guest-home";
 import About from "@/routes/about";
 import HowItWorks from "@/routes/how-it-works";
 import { ServicesCatalog } from "@/components/ServicesCatalog";
@@ -68,6 +69,7 @@ export type PageOption = {
 
 const DEFAULT_PAGES: PageOption[] = [
   { slug: "home", title: "Home", href: "/", isCustom: false },
+  { slug: "guest-home", title: "Pre-Login Home", href: "/", isCustom: false },
   { slug: "about", title: "About Us", href: "/about", isCustom: false },
   { slug: "how-it-works", title: "How It Works", href: "/how-it-works", isCustom: false },
   { slug: "services", title: "Services", href: "/services", isCustom: false },
@@ -676,6 +678,12 @@ export default function CmsEditor({
                   setDirty(true);
                   toast.success("Box duplicated");
                 }}
+              />
+            ) : selectedSlug === "guest-home" ? (
+              <GuestHome
+                cmsMode={true}
+                pageTexts={pageTexts}
+                onTextChange={handlePageTextChange}
               />
             ) : selectedSlug === "about" ? (
               <About

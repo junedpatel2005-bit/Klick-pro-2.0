@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import Image from "next/image";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -11,6 +12,7 @@ import {
   CreditCard,
   FileBarChart,
   HelpCircle,
+  Home,
   Info,
   LayoutDashboard,
   Loader2,
@@ -376,6 +378,16 @@ export function AppHeader({
         words: ["faq", "help", "support", "contact", "questions", "dispute", "resolution"],
       },
       {
+        id: "website-home",
+        label: "Website Home",
+        hint: "Return to the main Klick-Pro website homepage",
+        badge: "Home",
+        category: "About & Guides",
+        icon: Home,
+        href: role === "PROFESSIONAL" ? "/professional-home" : "/",
+        words: ["home", "website", "landing", "main page", "homepage"],
+      },
+      {
         id: "dashboard",
         label: "Dashboard",
         hint: "Workspace overview and quick statistics",
@@ -674,7 +686,22 @@ export function AppHeader({
     matchedPages.length > 0 || pros.length > 0 || jobs.length > 0 || payments.length > 0;
 
   return (
-    <header className="sticky top-0 z-20 flex h-16 items-center gap-4 border-b border-border bg-background/85 px-4 backdrop-blur-md sm:px-6">
+    <header className="sticky top-0 z-20 flex h-16 items-center gap-2.5 border-b border-border bg-background/85 px-4 backdrop-blur-md sm:gap-4 sm:px-6">
+      <Link
+        href={role === "PROFESSIONAL" ? "/professional-home" : "/"}
+        prefetch={false}
+        aria-label="Go to Website Home"
+        title="Website Home"
+        className="grid h-9 w-9 shrink-0 place-items-center overflow-hidden rounded-xl border border-slate-200/80 bg-white shadow-soft transition hover:border-primary/40 lg:hidden"
+      >
+        <Image
+          src="/logo-icon.png"
+          alt="Klick-Pro"
+          width={36}
+          height={36}
+          className="h-full w-full object-contain p-0.5"
+        />
+      </Link>
       <div className="flex flex-1 items-center gap-2">
         <div ref={searchRef} className="relative w-full max-w-lg">
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />

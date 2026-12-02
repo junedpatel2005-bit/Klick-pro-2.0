@@ -271,75 +271,61 @@ export default function ForPros({
                   defaultText="Electrician, welder, designer, or consultant: no more chasing leads or waiting indefinitely on payments. Klick-Pro brings verified nearby and remote projects straight to you."
                 />
               </p>
-              <div className="mt-8 flex flex-wrap gap-3">
-                {user?.role === "PROFESSIONAL" ? (
-                  <>
-                    <Link
-                      href="/services"
-                      className="inline-flex items-center gap-2 rounded-xl bg-cta px-6 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-cta/90"
-                    >
-                      <Search className="h-4 w-4" />
-                      <CmsText id="hero.btn.browseJobs" defaultText="Browse Available Jobs" />
-                    </Link>
-                    <Link
-                      href="/professional/dashboard"
-                      className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-6 py-3 text-sm font-bold text-slate-700 transition hover:bg-slate-50"
-                    >
-                      <LayoutDashboard className="h-4 w-4" />
-                      <CmsText id="hero.btn.proDash" defaultText="Professional Dashboard" />
-                    </Link>
-                  </>
-                ) : user?.role === "CLIENT" ? (
-                  <>
-                    <Link
-                      href="/post-job"
-                      className="inline-flex items-center gap-2 rounded-xl bg-cta px-6 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-cta/90"
-                    >
-                      <PlusCircle className="h-4 w-4" />
-                      <CmsText id="hero.btn.postJob" defaultText="Post a Job" />
-                    </Link>
-                    <Link
-                      href="/dashboard"
-                      className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-6 py-3 text-sm font-bold text-slate-700 transition hover:bg-slate-50"
-                    >
-                      <LayoutDashboard className="h-4 w-4" />
-                      <CmsText id="hero.btn.clientDash" defaultText="Client Dashboard" />
-                    </Link>
-                  </>
-                ) : user?.role === "ADMIN" ? (
-                  <>
-                    <Link
-                      href="/admin"
-                      className="inline-flex items-center gap-2 rounded-xl bg-cta px-6 py-3 text-sm font-bold text-cta-foreground shadow-sm transition hover:bg-cta/90"
-                    >
-                      <ShieldAlert className="h-4 w-4" />
-                      <CmsText id="hero.btn.admin" defaultText="Admin Console" />
-                    </Link>
-                    <Link
-                      href="/services"
-                      className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-6 py-3 text-sm font-bold text-slate-700 transition hover:bg-slate-50"
-                    >
-                      <CmsText id="hero.btn.browseServices" defaultText="Browse Services" />
-                    </Link>
-                  </>
-                ) : (
-                  <>
-                    <Link
-                      href="/signup?role=pro"
-                      className="inline-flex items-center gap-2 rounded-xl bg-cta px-6 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-cta/90"
-                    >
-                      <UserPlus className="h-4 w-4" />
-                      <CmsText id="hero.btn.becomePro" defaultText="Become a Professional" />
-                    </Link>
-                    <Link
-                      href="/how-it-works#pros"
-                      className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-6 py-3 text-sm font-bold text-slate-700 transition hover:bg-slate-50"
-                    >
-                      <CmsText id="hero.btn.howItWorks" defaultText="How It Works" />
-                    </Link>
-                  </>
-                )}
-              </div>
+              {user && (
+                <div className="mt-8 flex flex-wrap gap-3">
+                  {user.role === "PROFESSIONAL" ? (
+                    <>
+                      <Link
+                        href="/services"
+                        className="inline-flex items-center gap-2 rounded-xl bg-cta px-6 py-3 text-sm font-bold text-white shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:bg-cta/90 hover:shadow-md active:translate-y-0 active:scale-[0.98]"
+                      >
+                        <Search className="h-4 w-4" />
+                        <CmsText id="hero.btn.browseJobs" defaultText="Browse Available Jobs" />
+                      </Link>
+                      <Link
+                        href="/professional/dashboard"
+                        className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-6 py-3 text-sm font-bold text-slate-700 transition-all duration-200 hover:-translate-y-0.5 hover:bg-slate-50 hover:shadow-sm active:translate-y-0 active:scale-[0.98]"
+                      >
+                        <LayoutDashboard className="h-4 w-4" />
+                        <CmsText id="hero.btn.proDash" defaultText="Professional Dashboard" />
+                      </Link>
+                    </>
+                  ) : user.role === "CLIENT" ? (
+                    <>
+                      <Link
+                        href="/post-job"
+                        className="inline-flex items-center gap-2 rounded-xl bg-cta px-6 py-3 text-sm font-bold text-white shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:bg-cta/90 hover:shadow-md active:translate-y-0 active:scale-[0.98]"
+                      >
+                        <PlusCircle className="h-4 w-4" />
+                        <CmsText id="hero.btn.postJob" defaultText="Post a Job" />
+                      </Link>
+                      <Link
+                        href="/dashboard"
+                        className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-6 py-3 text-sm font-bold text-slate-700 transition-all duration-200 hover:-translate-y-0.5 hover:bg-slate-50 hover:shadow-sm active:translate-y-0 active:scale-[0.98]"
+                      >
+                        <LayoutDashboard className="h-4 w-4" />
+                        <CmsText id="hero.btn.clientDash" defaultText="Client Dashboard" />
+                      </Link>
+                    </>
+                  ) : (
+                    <>
+                      <Link
+                        href="/admin"
+                        className="inline-flex items-center gap-2 rounded-xl bg-cta px-6 py-3 text-sm font-bold text-cta-foreground shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:bg-cta/90 hover:shadow-md active:translate-y-0 active:scale-[0.98]"
+                      >
+                        <ShieldAlert className="h-4 w-4" />
+                        <CmsText id="hero.btn.admin" defaultText="Admin Console" />
+                      </Link>
+                      <Link
+                        href="/services"
+                        className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-6 py-3 text-sm font-bold text-slate-700 transition-all duration-200 hover:-translate-y-0.5 hover:bg-slate-50 hover:shadow-sm active:translate-y-0 active:scale-[0.98]"
+                      >
+                        <CmsText id="hero.btn.browseServices" defaultText="Browse Services" />
+                      </Link>
+                    </>
+                  )}
+                </div>
+              )}
             </div>
 
             {/* Real Live Database Professional Showcase Card */}
@@ -390,14 +376,17 @@ export default function ForPros({
                   <CmsText id="sample.status" defaultText="Open to New Jobs" />
                 </span>
               </div>
-              <div className="mt-5 border-t border-slate-100 pt-4 text-center">
-                <Link
-                  href="/signup?role=pro"
-                  className="inline-flex items-center gap-1 text-xs font-bold text-brand hover:text-brand-hover"
-                >
-                  <CmsText id="sample.cta" defaultText="Create Your Profile Today" /> <ArrowRight className="h-3.5 w-3.5" />
-                </Link>
-              </div>
+              {user && (
+                <div className="mt-5 border-t border-slate-100 pt-4 text-center">
+                  <Link
+                    href="/professional/dashboard"
+                    className="group/link inline-flex items-center gap-1 text-xs font-bold text-brand transition-colors hover:text-brand-hover"
+                  >
+                    <CmsText id="sample.cta" defaultText="Go to Dashboard" />{" "}
+                    <ArrowRight className="h-3.5 w-3.5 transition-transform duration-200 group-hover/link:translate-x-0.5" />
+                  </Link>
+                </div>
+              )}
             </div>
           </div>
         </section>
@@ -426,11 +415,11 @@ export default function ForPros({
                       ? Wallet
                       : TrendingUp;
               return (
-                <article className="rounded-2xl border border-slate-200/90 bg-white p-7 shadow-sm transition duration-200 hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-md">
-                  <div className="grid h-12 w-12 place-items-center rounded-xl bg-blue-50 text-brand">
+                <article className="group rounded-2xl border border-slate-200/90 bg-white p-7 shadow-sm transition duration-200 hover:-translate-y-1 hover:border-brand/50 hover:shadow-lg">
+                  <div className="grid h-12 w-12 place-items-center rounded-xl bg-blue-50 text-brand transition duration-200 group-hover:scale-105 group-hover:bg-brand group-hover:text-white">
                     <Icon className="h-6 w-6" />
                   </div>
-                  <h3 className="mt-5 font-display text-lg font-bold text-[#0b1f4d]">
+                  <h3 className="mt-5 font-display text-lg font-bold text-[#0b1f4d] transition-colors group-hover:text-brand">
                     <CmsText id="title" defaultText={tpl.defaults.title} />
                   </h3>
                   <p className="mt-2 text-sm leading-6 text-slate-500">
@@ -477,11 +466,11 @@ export default function ForPros({
                             ? GraduationCap
                             : Home;
                 return (
-                  <article className="rounded-2xl border border-slate-200/90 bg-slate-50/60 p-7 transition duration-200 hover:-translate-y-0.5 hover:bg-white hover:shadow-md">
-                    <div className="grid h-12 w-12 place-items-center rounded-xl bg-blue-50 text-brand">
+                  <article className="group rounded-2xl border border-slate-200/90 bg-slate-50/60 p-7 transition duration-200 hover:-translate-y-1 hover:bg-white hover:border-brand/50 hover:shadow-lg">
+                    <div className="grid h-12 w-12 place-items-center rounded-xl bg-blue-50 text-brand transition duration-200 group-hover:scale-105 group-hover:bg-brand group-hover:text-white">
                       <Icon className="h-6 w-6" />
                     </div>
-                    <h3 className="mt-4 font-display text-lg font-bold text-[#0b1f4d]">
+                    <h3 className="mt-4 font-display text-lg font-bold text-[#0b1f4d] transition-colors group-hover:text-brand">
                       <CmsText id="title" defaultText={tpl.defaults.title} />
                     </h3>
                     <p className="mt-2 text-sm leading-6 text-slate-500">
@@ -491,14 +480,16 @@ export default function ForPros({
                 );
               }}
             />
-            <p className="mt-8 text-center">
-              <Link
-                href="/services"
-                className="inline-flex items-center gap-1 text-sm font-bold text-brand hover:text-brand-hover"
-              >
-                <CmsText id="who.link" defaultText="View All Service Categories" /> <ArrowRight className="h-4 w-4" />
-              </Link>
-            </p>
+            {user ? (
+              <p className="mt-8 text-center">
+                <Link
+                  href="/services"
+                  className="inline-flex items-center gap-1 text-sm font-bold text-brand hover:text-brand-hover"
+                >
+                  <CmsText id="who.link" defaultText="View All Service Categories" /> <ArrowRight className="h-4 w-4" />
+                </Link>
+              </p>
+            ) : null}
           </div>
         </section>
 
@@ -518,12 +509,15 @@ export default function ForPros({
                   defaultText="Joining is seamless. Set up your profile once and start bidding on high-quality projects."
                 />
               </p>
-              <Link
-                href="/signup?role=pro"
-                className="mt-6 inline-flex items-center gap-1 text-sm font-bold text-brand hover:text-brand-hover"
-              >
-                <CmsText id="start.link" defaultText="Open Your Professional Account" /> <ArrowRight className="h-4 w-4" />
-              </Link>
+              {user && (
+                <Link
+                  href="/professional/dashboard"
+                  className="group/link mt-6 inline-flex items-center gap-1 text-sm font-bold text-brand transition-colors hover:text-brand-hover"
+                >
+                  <CmsText id="start.link" defaultText="Open Your Professional Account" />{" "}
+                  <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover/link:translate-x-0.5" />
+                </Link>
+              )}
             </div>
 
             <CmsBoxGroup
@@ -532,12 +526,12 @@ export default function ForPros({
               itemTag="li"
               gridClassName="space-y-4 lg:col-span-3"
               renderItem={(tpl, { index }) => (
-                <div className="flex gap-4 rounded-2xl border border-slate-200/90 bg-white p-6 shadow-sm transition duration-200 hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-md">
-                  <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-brand font-display text-sm font-bold text-white">
+                <div className="group flex gap-4 rounded-2xl border border-slate-200/90 bg-white p-6 shadow-sm transition duration-200 hover:-translate-y-1 hover:border-brand/50 hover:shadow-lg">
+                  <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-brand font-display text-sm font-bold text-white transition duration-200 group-hover:scale-105">
                     {index + 1}
                   </span>
                   <div>
-                    <h3 className="font-display text-lg font-bold text-[#0b1f4d]">
+                    <h3 className="font-display text-lg font-bold text-[#0b1f4d] transition-colors group-hover:text-brand">
                       <CmsText id="title" defaultText={tpl.defaults.title} />
                     </h3>
                     <p className="mt-1 text-sm leading-6 text-slate-500">
@@ -559,11 +553,11 @@ export default function ForPros({
             renderItem={(tpl) => {
               const Icon = tpl.icon === "banknote" ? Banknote : Briefcase;
               return (
-                <article className="rounded-2xl border border-slate-200/90 bg-slate-50/60 p-8 transition duration-200 hover:-translate-y-0.5 hover:bg-white hover:shadow-md">
-                  <span className="grid h-12 w-12 place-items-center rounded-xl bg-blue-50 text-brand">
+                <article className="group rounded-2xl border border-slate-200/90 bg-slate-50/60 p-8 transition duration-200 hover:-translate-y-1 hover:bg-white hover:border-brand/50 hover:shadow-lg">
+                  <span className="grid h-12 w-12 place-items-center rounded-xl bg-blue-50 text-brand transition duration-200 group-hover:scale-105 group-hover:bg-brand group-hover:text-white">
                     <Icon className="h-6 w-6" />
                   </span>
-                  <h3 className="mt-5 font-display text-xl font-bold text-[#0b1f4d]">
+                  <h3 className="mt-5 font-display text-xl font-bold text-[#0b1f4d] transition-colors group-hover:text-brand">
                     <CmsText id="title" defaultText={tpl.defaults.title} />
                   </h3>
                   <ul className="mt-4 space-y-3 text-sm text-slate-600">
@@ -610,11 +604,11 @@ export default function ForPros({
                       ? Star
                       : FileText;
               return (
-                <div className="rounded-2xl border border-slate-200/90 bg-white p-6 shadow-sm transition duration-200 hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-md">
-                  <div className="grid h-10 w-10 place-items-center rounded-xl bg-blue-50 text-brand">
+                <div className="group rounded-2xl border border-slate-200/90 bg-white p-6 shadow-sm transition duration-200 hover:-translate-y-1 hover:border-brand/50 hover:shadow-lg">
+                  <div className="grid h-10 w-10 place-items-center rounded-xl bg-blue-50 text-brand transition duration-200 group-hover:scale-105 group-hover:bg-brand group-hover:text-white">
                     <Icon className="h-5 w-5" />
                   </div>
-                  <h3 className="mt-4 font-display text-lg font-bold text-[#0b1f4d]">
+                  <h3 className="mt-4 font-display text-lg font-bold text-[#0b1f4d] transition-colors group-hover:text-brand">
                     <CmsText id="title" defaultText={tpl.defaults.title} />
                   </h3>
                   <p className="mt-1 text-sm leading-6 text-slate-500">
@@ -641,22 +635,27 @@ export default function ForPros({
                 defaultText="Sign up in minutes, verify your credentials, and start receiving job notifications today."
               />
             </p>
-            <div className="mt-8 flex flex-wrap justify-center gap-3">
-              <Link
-                href="/signup?role=pro"
-                className="inline-flex items-center gap-2 rounded-xl bg-cta px-6 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-cta/90"
-              >
-                <UserPlus className="h-4 w-4" />
-                <CmsText id="cta.btn1" defaultText="Join as a Professional" />
-              </Link>
-              <Link
-                href="/services"
-                className="inline-flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-800/80 px-6 py-3 text-sm font-bold text-white transition hover:bg-slate-700"
-              >
-                <Search className="h-4 w-4" />
-                <CmsText id="cta.btn2" defaultText="Browse Current Jobs" />
-              </Link>
-            </div>
+            {user && (
+              <div className="mt-8 flex flex-wrap justify-center gap-3">
+                <Link
+                  href={user.role === "CLIENT" ? "/post-job" : "/professional/dashboard"}
+                  className="inline-flex items-center gap-2 rounded-xl bg-cta px-6 py-3 text-sm font-bold text-white shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:bg-cta/90 hover:shadow-md active:translate-y-0 active:scale-[0.98]"
+                >
+                  <UserPlus className="h-4 w-4" />
+                  <CmsText
+                    id="cta.btn1"
+                    defaultText={user.role === "CLIENT" ? "Post a Job" : "Go to Dashboard"}
+                  />
+                </Link>
+                <Link
+                  href="/services"
+                  className="inline-flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-800/80 px-6 py-3 text-sm font-bold text-white transition-all duration-200 hover:-translate-y-0.5 hover:bg-slate-700 hover:shadow-md active:translate-y-0 active:scale-[0.98]"
+                >
+                  <Search className="h-4 w-4" />
+                  <CmsText id="cta.btn2" defaultText="Browse Current Jobs" />
+                </Link>
+              </div>
+            )}
           </div>
         </section>
       </div>

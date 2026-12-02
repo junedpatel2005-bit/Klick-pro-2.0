@@ -253,11 +253,13 @@ export type CatalogSectionItem = {
 export function ServicesCatalog({
   data,
   cmsMode = false,
+  isAuthenticated = false,
   pageTexts,
   onTextChange,
 }: {
   data?: CompleteCategoryHierarchy;
   cmsMode?: boolean;
+  isAuthenticated?: boolean;
   pageTexts?: PageTextsMap;
   onTextChange?: (id: string, value: string) => void;
 } = {}) {
@@ -492,13 +494,13 @@ export function ServicesCatalog({
                 <button
                   type="button"
                   onClick={() => setSearchQuery("")}
-                  className="rounded-xl border border-slate-300 bg-white px-5 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+                  className="rounded-xl border border-slate-300 bg-white px-5 py-2.5 text-sm font-semibold text-slate-700 transition-all duration-200 hover:-translate-y-0.5 hover:bg-slate-50 hover:shadow-sm active:translate-y-0 active:scale-[0.98]"
                 >
                   Clear Search
                 </button>
                 <Link
                   href="/contact"
-                  className="rounded-xl bg-cta px-5 py-2.5 text-sm font-bold text-cta-foreground shadow-sm hover:bg-cta/90"
+                  className="rounded-xl bg-cta px-5 py-2.5 text-sm font-bold text-cta-foreground shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:bg-cta/90 hover:shadow-md active:translate-y-0 active:scale-[0.98]"
                 >
                   Tell Us What You Need
                 </Link>
@@ -535,31 +537,44 @@ export function ServicesCatalog({
                       return (
                         <article
                           key={cat.id}
-                          className={`rounded-2xl border border-slate-200/90 ${cardBg} p-6 transition duration-200 hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-md`}
+                          className={`group rounded-2xl border border-slate-200/90 ${cardBg} p-6 transition duration-200 hover:-translate-y-1 hover:border-brand/50 hover:shadow-lg`}
                         >
                           <div className="flex items-center gap-3">
-                            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-blue-50 text-brand">
+                            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-blue-50 text-brand transition duration-200 group-hover:scale-105 group-hover:bg-brand group-hover:text-white">
                               <CatIcon className="h-5 w-5" />
                             </span>
-                            <h3 className="font-display text-lg font-bold text-[#0b1f4d]">
+                            <h3 className="font-display text-lg font-bold text-[#0b1f4d] transition-colors group-hover:text-brand">
                               {capitalizeWords(cat.name)}
                             </h3>
                           </div>
 
                           <div className="mt-4 flex flex-wrap gap-2">
-                            {cat.subs.map((s) => (
-                              <Link
-                                key={s.id}
-                                href={`/post-job?category=${encodeURIComponent(cat.name)}&sub=${encodeURIComponent(s.name)}`}
-                                className={`rounded-full border px-3 py-1 text-xs font-medium transition ${
-                                  s.matched
-                                    ? "border-brand bg-blue-50 font-bold text-brand shadow-2xs ring-1 ring-brand/30"
-                                    : "border-slate-200 bg-white text-slate-600 hover:border-brand hover:bg-blue-50 hover:text-brand"
-                                }`}
-                              >
-                                {capitalizeWords(s.name)}
-                              </Link>
-                            ))}
+                            {cat.subs.map((s) =>
+                              isAuthenticated || cmsMode ? (
+                                <Link
+                                  key={s.id}
+                                  href={`/post-job?category=${encodeURIComponent(cat.name)}&sub=${encodeURIComponent(s.name)}`}
+                                  className={`rounded-full border px-3 py-1 text-xs font-medium transition duration-150 hover:-translate-y-0.5 ${
+                                    s.matched
+                                      ? "border-brand bg-blue-50 font-bold text-brand shadow-2xs ring-1 ring-brand/30"
+                                      : "border-slate-200 bg-white text-slate-600 hover:border-brand hover:bg-blue-50 hover:text-brand"
+                                  }`}
+                                >
+                                  {capitalizeWords(s.name)}
+                                </Link>
+                              ) : (
+                                <span
+                                  key={s.id}
+                                  className={`rounded-full border px-3 py-1 text-xs font-medium transition duration-150 hover:-translate-y-0.5 ${
+                                    s.matched
+                                      ? "border-brand bg-blue-50 font-bold text-brand shadow-2xs ring-1 ring-brand/30"
+                                      : "border-slate-200 bg-white text-slate-600 hover:border-brand/60 hover:bg-blue-50/70 hover:text-brand"
+                                  }`}
+                                >
+                                  {capitalizeWords(s.name)}
+                                </span>
+                              ),
+                            )}
                           </div>
                         </article>
                       );
@@ -593,9 +608,11 @@ export function ServicesCatalog({
             renderItem={(tpl) => {
               const Icon = tpl.icon === "globe" ? Globe : tpl.icon === "wallet" ? Wallet : MapPin;
               return (
-                <div className="rounded-2xl border border-slate-200/90 bg-slate-50/60 p-7 text-center transition duration-200 hover:-translate-y-0.5 hover:bg-white hover:border-slate-300 hover:shadow-md">
-                  <Icon className="mx-auto h-7 w-7 text-brand" />
-                  <h3 className="mt-4 font-display text-lg font-bold text-[#0b1f4d]">
+                <div className="group rounded-2xl border border-slate-200/90 bg-slate-50/60 p-7 text-center transition duration-200 hover:-translate-y-1 hover:bg-white hover:border-brand/50 hover:shadow-lg">
+                  <div className="mx-auto grid h-12 w-12 place-items-center rounded-xl bg-blue-50 text-brand transition duration-200 group-hover:scale-105 group-hover:bg-brand group-hover:text-white">
+                    <Icon className="h-6 w-6" />
+                  </div>
+                  <h3 className="mt-4 font-display text-lg font-bold text-[#0b1f4d] transition-colors group-hover:text-brand">
                     <CmsText id="title" defaultText={tpl.defaults.title} />
                   </h3>
                   <p className="mt-2 text-sm leading-6 text-slate-500">
@@ -606,14 +623,17 @@ export function ServicesCatalog({
             }}
           />
 
-          <div className="mt-10 text-center">
-            <Link
-              href="/post-job"
-              className="inline-flex items-center gap-2 rounded-xl bg-cta px-6 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-cta/90"
-            >
-              <CmsText id="bottom.btn" defaultText="Post a Job — It's Free" /> <ArrowRight className="h-4 w-4" />
-            </Link>
-          </div>
+          {(isAuthenticated || cmsMode) && (
+            <div className="mt-10 text-center">
+              <Link
+                href="/post-job"
+                className="group inline-flex items-center gap-2 rounded-xl bg-cta px-6 py-3 text-sm font-bold text-white shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:bg-cta/90 hover:shadow-md active:translate-y-0 active:scale-[0.98]"
+              >
+                <CmsText id="bottom.btn" defaultText="Post a Job — It's Free" />{" "}
+                <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5" />
+              </Link>
+            </div>
+          )}
         </div>
       </section>
       </div>

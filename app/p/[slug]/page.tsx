@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
+import { sessionCookie, verifySession } from "@/lib/auth";
 import Landing from "@/routes/index";
 import About from "@/routes/about";
 import MarketingVisualPage from "@/components/MarketingVisualPage";
@@ -84,13 +86,23 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function StandaloneCmsPage({ params }: Props) {
   const { slug } = await params;
+  const token = (await cookies()).get(sessionCookie)?.value;
+  let isAuthenticated = false;
+  if (token) {
+    try {
+      await verifySession(token);
+      isAuthenticated = true;
+    } catch {
+      // Invalid session — treat as guest.
+    }
+  }
 
   // 1. HOME PAGE (renders authentic website home page without header and footer)
   if (slug === "home" || slug === "index") {
     const homeContent = await readHomeContent();
     return (
       <div className="min-h-screen bg-slate-50 text-slate-900 antialiased">
-        <Landing homeContent={homeContent} isAuthenticated={false} />
+        <Landing homeContent={homeContent} isAuthenticated={isAuthenticated} />
       </div>
     );
   }
@@ -111,7 +123,7 @@ export default async function StandaloneCmsPage({ params }: Props) {
     const content = await readMarketingContent(pageId);
     return (
       <div className="min-h-screen bg-background">
-        <MarketingVisualPage page={pageId} content={content} />
+        <MarketingVisualPage page={pageId} content={content} isAuthenticated={isAuthenticated} />
       </div>
     );
   }
@@ -150,21 +162,21 @@ export default async function StandaloneCmsPage({ params }: Props) {
               </p>
             )}
 
-            {(page.hero.primaryCta || page.hero.secondaryCta) && (
+            {isAuthenticated && (page.hero.primaryCta || page.hero.secondaryCta) && (
               <div className="mt-8 flex flex-wrap items-center justify-center gap-3.5">
                 {page.hero.primaryCta && (
                   <Link
                     href={primaryHref}
-                    className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-6 py-3 text-sm font-bold text-white shadow-md shadow-blue-600/20 transition hover:bg-blue-500"
+                    className="group inline-flex items-center gap-2 rounded-xl bg-blue-600 px-6 py-3 text-sm font-bold text-white shadow-md shadow-blue-600/20 transition-all duration-200 hover:-translate-y-0.5 hover:bg-blue-500 hover:shadow-lg active:translate-y-0 active:scale-[0.98]"
                   >
                     <span>{page.hero.primaryCta}</span>
-                    <ArrowRight className="h-4 w-4" />
+                    <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5" />
                   </Link>
                 )}
                 {page.hero.secondaryCta && (
                   <Link
                     href={secondaryHref}
-                    className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-6 py-3 text-sm font-bold text-slate-700 shadow-2xs transition hover:bg-slate-50"
+                    className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-6 py-3 text-sm font-bold text-slate-700 shadow-2xs transition-all duration-200 hover:-translate-y-0.5 hover:bg-slate-50 hover:shadow-sm active:translate-y-0 active:scale-[0.98]"
                   >
                     <span>{page.hero.secondaryCta}</span>
                   </Link>
@@ -245,21 +257,23 @@ export default async function StandaloneCmsPage({ params }: Props) {
             <p className="mt-3 text-sm text-slate-500 sm:text-base">
               Post your job for free and receive verified quotes with milestone escrow security.
             </p>
-            <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
-              <Link
-                href="/post-job"
-                className="inline-flex items-center gap-2 rounded-xl bg-slate-900 px-6 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-slate-800"
-              >
-                <CheckCircle2 className="h-4 w-4 text-emerald-400" />
-                <span>Post a Job Free</span>
-              </Link>
-              <Link
-                href="/services"
-                className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-6 py-3 text-sm font-bold text-slate-700 shadow-2xs transition hover:bg-slate-50"
-              >
-                <span>Browse Marketplace</span>
-              </Link>
-            </div>
+            {isAuthenticated && (
+              <div className="mt-8 flex flex-wrap items-center justify-center gap-3">
+                <Link
+                  href="/post-job"
+                  className="inline-flex items-center gap-2 rounded-xl bg-slate-900 px-6 py-3 text-sm font-bold text-white shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:bg-slate-800 hover:shadow-md active:translate-y-0 active:scale-[0.98]"
+                >
+                  <CheckCircle2 className="h-4 w-4 text-emerald-400" />
+                  <span>Post a Job Free</span>
+                </Link>
+                <Link
+                  href="/services"
+                  className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-6 py-3 text-sm font-bold text-slate-700 shadow-2xs transition-all duration-200 hover:-translate-y-0.5 hover:bg-slate-50 hover:shadow-sm active:translate-y-0 active:scale-[0.98]"
+                >
+                  <span>Browse Marketplace</span>
+                </Link>
+              </div>
+            )}
           </div>
         </section>
       </main>

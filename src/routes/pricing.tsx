@@ -94,8 +94,6 @@ export default function Pricing({
       .catch(() => setUser(null));
   }, [cmsMode]);
 
-  void user;
-
   return (
     <CmsPageProvider cmsMode={cmsMode} pageTexts={pageTexts} onTextChange={onTextChange}>
       <div className="bg-slate-50 text-slate-900 antialiased selection:bg-blue-100 selection:text-[#1748b5]">
@@ -130,10 +128,10 @@ export default function Pricing({
               const d = tpl.defaults;
               return (
                 <article
-                  className={`relative flex flex-col justify-between rounded-3xl bg-white p-8 transition duration-200 hover:-translate-y-0.5 hover:shadow-md ${
+                  className={`group relative flex flex-col justify-between rounded-3xl bg-white p-8 transition duration-200 hover:-translate-y-1 hover:shadow-lg ${
                     tpl.featured
                       ? "border-2 border-brand shadow-md"
-                      : "border border-slate-200/90 shadow-sm"
+                      : "border border-slate-200/90 shadow-sm hover:border-brand/50"
                   }`}
                 >
                   {tpl.featured && d.badge && (
@@ -143,13 +141,13 @@ export default function Pricing({
                   )}
                   <div>
                     <div
-                      className={`grid h-12 w-12 place-items-center rounded-2xl text-brand ${
+                      className={`grid h-12 w-12 place-items-center rounded-2xl text-brand transition duration-200 group-hover:scale-105 group-hover:bg-brand group-hover:text-white ${
                         tpl.featured ? "bg-blue-100" : "bg-blue-50"
                       }`}
                     >
                       <Icon className="h-6 w-6" />
                     </div>
-                    <h2 className="mt-6 font-display text-2xl font-bold text-[#0b1f4d]">
+                    <h2 className="mt-6 font-display text-2xl font-bold text-[#0b1f4d] transition-colors group-hover:text-brand">
                       <CmsText id="title" defaultText={d.title} />
                     </h2>
                     <div className="mt-4 flex items-baseline gap-1">
@@ -189,22 +187,24 @@ export default function Pricing({
                     </div>
                   </div>
 
-                  <div className="mt-8">
-                    <Link
-                      href={tpl.href}
-                      className={
-                        tpl.btnIcon === "plus"
-                          ? "inline-flex w-full items-center justify-center gap-2 rounded-xl bg-cta py-3.5 text-sm font-bold text-white shadow-sm transition hover:bg-cta/90"
-                          : tpl.btnIcon === "userPlus"
-                            ? "inline-flex w-full items-center justify-center gap-2 rounded-xl bg-cta py-3.5 text-sm font-bold text-cta-foreground shadow-sm transition hover:bg-cta/90"
-                            : "inline-flex w-full items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white py-3.5 text-sm font-bold text-slate-700 transition hover:bg-slate-50"
-                      }
-                    >
-                      {tpl.btnIcon === "plus" && <PlusCircle className="h-4 w-4" />}
-                      {tpl.btnIcon === "userPlus" && <UserPlus className="h-4 w-4" />}
-                      <CmsText id="btn" defaultText={d.btn} />
-                    </Link>
-                  </div>
+                  {user && (
+                    <div className="mt-8">
+                      <Link
+                        href={tpl.href}
+                        className={
+                          tpl.btnIcon === "plus"
+                            ? "inline-flex w-full items-center justify-center gap-2 rounded-xl bg-cta py-3.5 text-sm font-bold text-white shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:bg-cta/90 hover:shadow-md active:translate-y-0 active:scale-[0.98]"
+                            : tpl.btnIcon === "userPlus"
+                              ? "inline-flex w-full items-center justify-center gap-2 rounded-xl bg-cta py-3.5 text-sm font-bold text-cta-foreground shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:bg-cta/90 hover:shadow-md active:translate-y-0 active:scale-[0.98]"
+                              : "inline-flex w-full items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white py-3.5 text-sm font-bold text-slate-700 transition-all duration-200 hover:-translate-y-0.5 hover:bg-slate-50 hover:shadow-sm active:translate-y-0 active:scale-[0.98]"
+                        }
+                      >
+                        {tpl.btnIcon === "plus" && <PlusCircle className="h-4 w-4" />}
+                        {tpl.btnIcon === "userPlus" && <UserPlus className="h-4 w-4" />}
+                        <CmsText id="btn" defaultText={d.btn} />
+                      </Link>
+                    </div>
+                  )}
                 </article>
               );
             }}
@@ -226,15 +226,17 @@ export default function Pricing({
                 defaultText="Funds remain in secure escrow until you inspect and approve completed deliverables. No unexpected surprises, no delays."
               />
             </p>
-            <div className="mt-8 flex flex-wrap justify-center gap-3">
-              <Link
-                href="/how-it-works"
-                className="inline-flex items-center gap-2 rounded-xl bg-cta px-6 py-3 text-sm font-bold text-cta-foreground shadow-sm transition hover:bg-cta/90"
-              >
-                <CmsText id="cta.btn" defaultText="See How Milestone Payments Work" />{" "}
-                <ArrowRight className="h-4 w-4" />
-              </Link>
-            </div>
+            {user && (
+              <div className="mt-8 flex flex-wrap justify-center gap-3">
+                <Link
+                  href="/how-it-works"
+                  className="group inline-flex items-center gap-2 rounded-xl bg-cta px-6 py-3 text-sm font-bold text-cta-foreground shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:bg-cta/90 hover:shadow-md active:translate-y-0 active:scale-[0.98]"
+                >
+                  <CmsText id="cta.btn" defaultText="See How Milestone Payments Work" />{" "}
+                  <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5" />
+                </Link>
+              </div>
+            )}
           </div>
         </section>
       </div>

@@ -9,6 +9,7 @@ export function ProCard({
   onCardClick,
   profileHref,
   requireLogin = false,
+  showHireButton = true,
   isSaved = false,
   onToggleSave,
 }: {
@@ -17,6 +18,7 @@ export function ProCard({
   onCardClick?: () => void;
   profileHref?: string;
   requireLogin?: boolean;
+  showHireButton?: boolean;
   isSaved?: boolean;
   onToggleSave?: (proId: string | number) => void;
 }) {
@@ -128,28 +130,32 @@ export function ProCard({
             {pro.hourlyRate !== null && <span className="text-sm text-muted-foreground">/hr</span>}
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          {onShowLocation && (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="gap-2"
-              onClick={(event) => {
-                event.stopPropagation();
-                onShowLocation();
-              }}
-            >
-              <MapPin className="h-4 w-4" />
-              Show on map
-            </Button>
-          )}
-          <Button asChild size="sm" className="bg-cta text-slate-950 font-semibold hover:bg-cta/90">
-            <Link href={hireHref} onClick={(event) => event.stopPropagation()}>
-              Hire
-            </Link>
-          </Button>
-        </div>
+        {(onShowLocation || showHireButton) && (
+          <div className="flex flex-wrap items-center gap-2">
+            {onShowLocation && (
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="gap-2"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  onShowLocation();
+                }}
+              >
+                <MapPin className="h-4 w-4" />
+                Show on map
+              </Button>
+            )}
+            {showHireButton && (
+              <Button asChild size="sm" className="bg-cta text-slate-950 font-semibold hover:bg-cta/90">
+                <Link href={hireHref} onClick={(event) => event.stopPropagation()}>
+                  Hire
+                </Link>
+              </Button>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );

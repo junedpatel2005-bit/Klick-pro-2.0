@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState, type ElementType } from "react";
-import { Menu, MoreHorizontal, PlusCircle, Briefcase } from "lucide-react";
+import { Menu, MoreHorizontal, PlusCircle, Briefcase, Home } from "lucide-react";
 import { Logo } from "@/components/Logo";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -407,6 +407,15 @@ export function AppMobileNavigation({
             </div>
 
             <div className="flex-1 overflow-y-auto px-3 py-2 space-y-1">
+              <Link
+                href={isPro ? "/professional-home" : "/"}
+                prefetch={false}
+                onClick={() => setDrawerOpen(false)}
+                className="flex min-h-[44px] items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium text-foreground transition-colors hover:bg-muted"
+              >
+                <Home className="h-4.5 w-4.5 shrink-0" />
+                <span className="truncate">Website Home</span>
+              </Link>
               {drawerItems.map((item) => {
                 const active = isNavItemActive(pathname, item.to);
                 const isMessages = item.label === "Messages" || item.to.includes("/messages");

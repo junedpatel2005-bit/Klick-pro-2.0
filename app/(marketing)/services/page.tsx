@@ -1,16 +1,26 @@
-import type { Metadata } from "next";
-import Services from "@/routes/services";
-import { readPageTexts } from "@/lib/cms-page-texts";
+import { cookies } from "next/headers";
+import { sessionCookie, verifySession } from "@/lib/auth";
+import { getCompleteCategoryHierarchy } from "@/lib/queries/categories-hierarchy";
+import { ServicesCatalog } from "@/components/ServicesCatalog";
+import type { PageTextsMap } from "@/components/cms/CmsText";
 
-export const dynamic = "force-dynamic";
+export { ServicesCatalog };
 
-export const metadata: Metadata = {
-  title: "Service Directory",
-  description:
-    "Explore residential, commercial, industrial, health care, personal care, and education services on Klick-Pro. Browse categories, compare vetted professionals, and post jobs.",
-};
-
-export default async function ServicesPage() {
-  const pageTexts = await readPageTexts("services");
-  return <Services pageTexts={pageTexts} />;
+export default async function Services({
+  pageTexts,
+}: {
+  pageTexts?: PageTextsMap;
+} = {}) {
+  const token = (await cookies()).get(sessionCookie)?.value;
+  let isAuthenticated = false;
+  if (token) {
+    try {
+      await verifySession(token);
+      isAuthenticated = true;
+    } catch {
+      // Invalid session — treat as guest.
+    }
+  }
+  const data = await getCompleteCategoryHierarchy();
+  return <ServicesCatalog data={data} pageTexts={pageTexts} isAuthenticated={isAuthenticated} />;
 }
