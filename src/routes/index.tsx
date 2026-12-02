@@ -17,6 +17,7 @@ import {
   HeartPulse,
   HelpCircle,
   Home,
+  LayoutDashboard,
   Mail,
   MapPin,
   MessageCircle,
@@ -159,7 +160,11 @@ export default function Landing({
       title: homeContent?.hero?.title ?? defaultHomeContent.hero.title,
       description: homeContent?.hero?.description ?? defaultHomeContent.hero.description,
       primaryCta: homeContent?.hero?.primaryCta ?? defaultHomeContent.hero.primaryCta,
-      secondaryCta: homeContent?.hero?.secondaryCta ?? defaultHomeContent.hero.secondaryCta,
+      secondaryCta:
+        !homeContent?.hero?.secondaryCta ||
+        homeContent.hero.secondaryCta.trim().toLowerCase() === "post a job"
+          ? defaultHomeContent.hero.secondaryCta
+          : homeContent.hero.secondaryCta,
     },
     heroShowcase: {
       badge: homeContent?.heroShowcase?.badge ?? defaultHomeContent.heroShowcase!.badge,
@@ -433,7 +438,7 @@ export default function Landing({
                         className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-6 py-3 text-sm font-semibold text-slate-800 shadow-xs transition cursor-text hover:border-blue-400"
                         title="Click text to edit button"
                       >
-                        <Briefcase className="h-4 w-4 shrink-0 pointer-events-none" />
+                        <LayoutDashboard className="h-4 w-4 shrink-0 pointer-events-none" />
                         <span
                           contentEditable={true}
                           suppressContentEditableWarning={true}
@@ -462,8 +467,8 @@ export default function Landing({
                         variant="outline"
                         className="rounded-xl border border-slate-300 bg-white px-6 py-3 text-sm font-semibold text-slate-800 shadow-xs hover:bg-slate-50"
                       >
-                        <Link href="/post-job">
-                          <Briefcase className="mr-2 h-4 w-4" />
+                        <Link href="/dashboard">
+                          <LayoutDashboard className="mr-2 h-4 w-4" />
                           <span>{content.hero.secondaryCta}</span>
                         </Link>
                       </Button>

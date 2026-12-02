@@ -27,61 +27,36 @@ import { Input } from "@/components/ui/input";
 import type { MarketplaceCategory } from "@/lib/types/marketplace";
 import { getAllStates, inferLocationFromAddress, matchIndiaLocation } from "@/lib/india-locations";
 import { capitalizeFirst, capitalizeWords } from "@/lib/utils";
+import {
+  HOURS_PER_WORK_DAY,
+  addJobMilestone,
+  asJobDate,
+  buildJobSavePayload,
+  calculateDaysFromHours,
+  computeDeadlineDate,
+  computeHourlyProjectTotal,
+  distributeMilestonePercentages,
+  emptyJobForm,
+  formatJobMoney,
+  getMaxPercentageForMilestone,
+  rebalanceMilestones,
+  removeJobMilestone,
+  segmentOptions,
+  validateJobStep,
+  type JobFormMilestone,
+  type JobFormState,
+  type PostingTiming,
+  type SavedJobLocation,
+} from "@/lib/client-job-form";
 
-export type JobFormMilestone = {
-  id?: number;
-  title: string;
-  percentage: number | "";
-  description?: string;
-  validityDays?: number;
-};
+export { HOURS_PER_WORK_DAY, calculateDaysFromHours, computeDeadlineDate };
+export type { JobFormMilestone };
 
-type Form = {
-  title: string;
-  category: string;
-  description: string;
-  timingType: "FIXED" | "HOURLY";
-  paymentMethod: "WALLET" | "OFFLINE";
-  budgetMin: string;
-  budgetMax: string;
-  hourlyRate: string;
-  totalJobHours: string;
-  urgency: "LOW" | "MEDIUM" | "HIGH";
-  jobDate: string;
-  deadline: string;
-  workMode: "ON_SITE" | "REMOTE" | "BOTH";
-  locationLabel: string;
-  locationAddress: string;
-  locationState: string;
-  locationDistrict: string;
-  locationLat: number | null;
-  locationLng: number | null;
-  milestones: JobFormMilestone[];
-};
-type PostingTiming = "TODAY" | "SCHEDULED";
-type SavedLocation = { id: number; label: string; address: string; isPrimary: boolean };
-const empty: Form = {
-  title: "",
-  category: "",
-  description: "",
-  timingType: "FIXED",
-  paymentMethod: "WALLET",
-  budgetMin: "",
-  budgetMax: "",
-  hourlyRate: "",
-  totalJobHours: "",
-  urgency: "MEDIUM",
-  jobDate: "",
-  deadline: "",
-  workMode: "ON_SITE",
-  locationLabel: "",
-  locationAddress: "",
-  locationState: "",
-  locationDistrict: "",
-  locationLat: null,
-  locationLng: null,
-  milestones: [],
-};
+type Form = JobFormState;
+type SavedLocation = SavedJobLocation;
+const empty: Form = emptyJobForm;
+const asDate = asJobDate;
+const money = formatJobMoney;
 const steps = ["Details", "Budget & schedule", "Milestones", "Job type", "Location", "Review"];
 const postingInstructions = [
   {
@@ -131,45 +106,6 @@ const postingInstructions = [
   },
 ];
 const postJobDraftKey = "klick-pro:post-job-draft";
-const segmentOptions: [string, string][] = [
-  ["RESIDENTIAL", "Residential"],
-  ["COMMERCIAL", "Commercial"],
-  ["INDUSTRIAL", "Industrial"],
-  ["HEALTH_CARE", "Health Care"],
-  ["PERSONAL_CARE", "Personal Care & Home Services"],
-  ["EDUCATION", "Education"],
-];
-const asDate = (value: string | Date | null) =>
-  value ? new Date(value).toISOString().slice(0, 10) : "";
-const money = (value: number | null | undefined) =>
-  value == null ? "Not set" : `₹${value.toLocaleString("en-US")}`;
-
-export const HOURS_PER_WORK_DAY = 8;
-
-export function calculateDaysFromHours(hours: number, pace: number = HOURS_PER_WORK_DAY): number {
-  if (!Number.isFinite(hours) || hours <= 0 || pace <= 0) return 0;
-  return Math.max(1, Math.ceil(hours / pace));
-}
-
-export function computeDeadlineDate(
-  startDateStr: string,
-  hours: number,
-  pace: number = HOURS_PER_WORK_DAY,
-): string {
-  const days = calculateDaysFromHours(hours, pace);
-  if (days <= 0 || !startDateStr) return "";
-  const parts = startDateStr.split("-").map(Number);
-  const year = parts[0];
-  const month = parts[1];
-  const day = parts[2];
-  if (!year || !month || !day) return "";
-  const d = new Date(year, month - 1, day);
-  d.setDate(d.getDate() + days);
-  const yyyy = d.getFullYear();
-  const mm = String(d.getMonth() + 1).padStart(2, "0");
-  const dd = String(d.getDate()).padStart(2, "0");
-  return `${yyyy}-${mm}-${dd}`;
-}
 
 export default function PostJob() {
   const router = useRouter();
@@ -522,157 +458,12 @@ export default function PostJob() {
     setMessage("");
   };
 
-  const rebalanceMilestones = (milestones: JobFormMilestone[]) => {
-    if (milestones.length === 0) return milestones;
-    const base = Math.floor(100 / milestones.length);
-    const remainder = 100 % milestones.length;
-    return milestones.map((milestone, index) => ({
-      ...milestone,
-      percentage: base + (index < remainder ? 1 : 0),
-    }));
-  };
-
   const addMilestone = () => {
-    const nextIndex = form.milestones.length + 1;
-    const currentSum = form.milestones.reduce((acc, m) => acc + (Number(m.percentage) || 0), 0);
-    const remainingPct = Math.max(0, 100 - currentSum);
-
-    if (remainingPct > 0) {
-      const next = [
-        ...form.milestones,
-        {
-          title: `Milestone ${nextIndex}`,
-          percentage: remainingPct,
-          description: "",
-        },
-      ];
-      update("milestones", next);
-    } else {
-      const appended = [
-        ...form.milestones,
-        {
-          title: `Milestone ${nextIndex}`,
-          percentage: 0,
-          description: "",
-        },
-      ];
-      update("milestones", rebalanceMilestones(appended));
-    }
-  };
-
-  const getMaxPercentageForMilestone = (milestones: JobFormMilestone[], index: number) => {
-    const n = milestones.length;
-    if (n <= 1) return 100;
-    const isLast = index === n - 1;
-    let priorSum = 0;
-    if (!isLast) {
-      for (let i = 0; i < index; i++) {
-        const m = milestones[i];
-        if (m) {
-          priorSum += Math.max(1, Number(m.percentage) || 1);
-        }
-      }
-    }
-    const k = isLast ? n - 1 : n - 1 - index;
-    const minNeededForOthers = k * 1;
-    return isLast
-      ? Math.max(1, 100 - minNeededForOthers)
-      : Math.max(1, 100 - priorSum - minNeededForOthers);
+    update("milestones", addJobMilestone(form.milestones));
   };
 
   const removeMilestone = (index: number) => {
-    const next = form.milestones.filter((_, i) => i !== index);
-    if (next.length === 0) {
-      update("milestones", []);
-      return;
-    }
-    if (next.length === 1) {
-      const first = next[0];
-      if (first) {
-        update("milestones", [{ ...first, percentage: 100 }]);
-      }
-      return;
-    }
-    // Maintain exactly 100% total by allocating the deleted milestone's percentage
-    // e.g. If user had 3 milestones: [98%, 1%, 1%] and deletes 3rd milestone,
-    // the first milestone automatically absorbs the 1% and becomes 99%!
-    const currentSum = next.reduce((sum, m) => sum + Math.max(1, Number(m.percentage) || 1), 0);
-    const diff = 100 - currentSum;
-    if (diff > 0) {
-      const targetIdx = 0;
-      const updated = next.map((m, i) =>
-        i === targetIdx ? { ...m, percentage: Math.max(1, (Number(m.percentage) || 1) + diff) } : m,
-      );
-      update("milestones", updated);
-    } else {
-      update("milestones", rebalanceMilestones(next));
-    }
-  };
-
-  const distributeMilestonePercentages = (
-    milestones: JobFormMilestone[],
-    editedIndex: number,
-    newPercentage: number,
-  ): JobFormMilestone[] => {
-    const n = milestones.length;
-    if (n <= 1) {
-      return milestones.map((m, i) => (i === editedIndex ? { ...m, percentage: 100 } : m));
-    }
-
-    const isLast = editedIndex === n - 1;
-    let priorSum = 0;
-    if (!isLast) {
-      for (let i = 0; i < editedIndex; i++) {
-        const m = milestones[i];
-        if (m) {
-          priorSum += Math.max(1, Number(m.percentage) || 1);
-        }
-      }
-    }
-
-    const targetIndices: number[] = [];
-    if (!isLast) {
-      for (let i = editedIndex + 1; i < n; i++) {
-        targetIndices.push(i);
-      }
-    } else {
-      for (let i = 0; i < n - 1; i++) {
-        targetIndices.push(i);
-      }
-    }
-
-    const k = targetIndices.length;
-    // Each other milestone must receive AT LEAST 1% (no 0% or empty space)
-    const minNeededForOthers = k * 1;
-    const maxAllowed = isLast
-      ? Math.max(1, 100 - minNeededForOthers)
-      : Math.max(1, 100 - priorSum - minNeededForOthers);
-
-    // Each milestone must be at least 1%, and at most maxAllowed
-    const clampedVal = Math.min(maxAllowed, Math.max(1, newPercentage));
-
-    const result = milestones.map((m, i) =>
-      i === editedIndex ? { ...m, percentage: clampedVal } : { ...m },
-    );
-
-    const fixedSum = isLast ? clampedVal : priorSum + clampedVal;
-    const remaining = Math.max(k, 100 - fixedSum);
-
-    if (k > 0) {
-      const base = Math.floor(remaining / k);
-      const remainder = remaining % k;
-      targetIndices.forEach((targetIdx, mIdx) => {
-        const item = result[targetIdx];
-        if (item) {
-          result[targetIdx] = {
-            ...item,
-            percentage: Math.max(1, base + (mIdx < remainder ? 1 : 0)),
-          };
-        }
-      });
-    }
-
-    return result;
+    update("milestones", removeJobMilestone(form.milestones, index));
   };
 
   const updateMilestone = (
@@ -732,90 +523,15 @@ export default function PostJob() {
   );
   const remainingMilestonePercentage = Math.max(0, 100 - totalMilestonePercentage);
   const isMilestoneExceeded = totalMilestonePercentage > 100;
-  const hourlyProjectTotal = useMemo(() => {
-    const hourlyRate = Number(form.hourlyRate);
-    const totalJobHours = Number(form.totalJobHours);
-    return Number.isFinite(hourlyRate) &&
-      Number.isFinite(totalJobHours) &&
-      hourlyRate > 0 &&
-      totalJobHours > 0
-      ? hourlyRate * totalJobHours
-      : null;
-  }, [form.hourlyRate, form.totalJobHours]);
+  const hourlyProjectTotal = useMemo(
+    () => computeHourlyProjectTotal(form.hourlyRate, form.totalJobHours),
+    [form.hourlyRate, form.totalJobHours],
+  );
 
-  const payload = (mode: "draft" | "publish") => ({
-    ...form,
-    budgetMin:
-      form.timingType === "HOURLY"
-        ? hourlyProjectTotal
-        : form.budgetMin === ""
-          ? null
-          : Number(form.budgetMin),
-    budgetMax:
-      form.timingType === "HOURLY"
-        ? hourlyProjectTotal
-        : form.budgetMax === ""
-          ? null
-          : Number(form.budgetMax),
-    hourlyRate: form.hourlyRate === "" ? null : Number(form.hourlyRate),
-    totalJobHours: form.totalJobHours === "" ? null : Number(form.totalJobHours),
-    jobDate: form.jobDate || null,
-    deadline: form.deadline || null,
-    locationLabel: form.locationLabel || null,
-    locationAddress: form.locationAddress || null,
-    milestones: form.milestones
-      .filter((m) => m.title.trim())
-      .map((m) => ({
-        title: m.title.trim(),
-        percentage: Number(m.percentage) || 100,
-        description: m.description?.trim() || null,
-        validityDays: Number(m.validityDays) || 0,
-      })),
-    mode,
-  });
+  const payload = (mode: "draft" | "publish") =>
+    buildJobSavePayload(form, hourlyProjectTotal, mode);
   const clientCheck = () => {
-    const e: Record<string, string> = {};
-    if (step === 0) {
-      if (!form.title.trim()) e.title = "Enter a job title.";
-      if (!form.category) e.category = "Choose a category.";
-      if (!form.description.trim()) e.description = "Describe the work needed.";
-    }
-    if (step === 1) {
-      if (postingTiming === "SCHEDULED" && (!form.jobDate || form.jobDate <= today))
-        e.jobDate = "Choose a future date for a scheduled job.";
-      if (form.timingType === "HOURLY" && !form.hourlyRate) e.hourlyRate = "Enter an hourly rate.";
-      if (form.timingType === "HOURLY" && !form.totalJobHours)
-        e.totalJobHours = "Enter the total job hours.";
-      if (form.timingType === "FIXED" && (!form.budgetMin || !form.budgetMax))
-        e.budgetMin = "Enter a budget range.";
-      if (form.budgetMin && form.budgetMax && Number(form.budgetMin) > Number(form.budgetMax))
-        e.budgetMax = "Maximum budget must be at least the minimum.";
-      if (!form.deadline) e.deadline = "Choose a deadline.";
-      if (form.jobDate && form.deadline && form.deadline < form.jobDate)
-        e.deadline = "Deadline cannot be before the preferred job date.";
-    }
-    if (step === 2) {
-      if (form.milestones.length > 0) {
-        const total = form.milestones.reduce((acc, m) => acc + (Number(m.percentage) || 0), 0);
-        if (total > 100) {
-          e.milestones = `Total percentage of all milestones must not exceed 100% (currently ${total}%).`;
-        }
-        form.milestones.forEach((m, i) => {
-          if (!m.title.trim()) {
-            e[`milestone_${i}_title`] = "Enter a title for this milestone.";
-          }
-          if (!m.percentage || m.percentage <= 0 || m.percentage > 100) {
-            e[`milestone_${i}_percentage`] = "Percentage must be between 1% and 100%.";
-          }
-        });
-      }
-    }
-    if (step === 4 && form.workMode !== "REMOTE") {
-      if (!form.locationAddress.trim()) e.locationAddress = "Choose a job location.";
-      else if (form.locationLat === null || form.locationLng === null)
-        e.locationAddress =
-          "Select the address from the search results or drop a pin on the map so professionals can find you nearby.";
-    }
+    const e = validateJobStep(step, form, postingTiming, today);
     setErrors(e);
     return !Object.keys(e).length;
   };

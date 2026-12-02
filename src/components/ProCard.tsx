@@ -1,6 +1,9 @@
+"use client";
+
 import type { MarketplaceProfessional } from "@/lib/types/marketplace";
 import { Star, MapPin, BadgeCheck, Heart } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 
 export function ProCard({
@@ -22,20 +25,29 @@ export function ProCard({
   isSaved?: boolean;
   onToggleSave?: (proId: string | number) => void;
 }) {
+  const router = useRouter();
   const initial = pro.name.slice(0, 1).toUpperCase();
   const destination = profileHref ?? `/pro/${pro.profileToken ?? pro.id}`;
   const hireHref = requireLogin ? `/login?next=${encodeURIComponent(destination)}` : destination;
+  const handleCardActivate = () => {
+    if (onCardClick) {
+      onCardClick();
+      return;
+    }
+    router.push(hireHref);
+  };
   return (
     <div
-      className={`group relative flex flex-col overflow-hidden rounded-2xl border border-border/75 bg-card p-6 shadow-xs ring-1 ring-black/[0.02] dark:ring-white/[0.04] transition-all hover:-translate-y-0.5 hover:border-primary/35 hover:shadow-md ${onCardClick ? "cursor-pointer" : ""}`}
-      onClick={onCardClick}
-      role={onCardClick ? "button" : undefined}
-      tabIndex={onCardClick ? 0 : undefined}
+      className="group relative flex cursor-pointer flex-col overflow-hidden rounded-2xl border border-border/75 bg-card p-6 shadow-xs ring-1 ring-black/[0.02] dark:ring-white/[0.04] transition-all hover:-translate-y-0.5 hover:border-primary/35 hover:shadow-md"
+      onClick={handleCardActivate}
+      role="button"
+      tabIndex={0}
+      aria-label={`View ${pro.name} profile`}
       onKeyDown={(event) => {
-        if (!onCardClick) return;
+        if (event.target !== event.currentTarget) return;
         if (event.key === "Enter" || event.key === " ") {
           event.preventDefault();
-          onCardClick();
+          handleCardActivate();
         }
       }}
     >

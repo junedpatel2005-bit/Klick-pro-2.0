@@ -1,6 +1,7 @@
 "use client";
 
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
+import { usePersistedTab } from "@/lib/use-persisted-tab";
 import { Pencil, Plus, Save, ShieldCheck, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -26,11 +27,21 @@ interface AdminLegalManagerProps {
  */
 export function AdminLegalManager({ initialDocuments }: AdminLegalManagerProps) {
   const [documents, setDocuments] = useState<LegalDocumentsMap>(initialDocuments);
-  const [activeTab, setActiveTab] = useState<LegalDocumentKey>("terms");
+  const [activeTab, setActiveTab] = usePersistedTab<LegalDocumentKey>(
+    ["terms", "privacy"] as const,
+    "terms",
+  );
 
   const currentDoc = documents[activeTab];
   const [headerTitle, setHeaderTitle] = useState(currentDoc.title);
   const [headerDesc, setHeaderDesc] = useState(currentDoc.description);
+
+  useEffect(() => {
+    const doc = documents[activeTab];
+    setHeaderTitle(doc.title);
+    setHeaderDesc(doc.description);
+    setEditingRuleId(null);
+  }, [activeTab, documents]);
   const [savingHeader, setSavingHeader] = useState(false);
 
   const [newRuleTitle, setNewRuleTitle] = useState("");

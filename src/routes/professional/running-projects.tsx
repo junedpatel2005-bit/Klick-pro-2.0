@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { usePersistedTab } from "@/lib/use-persisted-tab";
 import {
   ArrowRight,
   BriefcaseBusiness,
@@ -102,7 +103,10 @@ export default function RunningProjectsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
-  const [filterTab, setFilterTab] = useState<FilterTab>("all_active");
+  const [filterTab, setFilterTab] = usePersistedTab<FilterTab>(
+    ["all_active", "in_progress", "needs_action", "applied", "completed", "closed"] as const,
+    "all_active",
+  );
 
   const inFlightRef = useRef(false);
   const lastLoadedRef = useRef(0);

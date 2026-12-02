@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
+import { usePersistedTab } from "@/lib/use-persisted-tab";
 import { useRealtimeRefresh } from "@/lib/use-realtime-refresh";
 import {
   FileText,
@@ -203,7 +204,10 @@ function statusBadgeClass(status: string) {
 // MAIN COMPONENT: PROFESSIONAL REPORTS & AUDIT LEDGERS
 // ===========================================================================
 export default function ProfessionalReports() {
-  const [tab, setTab] = useState<ProfessionalTab>("projects");
+  const [tab, setTab] = usePersistedTab<ProfessionalTab>(
+    ["projects", "transactions"] as const,
+    "projects",
+  );
   const [projects, setProjects] = useState<RunningProject[]>([]);
   const [earnings, setEarnings] = useState<EarningsItem[]>([]);
   const [walletData, setWalletData] = useState<WalletData | null>(null);

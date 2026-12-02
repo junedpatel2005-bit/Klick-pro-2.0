@@ -384,34 +384,74 @@ export default function SharedProjectTrackingPage() {
   const queryMilestoneId = searchParams.get("milestoneId");
   const queryAction = searchParams.get("action");
 
-  const [activeTab, setActiveTab] = useState<string>(() => {
-    if (queryMilestoneId || queryTab === "milestones") return "milestones";
-    if (queryTab === "timeline") return "timeline";
-    if (queryTab === "uploads") return "uploads";
+  const resolveTrackingTab = useCallback((tabParam: string | null, mId: string | null) => {
+    if (
+      tabParam === "overview" ||
+      tabParam === "milestones" ||
+      tabParam === "uploads" ||
+      tabParam === "timeline"
+    ) {
+      return tabParam;
+    }
+    if (mId) return "milestones";
     return "overview";
-  });
+  }, []);
+
+  const [activeTab, setActiveTabState] = useState<string>(() =>
+    resolveTrackingTab(queryTab, queryMilestoneId),
+  );
   // Dispute System Active
   const SHOW_DISPUTE_BUTTONS = true;
 
   const hasAutoScrolledMilestone = useRef<string | null>(null);
+  const manualTabSwitchRef = useRef(false);
+
+  const setActiveTab = useCallback((nextTab: string) => {
+    const resolved =
+      nextTab === "overview" ||
+      nextTab === "milestones" ||
+      nextTab === "uploads" ||
+      nextTab === "timeline"
+        ? nextTab
+        : "overview";
+    manualTabSwitchRef.current = true;
+    setActiveTabState(resolved);
+    if (typeof window === "undefined") return;
+    const url = new URL(window.location.href);
+    if (resolved === "overview") {
+      url.searchParams.delete("tab");
+    } else {
+      url.searchParams.set("tab", resolved);
+    }
+    if (resolved !== "milestones") {
+      url.searchParams.delete("milestoneId");
+      url.searchParams.delete("action");
+    }
+    const nextRelative = `${url.pathname}${url.search}${url.hash}`;
+    const currentRelative = `${window.location.pathname}${window.location.search}${window.location.hash}`;
+    if (nextRelative !== currentRelative) {
+      window.history.replaceState(null, "", nextRelative);
+    }
+  }, []);
 
   useEffect(() => {
     const tab = searchParams.get("tab");
     const mId = searchParams.get("milestoneId");
-    if (mId || tab === "milestones") {
-      setActiveTab("milestones");
-    } else if (tab === "timeline") {
-      setActiveTab("timeline");
+    const resolved = resolveTrackingTab(tab, mId);
+    setActiveTabState(resolved);
+
+    const wasManualSwitch = manualTabSwitchRef.current;
+    manualTabSwitchRef.current = false;
+
+    if (!wasManualSwitch && tab === "timeline") {
       setTimeout(() => {
         const el = document.getElementById("timeline");
         if (el) {
           el.scrollIntoView({ behavior: "smooth", block: "start" });
         }
       }, 100);
-    } else if (tab === "uploads") {
-      setActiveTab("uploads");
     }
-  }, [searchParams]);
+  }, [searchParams, resolveTrackingTab]);
 
   const [data, setData] = useState<Data | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -420,6 +460,11 @@ export default function SharedProjectTrackingPage() {
   const [stage, setStage] = useState("");
   const [note, setNote] = useState("");
   const [files, setFiles] = useState<File[]>([]);
+  const [milestoneSubmitError, setMilestoneSubmitError] = useState<{
+    milestoneId: number;
+    missingFiles: boolean;
+    missingNote: boolean;
+  } | null>(null);
   const [workTitle, setWorkTitle] = useState("");
   const [workNote, setWorkNote] = useState("");
   const [workFiles, setWorkFiles] = useState<File[]>([]);
@@ -641,6 +686,9 @@ export default function SharedProjectTrackingPage() {
     }
   }, []);
 
+  const resolvedProjectId =
+    data?.project?.id ?? (/^\d+$/.test(projectId) ? Number(projectId) : NaN);
+
   const action = async (
     key: string,
     payload: Record<string, unknown> = {},
@@ -654,7 +702,7 @@ export default function SharedProjectTrackingPage() {
       const response = await fetch("/api/v1/portal/project-actions", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: key, projectId: Number(projectId), ...payload }),
+        body: JSON.stringify({ action: key, projectId: resolvedProjectId, ...payload }),
       });
       const result = await response.json().catch(() => null);
       if (!response.ok) throw new Error(result?.error || "Unable to update project.");
@@ -668,6 +716,7 @@ export default function SharedProjectTrackingPage() {
       }
       setNote("");
       setFiles([]);
+      setMilestoneSubmitError(null);
       setWorkTitle("");
       setWorkNote("");
       setWorkFiles([]);
@@ -698,7 +747,7 @@ export default function SharedProjectTrackingPage() {
     setBusy(key);
     try {
       const form = new FormData();
-      form.set("projectId", String(projectId));
+      form.set("projectId", String(data?.project?.id ?? projectId));
       selectedFiles.forEach((file) => form.append("files", file));
       const response = await fetch("/api/v1/portal/project-files", { method: "POST", body: form });
       const result = (await response.json().catch(() => null)) as {
@@ -734,8 +783,8 @@ export default function SharedProjectTrackingPage() {
           headers: { "content-type": "application/json" },
           body: JSON.stringify(
             offlinePayment
-              ? { action: "approve-milestone", projectId: Number(projectId), milestoneId }
-              : { projectId: Number(projectId), milestoneId },
+              ? { action: "approve-milestone", projectId: resolvedProjectId, milestoneId }
+              : { projectId: resolvedProjectId, milestoneId },
           ),
         },
       );
@@ -815,6 +864,9 @@ export default function SharedProjectTrackingPage() {
   }, [data?.dispute, data?.milestones, data?.viewerRole]);
 
   const hasAutoPromptedDisputePayment = useRef(false);
+  const setActiveTabRef = useRef(setActiveTab);
+  setActiveTabRef.current = setActiveTab;
+
   useEffect(() => {
     if (disputePaymentMilestone && !approvalMilestone && !hasAutoPromptedDisputePayment.current) {
       hasAutoPromptedDisputePayment.current = true;
@@ -830,7 +882,7 @@ export default function SharedProjectTrackingPage() {
     if (!mId || !data?.milestones) return;
     if (hasAutoScrolledMilestone.current === mId) return;
 
-    setActiveTab("milestones");
+    setActiveTabRef.current("milestones");
 
     const timer = setTimeout(() => {
       const el = document.getElementById(`milestone-${mId}`);
@@ -904,10 +956,34 @@ export default function SharedProjectTrackingPage() {
       : totalMilestoneValue;
   const unassignedMilestoneAmount = Math.max(0, totalAgreed - totalMilestoneValue);
   const remainingMilestoneAmount = unassignedMilestoneAmount;
+  const submittedMilestonesPendingClientCount = isClient
+    ? data.milestones.filter((m) => {
+        const isPaymentRemaining =
+          m.payment?.status !== "COMPLETED" && m.payment?.status !== "FUNDED";
+        const inValidity = isMilestoneInValidityPeriod(m);
+        const isPendingPayment =
+          !inValidity &&
+          isPaymentRemaining &&
+          (m.status === "APPROVED" || m.status === "COMPLETED");
+        return m.status === "AWAITING_CLIENT_REVIEW" || isPendingPayment;
+      }).length
+    : 0;
   const canFinal =
     data.milestones.length > 0 &&
     data.milestones.every(isMilestoneFullyCompleted) &&
     unassignedMilestoneAmount === 0;
+  const isReadyForFinalWork = data.project.status === "IN_PROGRESS" && canFinal;
+  const activeMilestoneLabel =
+    current?.title ??
+    (data.project.status === "COMPLETED" ||
+    data.project.status === "CLOSED" ||
+    canFinal
+      ? "All completed"
+      : data.project.status === "FINAL_WORK_SUBMITTED"
+        ? "Final work submitted"
+        : data.milestones.length > 0 && data.milestones.every(isMilestoneFullyCompleted)
+          ? "Awaiting next milestone"
+          : "Pending setup");
 
   const pendingMilestone = data.milestones.find((m) => m.status === "PENDING_CONFIRMATION");
   const latestNegotiationBid =
@@ -1610,18 +1686,20 @@ export default function SharedProjectTrackingPage() {
       toast.error("This milestone deliverable has already been submitted and is awaiting client review & payment.");
       return;
     }
-    if (!files.length && !note.trim()) {
-      toast.error("Enter a completion note and choose at least one file.");
+    const missingFiles = !files.length;
+    const missingNote = !note.trim();
+    if (missingFiles || missingNote) {
+      setMilestoneSubmitError({ milestoneId, missingFiles, missingNote });
+      if (missingFiles && missingNote) {
+        toast.error("Enter a completion note and choose at least one file.");
+      } else if (missingFiles) {
+        toast.error("Please choose at least one deliverable file/document.");
+      } else {
+        toast.error("Please enter a deliverable completion note.");
+      }
       return;
     }
-    if (!files.length) {
-      toast.error("Please choose at least one deliverable file/document.");
-      return;
-    }
-    if (!note.trim()) {
-      toast.error("Please enter a deliverable completion note.");
-      return;
-    }
+    setMilestoneSubmitError(null);
     void actionWithFiles("submit-milestone", { milestoneId, note });
   };
 
@@ -1744,6 +1822,15 @@ export default function SharedProjectTrackingPage() {
             <TabsTrigger value="milestones" className="gap-1.5">
               <Flag className="h-3.5 w-3.5" />
               <span className="hidden sm:inline">Milestones</span>
+              {submittedMilestonesPendingClientCount > 0 && activeTab !== "milestones" && (
+                <span
+                  aria-label={`${submittedMilestonesPendingClientCount} milestone submitted for review`}
+                  title={`${submittedMilestonesPendingClientCount} milestone${submittedMilestonesPendingClientCount > 1 ? "s" : ""} submitted for your review`}
+                  className="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-orange-500 px-1 text-[10px] font-bold leading-none text-white shadow-xs"
+                >
+                  {submittedMilestonesPendingClientCount}
+                </span>
+              )}
             </TabsTrigger>
             <TabsTrigger value="uploads" className="gap-1.5">
               <Upload className="h-3.5 w-3.5" />
@@ -1816,23 +1903,29 @@ export default function SharedProjectTrackingPage() {
                                 : "bg-primary animate-pulse"
                           }`}
                         />
-                        {label(data.project.status)}
+                        {isReadyForFinalWork ? "Milestones Completed" : label(data.project.status)}
                       </span>
                     </div>
 
                     <h2 className="mt-1.5 text-xl sm:text-2xl font-bold tracking-tight text-foreground">
-                      {statusHeading(data.project.status, current?.title)}
+                      {isReadyForFinalWork
+                        ? "All milestones completed"
+                        : statusHeading(data.project.status, current?.title)}
                     </h2>
 
                     <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-                      {statusText(
-                        data.project.status,
-                        isClient,
-                        client,
-                        professional,
-                        current?.title,
-                        data.revisions[0]?.note,
-                      )}
+                      {isReadyForFinalWork
+                        ? isClient
+                          ? `All milestones are approved and paid. Waiting for ${professional} to submit final work.`
+                          : "All milestones are approved and paid out. Submit your final work below to finish this project."
+                        : statusText(
+                            data.project.status,
+                            isClient,
+                            client,
+                            professional,
+                            current?.title,
+                            data.revisions[0]?.note,
+                          )}
                     </p>
                   </div>
                 </div>
@@ -1845,7 +1938,7 @@ export default function SharedProjectTrackingPage() {
                     Project Status
                   </p>
                   <p className="mt-1 text-sm font-bold text-foreground truncate">
-                    {label(data.project.status)}
+                    {isReadyForFinalWork ? "Ready for Final Work" : label(data.project.status)}
                   </p>
                 </div>
 
@@ -1853,8 +1946,8 @@ export default function SharedProjectTrackingPage() {
                   <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
                     Active Milestone
                   </p>
-                  <p className="mt-1 text-sm font-bold text-foreground truncate" title={current?.title ?? "None"}>
-                    {current?.title ?? (data.project.status === "COMPLETED" ? "All completed" : "Pending setup")}
+                  <p className="mt-1 text-sm font-bold text-foreground truncate" title={activeMilestoneLabel}>
+                    {activeMilestoneLabel}
                   </p>
                 </div>
 
@@ -2850,7 +2943,7 @@ export default function SharedProjectTrackingPage() {
             )}
             {disputeEligibleStatuses.includes(data.project.status) && (
               <ProjectDisputeCenter
-                projectId={Number(projectId)}
+                projectId={data.project.id}
                 viewerRole={data.viewerRole}
                 viewerUserId={
                   isClient ? (data.project.clientId ?? 0) : (data.project.professionalId ?? 0)
@@ -3097,17 +3190,17 @@ export default function SharedProjectTrackingPage() {
                                 )}
                               </div>
 
-                              <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-muted-foreground">
-                                <span className="font-semibold text-foreground tabular-nums">
+                              <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs font-bold text-foreground">
+                                <span className="tabular-nums">
                                   ₹{m.amount.toLocaleString("en-IN")}
                                 </span>
                                 {pct > 0 && (
                                   <>
-                                    <span>·</span>
+                                    <span className="text-muted-foreground">·</span>
                                     <span className="tabular-nums">{pct}% of project</span>
                                   </>
                                 )}
-                                <span>·</span>
+                                <span className="text-muted-foreground">·</span>
                                 <span>
                                   {Number(m.validityDays) > 0
                                     ? `${m.validityDays}d validity hold`
@@ -3115,9 +3208,9 @@ export default function SharedProjectTrackingPage() {
                                 </span>
                                 {(m.payment || isApproved || isMilestoneDisputed || inValidity || isPendingPayment || isPaymentRemaining) && (
                                   <>
-                                    <span>·</span>
+                                    <span className="text-muted-foreground">·</span>
                                     <span
-                                      className={`font-medium ${
+                                      className={`font-bold ${
                                         isMilestoneDisputed
                                           ? "text-rose-600 dark:text-rose-400"
                                           : inValidity
@@ -3504,39 +3597,84 @@ export default function SharedProjectTrackingPage() {
                       )}
 
                       {/* Actions: Professional Submit */}
-                      {isProfessional && isEligibleToWork && (
-                        <div className="space-y-3 border-t border-border/60 pt-4">
-                          <FilePicker
-                            inputId={`milestone-${m.id}-files`}
-                            files={files}
-                            setFiles={setFiles}
-                          />
-                          <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
-                            <Input
-                              value={note}
-                              onChange={(e) => setNote(e.target.value)}
-                              placeholder={
-                                m.status === "REVISION_REQUESTED"
-                                  ? "Describe changes/fixes made in this revised deliverable..."
-                                  : "Add a deliverable note or comment for the client..."
+                      {isProfessional && isEligibleToWork && (() => {
+                        const rowError =
+                          milestoneSubmitError?.milestoneId === m.id ? milestoneSubmitError : null;
+                        const hasFileError = Boolean(rowError?.missingFiles);
+                        const hasNoteError = Boolean(rowError?.missingNote);
+                        return (
+                          <div className="space-y-3 border-t border-border/60 pt-4">
+                            <FilePicker
+                              inputId={`milestone-${m.id}-files`}
+                              files={files}
+                              errorMessage={
+                                hasFileError
+                                  ? "Choose at least one deliverable file or document."
+                                  : undefined
                               }
-                              className="flex-1"
+                              setFiles={(nextFiles) => {
+                                setFiles(nextFiles);
+                                if (nextFiles.length > 0 && rowError) {
+                                  setMilestoneSubmitError(
+                                    rowError.missingNote
+                                      ? { ...rowError, missingFiles: false }
+                                      : null,
+                                  );
+                                }
+                              }}
                             />
-                            <Button
-                              disabled={busy === "submit-milestone"}
-                              onClick={() => submit(m.id)}
-                              className="gap-1.5 shrink-0 sm:w-auto"
-                            >
-                              <Upload className="h-4 w-4" />
-                              {busy === "submit-milestone"
-                                ? "Submitting…"
-                                : m.status === "REVISION_REQUESTED"
-                                  ? "Submit Revised Proof"
-                                  : "Request Payment"}
-                            </Button>
+                            <div className="space-y-1.5">
+                              <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
+                                <Input
+                                  value={note}
+                                  onChange={(e) => {
+                                    const nextVal = e.target.value;
+                                    setNote(nextVal);
+                                    if (nextVal.trim() && rowError) {
+                                      setMilestoneSubmitError(
+                                        rowError.missingFiles
+                                          ? { ...rowError, missingNote: false }
+                                          : null,
+                                      );
+                                    }
+                                  }}
+                                  placeholder={
+                                    hasNoteError
+                                      ? hasFileError
+                                        ? "Enter a completion note and choose at least one file."
+                                        : "Please enter a deliverable completion note..."
+                                      : m.status === "REVISION_REQUESTED"
+                                        ? "Describe changes/fixes made in this revised deliverable..."
+                                        : "Add a deliverable note or comment for the client..."
+                                  }
+                                  className={`flex-1 ${
+                                    hasNoteError
+                                      ? "border-destructive bg-destructive/5 placeholder:text-destructive/80 focus-visible:ring-destructive/30"
+                                      : ""
+                                  }`}
+                                />
+                                <Button
+                                  disabled={busy === "submit-milestone"}
+                                  onClick={() => submit(m.id)}
+                                  className="gap-1.5 shrink-0 sm:w-auto"
+                                >
+                                  <Upload className="h-4 w-4" />
+                                  {busy === "submit-milestone"
+                                    ? "Submitting…"
+                                    : m.status === "REVISION_REQUESTED"
+                                      ? "Submit Revised Proof"
+                                      : "Request Payment"}
+                                </Button>
+                              </div>
+                              {hasNoteError && (
+                                <p className="text-xs font-medium text-destructive">
+                                  Enter a completion note for the client before requesting payment.
+                                </p>
+                              )}
+                            </div>
                           </div>
-                        </div>
-                      )}
+                        );
+                      })()}
 
                       {/* Notice for Professional: Deliverable Submitted & Awaiting Client Review */}
                       {isProfessional && isAwaitingReview && (
@@ -3814,7 +3952,9 @@ export default function SharedProjectTrackingPage() {
                       <div className="flex flex-wrap items-start justify-between gap-2">
                         <div>
                           <p className="font-semibold text-foreground">
-                            {event.title}
+                            {event.type === "OFFER_ACCEPTED"
+                              ? "Offer accepted / Project started"
+                              : event.title}
                             {event.progress != null ? ` — ${event.progress}%` : ""}
                           </p>
                           <p className="mt-1 text-sm leading-6 text-muted-foreground">
@@ -3822,7 +3962,9 @@ export default function SharedProjectTrackingPage() {
                           </p>
                         </div>
                         <span className="rounded-full bg-muted px-2.5 py-1 text-[11px] font-semibold tracking-wide text-muted-foreground">
-                          {formatReadableLabel(event.type) || "Activity"}
+                          {event.type === "OFFER_ACCEPTED"
+                            ? "Offer Accepted / Project Started"
+                            : formatReadableLabel(event.type) || "Activity"}
                         </span>
                       </div>
                       {event.stage && (
@@ -4153,7 +4295,7 @@ export default function SharedProjectTrackingPage() {
                 }
                 setReopenModalError(null);
                 const res = await action("reopen-project", {
-                  projectId: Number(projectId),
+                  projectId: resolvedProjectId,
                   reason: reopenReason,
                   workDescription: reopenWorkDescription.trim(),
                   amount: numAmount,
@@ -4265,7 +4407,7 @@ export default function SharedProjectTrackingPage() {
                 }
                 setCounterReopenError(null);
                 const res = await action("respond-reopen", {
-                  projectId: Number(projectId),
+                  projectId: resolvedProjectId,
                   decision: "COUNTER",
                   counterAmount: num,
                   message: counterReopenMessage.trim(),
@@ -5420,15 +5562,21 @@ function FilePicker({
   inputId,
   files,
   setFiles,
+  errorMessage,
 }: {
   inputId: string;
   files: File[];
   setFiles: (files: File[]) => void;
+  errorMessage?: string;
 }) {
   const addFiles = (selected: File[]) => setFiles([...files, ...selected].slice(0, 10));
   return (
     <div
-      className="rounded-xl border border-dashed bg-muted/30 p-3"
+      className={`rounded-xl border border-dashed p-3 transition-colors ${
+        errorMessage
+          ? "border-destructive bg-destructive/5"
+          : "bg-muted/30"
+      }`}
       onDragOver={(event) => event.preventDefault()}
       onDrop={(event) => {
         event.preventDefault();
@@ -5448,7 +5596,9 @@ function FilePicker({
       />
       <label
         htmlFor={inputId}
-        className="inline-flex cursor-pointer rounded-md border bg-background px-3 py-2 text-sm font-medium hover:bg-accent"
+        className={`inline-flex cursor-pointer rounded-md border bg-background px-3 py-2 text-sm font-medium hover:bg-accent ${
+          errorMessage ? "border-destructive/60 text-destructive" : ""
+        }`}
       >
         Choose Files
       </label>
@@ -5456,6 +5606,9 @@ function FilePicker({
       <p className="mt-2 text-xs text-muted-foreground">
         Images, PDFs, Word, or text files (15 MB each).
       </p>
+      {errorMessage && (
+        <p className="mt-1.5 text-xs font-medium text-destructive">{errorMessage}</p>
+      )}
       {files.length > 0 && (
         <ul className="mt-2 space-y-1 text-sm">
           {files.map((file, index) => (

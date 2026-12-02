@@ -62,7 +62,9 @@ export async function GET(
       const hiddenNotificationTypes =
         session.role === "ADMIN"
           ? []
-          : [...adminOnlyTypes];
+          : session.role === "CLIENT"
+            ? [...adminOnlyTypes, "CLIENT_MILESTONE_RECEIPT", "MILESTONE_PAYOUT_APPROVED", "MILESTONE_FUNDED"]
+            : [...adminOnlyTypes];
 
       const notifications = await db.userNotification.findMany({
         where: {

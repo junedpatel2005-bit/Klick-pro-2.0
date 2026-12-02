@@ -87,7 +87,7 @@ const fallbackHomeContent: HomeContent = {
     title: "Find trusted professionals for work that matters.",
     description: "Post work, compare qualified professionals, and manage every project in one place.",
     primaryCta: "Browse professionals",
-    secondaryCta: "Post a job",
+    secondaryCta: "Dashboard",
   },
   features: [
     {

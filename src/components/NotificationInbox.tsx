@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { fetchPortalNotifications, invalidateNotificationsCache } from "@/lib/notifications-client";
+import { usePersistedTab } from "@/lib/use-persisted-tab";
 import { formatReadableLabel } from "@/lib/utils";
 import {
   Activity,
@@ -316,7 +317,10 @@ export function NotificationInbox({ admin: _isAdmin = false }: { admin?: boolean
   const [loading, setLoading] = useState(true);
 
   // 2 TABS: "projects" or "other"
-  const [activeTab, setActiveTab] = useState<"projects" | "other">("projects");
+  const [activeTab, setActiveTab] = usePersistedTab<"projects" | "other">(
+    ["projects", "other"] as const,
+    "projects",
+  );
   const [query, setQuery] = useState("");
   const [unreadOnly, setUnreadOnly] = useState(false);
 
@@ -387,7 +391,10 @@ export function NotificationInbox({ admin: _isAdmin = false }: { admin?: boolean
   }, [items]);
 
   useEffect(() => {
+    const hasExplicitTab =
+      typeof window !== "undefined" && Boolean(new URLSearchParams(window.location.search).get("tab"));
     if (
+      !hasExplicitTab &&
       !loading &&
       activeTab === "projects" &&
       projectItems.length === 0 &&
@@ -395,7 +402,7 @@ export function NotificationInbox({ admin: _isAdmin = false }: { admin?: boolean
     ) {
       setActiveTab("other");
     }
-  }, [activeTab, loading, otherItems.length, projectItems.length]);
+  }, [activeTab, loading, otherItems.length, projectItems.length, setActiveTab]);
 
   // Group project items by project/job (unifying all updates for the same project/job into one card)
   const projectGroups = useMemo(() => {

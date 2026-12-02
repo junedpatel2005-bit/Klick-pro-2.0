@@ -180,7 +180,7 @@ export async function getCmsPage(slugInput: string): Promise<CmsPageData> {
         primaryCta: home.hero.primaryCta,
         primaryCtaLink: "/services",
         secondaryCta: home.hero.secondaryCta,
-        secondaryCtaLink: "/post-job",
+        secondaryCtaLink: "/dashboard",
       },
       homeContent: home,
       boxesSection: {

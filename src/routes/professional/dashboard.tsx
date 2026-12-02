@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { usePersistedTab } from "@/lib/use-persisted-tab";
 import { fetchPortalNotifications } from "@/lib/notifications-client";
 import { Button } from "@/components/ui/button";
 import { DashboardSkeleton } from "@/components/LoadingSkeleton";
@@ -125,7 +126,10 @@ export default function ProfessionalDashboard() {
   const [wallet, setWallet] = useState<WalletSummary | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notifications, setNotifications] = useState<Notification[]>([]);
-  const [activeTab, setActiveTab] = useState<"proposals" | "invites">("proposals");
+  const [activeTab, setActiveTab] = usePersistedTab<"proposals" | "invites">(
+    ["proposals", "invites"] as const,
+    "proposals",
+  );
 
   const inFlightRef = useRef(false);
   const lastLoadedRef = useRef(0);

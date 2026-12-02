@@ -3,6 +3,7 @@
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { usePersistedTab } from "@/lib/use-persisted-tab";
 import {
   AlertCircle,
   Briefcase,
@@ -44,6 +45,11 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { AppShell } from "@/components/AppShell";
 import { PageActionLoading } from "@/components/PageActionLoading";
+import { EditJobModal } from "@/components/client/EditJobModal";
+import {
+  DeliveryDateField,
+  buildProposalMessageTemplate,
+} from "@/components/DeliveryDateField";
 import { usePortalTitle } from "@/components/PortalShell";
 import { SiteHeader } from "@/components/SiteHeader";
 import { Button } from "@/components/ui/button";
@@ -116,6 +122,7 @@ type OwnerJob = {
 };
 
 type ViewJob = {
+  id?: number;
   title: string;
   description: string;
   category: string;
@@ -244,6 +251,7 @@ function fromMarketplace(job: MarketplaceJob): ViewJob {
 
 function fromOwner(job: OwnerJob): ViewJob {
   return {
+    id: job.id,
     title: job.title ?? "Untitled job",
     description: job.description ?? "",
     category: job.category ?? "Uncategorized",
@@ -352,7 +360,10 @@ export default function JobDetails({
   const [ownProposalProjectId, setOwnProposalProjectId] = useState<number | null>(null);
   const [clientProposals, setClientProposals] = useState<JobProposal[]>([]);
   const [sentHireRequests, setSentHireRequests] = useState<JobHireRequest[]>([]);
-  const [proposalsTab, setProposalsTab] = useState<"PROPOSALS" | "HIRE_REQUESTS">("PROPOSALS");
+  const [proposalsTab, setProposalsTab] = usePersistedTab<"PROPOSALS" | "HIRE_REQUESTS">(
+    ["PROPOSALS", "HIRE_REQUESTS"] as const,
+    "PROPOSALS",
+  );
   const [proposalSearchQuery, setProposalSearchQuery] = useState("");
   const [proposalStatusFilter, setProposalStatusFilter] = useState<
     "ALL" | "PENDING" | "ACCEPTED" | "REJECTED"
@@ -368,6 +379,7 @@ export default function JobDetails({
   const [proposalTotalJobHours, setProposalTotalJobHours] = useState("");
   const [proposalDuration, setProposalDuration] = useState("");
   const [proposalMessage, setProposalMessage] = useState("");
+  const [proposalMessageTouched, setProposalMessageTouched] = useState(false);
   const [proposalBusy, setProposalBusy] = useState(false);
   const [proposalError, setProposalError] = useState<string | null>(null);
   const [acceptedProjectId, setAcceptedProjectId] = useState<number | null>(null);
@@ -398,6 +410,7 @@ export default function JobDetails({
   const [reopenDuration, setReopenDuration] = useState("1-3 days");
   const [reopenError, setReopenError] = useState<string | null>(null);
   const [statusBusy, setStatusBusy] = useState(false);
+  const [editJobOpen, setEditJobOpen] = useState(false);
   const [downloadingDossier, setDownloadingDossier] = useState<"pdf" | null>(null);
 
   const handleDownloadDossier = async () => {
@@ -651,6 +664,29 @@ export default function JobDetails({
     void refresh();
   }, [refresh]);
 
+  useEffect(() => {
+    if (!showProposalForm || proposalMessageTouched || !job) return;
+    setProposalMessage(
+      buildProposalMessageTemplate({
+        jobTitle: job.title ? capitalizeWords(job.title) : null,
+        timingType: job.timingType,
+        price: proposalPrice.trim() ? Number(proposalPrice) : null,
+        hourlyRate: proposalHourlyRate.trim() ? Number(proposalHourlyRate) : null,
+        totalJobHours: proposalTotalJobHours.trim() ? Number(proposalTotalJobHours) : null,
+        duration: proposalDuration,
+        clientDeadline: job.deadline,
+      }),
+    );
+  }, [
+    showProposalForm,
+    proposalMessageTouched,
+    job,
+    proposalPrice,
+    proposalHourlyRate,
+    proposalTotalJobHours,
+    proposalDuration,
+  ]);
+
   function toggleProposalExpanded(id: number) {
     setExpandedProposalIds((prev) => {
       const next = new Set(prev);
@@ -808,7 +844,7 @@ export default function JobDetails({
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
-          jobId: Number(jobId),
+          jobId: job?.id ?? (/^\d+$/.test(jobId) ? Number(jobId) : jobId),
           professionalId: hireTarget.id,
           bidAmount: Math.round(bidAmount),
           duration: hireDuration,
@@ -874,7 +910,7 @@ export default function JobDetails({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          jobId: Number(jobId),
+          jobId: job?.id ?? (/^\d+$/.test(jobId) ? Number(jobId) : jobId),
           bidAmount,
           hourlyRate: isHourlyJob ? hourlyRate : undefined,
           totalJobHours: isHourlyJob ? totalJobHours : undefined,
@@ -1067,12 +1103,28 @@ export default function JobDetails({
         : job.budgetMin !== null && job.budgetMax !== null
           ? Math.round((job.budgetMin + job.budgetMax) / 2)
           : (job.budgetMax ?? job.budgetMin);
-    setProposalPrice(String(defaultPrice ?? ""));
-    setProposalHourlyRate(String(job.hourlyRate ?? ""));
-    setProposalTotalJobHours(String(job.totalJobHours ?? ""));
+    const nextPriceStr = String(defaultPrice ?? "");
+    const nextHourlyStr = String(job.hourlyRate ?? "");
+    const nextHoursStr = String(job.totalJobHours ?? "");
     const daysLeft = daysUntilDeadline(job.deadline);
-    setProposalDuration(
-      daysLeft !== null ? `${daysLeft} day${daysLeft === 1 ? "" : "s"}` : "",
+    const nextDuration =
+      daysLeft !== null ? `${daysLeft} day${daysLeft === 1 ? "" : "s"}` : "";
+
+    setProposalPrice(nextPriceStr);
+    setProposalHourlyRate(nextHourlyStr);
+    setProposalTotalJobHours(nextHoursStr);
+    setProposalDuration(nextDuration);
+    setProposalMessageTouched(false);
+    setProposalMessage(
+      buildProposalMessageTemplate({
+        jobTitle: job.title ? capitalizeWords(job.title) : null,
+        timingType: job.timingType,
+        price: defaultPrice ?? null,
+        hourlyRate: job.hourlyRate ?? null,
+        totalJobHours: job.totalJobHours ?? null,
+        duration: nextDuration,
+        clientDeadline: job.deadline,
+      }),
     );
     setProposalError(null);
     setShowProposalForm(true);
@@ -2486,8 +2538,12 @@ export default function JobDetails({
                         <Button className="w-full" onClick={openFinder}>
                           Find a professional
                         </Button>
-                        <Button variant="outline" className="w-full" asChild>
-                          <a href={`/post-job?edit=${jobId}`}>Edit Job</a>
+                        <Button
+                          variant="outline"
+                          className="w-full"
+                          onClick={() => setEditJobOpen(true)}
+                        >
+                          Edit Job
                         </Button>
                         <Button
                           variant="destructive"
@@ -2514,8 +2570,8 @@ export default function JobDetails({
                     </Button>
                   )}
                   {job.status === "DRAFT" && (
-                    <Button className="w-full" asChild>
-                      <a href={`/post-job?edit=${jobId}`}>Publish Job</a>
+                    <Button className="w-full" onClick={() => setEditJobOpen(true)}>
+                      Publish Job
                     </Button>
                   )}
                 </div>
@@ -2662,39 +2718,36 @@ export default function JobDetails({
                 />
               </div>
             )}
-            <div>
-              <label className="text-xs font-semibold text-foreground block mb-1">
-                Estimated Delivery <span className="text-destructive">*</span>
-              </label>
-              <input
-                value={proposalDuration}
-                onChange={(event) => {
-                  setProposalDuration(event.target.value);
-                  setProposalError(null);
-                }}
-                placeholder="e.g. 14 days"
-                className="w-full"
-              />
-              {deadlineFormatted && (
-                <p className="mt-1 text-xs text-muted-foreground">
-                  Client&apos;s deadline: {deadlineFormatted}
-                  {(() => {
-                    const daysLeft = daysUntilDeadline(job.deadline);
-                    return daysLeft !== null
-                      ? ` (${daysLeft} day${daysLeft === 1 ? "" : "s"} from today)`
-                      : "";
-                  })()}
-                </p>
-              )}
-            </div>
+            <DeliveryDateField
+              label="Estimated Delivery Date"
+              value={proposalDuration}
+              onChange={(nextDuration) => {
+                setProposalDuration(nextDuration);
+                setProposalError(null);
+              }}
+              clientDeadline={job.deadline}
+              hasError={Boolean(proposalError && !proposalDuration.trim())}
+            />
               <div>
-                <label className="text-xs font-semibold text-foreground block mb-1">
-                  Message to Client <span className="text-destructive">*</span>
-                </label>
+                <div className="mb-1 flex items-center justify-between gap-2">
+                  <label className="text-xs font-semibold text-foreground">
+                    Message to Client <span className="text-destructive">*</span>
+                  </label>
+                  {proposalMessageTouched && (
+                    <button
+                      type="button"
+                      onClick={() => setProposalMessageTouched(false)}
+                      className="text-[11px] font-medium text-primary hover:underline"
+                    >
+                      Use default summary
+                    </button>
+                  )}
+                </div>
                 <textarea
                   value={proposalMessage}
                   minLength={10}
                   onChange={(event) => {
+                    setProposalMessageTouched(true);
                     setProposalMessage(event.target.value);
                     setProposalError(null);
                   }}
@@ -3032,17 +3085,16 @@ export default function JobDetails({
                 />
               </div>
             )}
-            <div>
-              <label className="text-xs font-semibold text-foreground block mb-1">
-                Proposed Timeline <span className="text-destructive">*</span>
-              </label>
-              <input
-                value={negotiateDuration}
-                onChange={(event) => setNegotiateDuration(event.target.value)}
-                placeholder="Timeline (for example, 10 days)"
-                className={negotiateError && !negotiateDuration ? "!border-destructive !placeholder:text-destructive/60" : ""}
-              />
-            </div>
+            <DeliveryDateField
+              label="Proposed Delivery Date"
+              value={negotiateDuration}
+              onChange={(nextDuration) => {
+                setNegotiateDuration(nextDuration);
+                setNegotiateError(null);
+              }}
+              clientDeadline={job.deadline}
+              hasError={Boolean(negotiateError && !negotiateDuration.trim())}
+            />
             <div>
               <label className="text-xs font-semibold text-foreground block mb-1">
                 Message / Notes <span className="text-destructive">*</span>
@@ -3294,16 +3346,13 @@ export default function JobDetails({
                 placeholder="e.g. 10000"
               />
             </div>
-            <div>
-              <label className="text-xs font-semibold text-foreground block mb-1">
-                Timeline <span className="text-destructive">*</span>
-              </label>
-              <input
-                value={hireDuration}
-                onChange={(event) => setHireDuration(event.target.value)}
-                placeholder="e.g. 1 week"
-              />
-            </div>
+            <DeliveryDateField
+              label="Delivery Date"
+              value={hireDuration}
+              onChange={setHireDuration}
+              clientDeadline={job.deadline}
+              hasError={Boolean(selectError && !hireDuration.trim())}
+            />
             <div>
               <label className="text-xs font-semibold text-foreground block mb-1">
                 Note to Professional <span className="text-muted-foreground">(optional)</span>
@@ -3559,6 +3608,14 @@ export default function JobDetails({
                 ? "Delivering your updated terms to the professional."
                 : "Applying changes to the marketplace status."
         }
+      />
+      <EditJobModal
+        jobId={jobId}
+        open={editJobOpen}
+        onOpenChange={setEditJobOpen}
+        onSaved={() => {
+          void refresh();
+        }}
       />
     </JobShell>
   );

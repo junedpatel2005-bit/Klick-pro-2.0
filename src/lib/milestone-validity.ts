@@ -6,10 +6,7 @@ import {
   releaseMilestoneToProfessional,
 } from "@/lib/wallet-ledger";
 import { getPlatformCommissionRate } from "@/lib/platform-settings";
-import {
-  notifyClientMilestoneReceipt,
-  notifyMilestonePayoutApproved,
-} from "@/lib/marketplace-notifications";
+import { notifyMilestonePayoutApproved } from "@/lib/marketplace-notifications";
 import { emitRealtimeProjectUpdate } from "@/lib/realtime";
 
 const FUNDED_NON_WALLET_STATUSES = new Set(["FUNDED", "ESCROW", "CAPTURED", "AUTHORIZED_ESCROW"]);
@@ -247,15 +244,6 @@ export async function processMilestoneValidityReleases(trackingId?: number) {
               platformEarnings: released.commissionAmount,
               jobTitle: milestone.tracking.job.title ?? undefined,
               paymentId: released.paymentId,
-            });
-            await notifyClientMilestoneReceipt({
-              clientId: milestone.clientId,
-              projectId: milestone.trackingId,
-              paymentId: released.paymentId,
-              milestoneTitle: milestone.title,
-              projectTitle: milestone.tracking.job.title ?? undefined,
-              amount: released.clientChargeAmount,
-              paymentStatus: "Escrow Released to Professional",
             });
           } catch (notifErr) {
             console.error("Failed to send milestone release notification:", notifErr);

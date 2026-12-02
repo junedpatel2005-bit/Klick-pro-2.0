@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { FormEvent, Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import { usePersistedTab } from "@/lib/use-persisted-tab";
 import { io } from "socket.io-client";
 import {
   Briefcase,
@@ -147,7 +148,10 @@ function MessagesWorkspaceInner({ admin = false }: { admin?: boolean }) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [text, setText] = useState("");
   const [search, setSearch] = useState("");
-  const [adminTab, setAdminTab] = useState<"ALL_CHATS" | "CLIENT" | "PROFESSIONAL">("ALL_CHATS");
+  const [adminTab, setAdminTab] = usePersistedTab<"ALL_CHATS" | "CLIENT" | "PROFESSIONAL">(
+    ["ALL_CHATS", "CLIENT", "PROFESSIONAL"] as const,
+    "ALL_CHATS",
+  );
   const [loading, setLoading] = useState(true);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");

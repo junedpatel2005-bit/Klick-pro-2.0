@@ -3,7 +3,9 @@
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { usePersistedTab } from "@/lib/use-persisted-tab";
 import { Button } from "@/components/ui/button";
+import { DeliveryDateField } from "@/components/DeliveryDateField";
 import { Input } from "@/components/ui/input";
 import {
   Dialog,
@@ -184,7 +186,10 @@ function ProfessionalJobsContent() {
   const [proposals, setProposals] = useState<RequestItem[]>([]);
   const [offers, setOffers] = useState<RequestItem[]>([]);
   const [expandedRequestIds, setExpandedRequestIds] = useState<Set<number>>(new Set());
-  const [view, setView] = useState<"all" | "saved" | "proposals" | "offers">("all");
+  const [view, setView] = usePersistedTab<"all" | "saved" | "proposals" | "offers">(
+    ["all", "saved", "proposals", "offers"] as const,
+    "all",
+  );
   const jobs = view === "saved" ? savedJobs : openJobs;
   const savedIds = useMemo(() => new Set(savedJobs.map((job) => job.id)), [savedJobs]);
   const [categories, setCategories] = useState<MarketplaceCategory[]>([]);
@@ -415,7 +420,7 @@ function ProfessionalJobsContent() {
     const requested = params.get("view") ?? params.get("tab");
     if (requested === "saved" || requested === "proposals" || requested === "offers")
       setView(requested);
-  }, []);
+  }, [setView]);
 
   useEffect(() => {
     void fetch("/api/v1/marketplace/categories")
@@ -1734,17 +1739,15 @@ function ProfessionalJobsContent() {
                   </p>
                 )}
             </div>
-            <div>
-              <label className="text-xs font-semibold text-foreground block mb-1">
-                Proposed Timeline <span className="text-destructive">*</span>
-              </label>
-              <input
-                value={negotiateDuration}
-                onChange={(event) => setNegotiateDuration(event.target.value)}
-                placeholder="Timeline (for example, 10 days)"
-                className={negotiateError && !negotiateDuration ? "!border-destructive !placeholder:text-destructive/60" : ""}
-              />
-            </div>
+            <DeliveryDateField
+              label="Proposed Delivery Date"
+              value={negotiateDuration}
+              onChange={(nextDuration) => {
+                setNegotiateDuration(nextDuration);
+                setNegotiateError(null);
+              }}
+              hasError={Boolean(negotiateError && !negotiateDuration.trim())}
+            />
             <div>
               <label className="text-xs font-semibold text-foreground block mb-1">
                 Message / Notes <span className="text-destructive">*</span>

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { usePersistedTab } from "@/lib/use-persisted-tab";
 import { toast } from "sonner";
 import {
   Activity,
@@ -126,7 +127,10 @@ export default function Dashboard() {
   const router = useRouter();
   const [data, setData] = useState<DashboardData | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<"proposals" | "hireRequests">("proposals");
+  const [activeTab, setActiveTab] = usePersistedTab<"proposals" | "hireRequests">(
+    ["proposals", "hireRequests"] as const,
+    "proposals",
+  );
   const [phoneReminderDismissed, setPhoneReminderDismissed] = useState(false);
   const inFlightRef = useRef(false);
   const lastLoadedRef = useRef(0);
