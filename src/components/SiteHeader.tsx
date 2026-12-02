@@ -105,7 +105,7 @@ export function SiteHeader({
                   href={l.to === "/" ? homeHref : l.to}
                   prefetch={false}
                   aria-current={active ? "page" : undefined}
-                  className={`relative whitespace-nowrap px-1 py-2 text-sm transition-colors after:absolute after:inset-x-1 after:bottom-0 after:h-0.5 after:rounded-full after:transition-transform ${
+                  className={`relative whitespace-nowrap px-1 py-2 text-sm transition-colors duration-200 after:absolute after:inset-x-1 after:bottom-0 after:h-0.5 after:rounded-full after:transition-transform after:duration-200 ${
                     active
                       ? "font-semibold text-primary after:scale-x-100 after:bg-primary"
                       : "text-muted-foreground after:scale-x-0 hover:text-foreground hover:after:scale-x-100 hover:after:bg-primary/40"
@@ -122,11 +122,6 @@ export function SiteHeader({
         <div className="hidden shrink-0 items-center gap-2 lg:flex">
           {user ? (
             <div className="flex items-center gap-2">
-              <Button asChild variant="outline" size="sm" className="hidden sm:inline-flex">
-                <Link href={dashboardHref} prefetch={false}>
-                  Dashboard
-                </Link>
-              </Button>
               <div className="hidden sm:block">
                 <ClientAccountMenu />
               </div>
@@ -191,15 +186,15 @@ export function SiteHeader({
                     href={l.to === "/" ? homeHref : l.to}
                     prefetch={false}
                     aria-current={active ? "page" : undefined}
-                    className={`flex items-center justify-between rounded-xl px-3.5 py-2.5 text-sm font-medium transition-colors ${
+                    className={`group flex items-center justify-between rounded-xl px-3.5 py-2.5 text-sm font-medium transition-all duration-200 ${
                       active
                         ? "bg-primary/10 font-semibold text-primary"
-                        : "text-foreground hover:bg-muted"
+                        : "text-foreground hover:translate-x-0.5 hover:bg-muted"
                     }`}
                     onClick={() => setOpen(false)}
                   >
                     <span>{l.label}</span>
-                    <ChevronRight className="h-4 w-4 text-muted-foreground/60" />
+                    <ChevronRight className="h-4 w-4 text-muted-foreground/60 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:text-foreground" />
                   </Link>
                 );
               })}

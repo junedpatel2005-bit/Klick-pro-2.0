@@ -10,15 +10,15 @@ import {
 } from "@/lib/wallet-ledger";
 import { getPlatformCommissionRate, isAutopayEnabled } from "@/lib/platform-settings";
 import {
-  notifyClientMilestoneReceipt,
   notifyMilestoneFunded,
   notifyMilestonePayoutApproved,
 } from "@/lib/marketplace-notifications";
 import { emitAdminEvent, emitRealtimeProjectUpdate } from "@/lib/realtime";
+import { resolveRouteEntityId } from "@/lib/secure-link";
 
 const schema = z.object({
-  projectId: z.number().int().positive(),
-  milestoneId: z.number().int().positive(),
+  projectId: z.union([z.number().int().positive(), z.string().trim().min(1)]),
+  milestoneId: z.coerce.number().int().positive(),
 });
 
 export async function POST(request: NextRequest) {
@@ -35,8 +35,13 @@ export async function POST(request: NextRequest) {
   const parsed = schema.safeParse(await request.json().catch(() => null));
   if (!parsed.success)
     return NextResponse.json({ error: "Invalid milestone payment request." }, { status: 400 });
+  const resolvedProjectId = resolveRouteEntityId(String(parsed.data.projectId), "project", {
+    allowNumeric: true,
+  });
+  if (!resolvedProjectId)
+    return NextResponse.json({ error: "Invalid milestone payment request." }, { status: 400 });
   const project = await db.projectTracking.findFirst({
-    where: { id: parsed.data.projectId, clientId: session.userId },
+    where: { id: resolvedProjectId, clientId: session.userId },
     include: { job: { select: { title: true } } },
   });
   if (!project) {
@@ -460,21 +465,6 @@ export async function POST(request: NextRequest) {
         professionalId: project.professionalId,
       }).catch(() => undefined);
     }
-
-    void notifyClientMilestoneReceipt({
-      clientId: project.clientId,
-      projectId: project.id,
-      paymentId: result.paymentId,
-      milestoneTitle: milestone.title,
-      projectTitle: project.job?.title,
-      amount: money.clientChargeAmount,
-      paymentStatus: result.hasValidityHold
-        ? `Held in Escrow (${result.validityDays}-day inspection)`
-        : result.autopay
-          ? "Paid & Released"
-          : "Pending Admin Approval",
-      remainingBalance: result.remainingBalance,
-    }).catch(() => undefined);
 
     emitRealtimeProjectUpdate([project.clientId, project.professionalId], {
       projectId: project.id,

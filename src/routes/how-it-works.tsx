@@ -159,74 +159,61 @@ export default function HowItWorks({
                 }
               />
             </p>
-            <div className="mt-8 flex flex-wrap justify-center gap-3">
-              {user?.role === "CLIENT" ? (
-                <>
-                  <Link
-                    href="/post-job"
-                    className="inline-flex items-center gap-2 rounded-xl bg-cta px-6 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-cta/90"
-                  >
-                    <PlusCircle className="h-4 w-4" />
-                    <CmsText id="hero.btn.postJob" defaultText="Post a Job" />
-                  </Link>
-                  <Link
-                    href="/dashboard"
-                    className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-6 py-3 text-sm font-bold text-slate-700 transition hover:bg-slate-50"
-                  >
-                    <LayoutDashboard className="h-4 w-4" />
-                    <CmsText id="hero.btn.clientDash" defaultText="Client Dashboard" />
-                  </Link>
-                </>
-              ) : user?.role === "PROFESSIONAL" ? (
-                <>
-                  <Link
-                    href="/services"
-                    className="inline-flex items-center gap-2 rounded-xl bg-cta px-6 py-3 text-sm font-bold text-cta-foreground shadow-sm transition hover:bg-cta/90"
-                  >
-                    <Search className="h-4 w-4" />
-                    <CmsText id="hero.btn.browseJobs" defaultText="Browse Available Jobs" />
-                  </Link>
-                  <Link
-                    href="/professional/dashboard"
-                    className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-6 py-3 text-sm font-bold text-slate-700 transition hover:bg-slate-50"
-                  >
-                    <LayoutDashboard className="h-4 w-4" />
-                    <CmsText id="hero.btn.proDash" defaultText="Professional Dashboard" />
-                  </Link>
-                </>
-              ) : user?.role === "ADMIN" ? (
-                <>
-                  <Link
-                    href="/admin"
-                    className="inline-flex items-center gap-2 rounded-xl bg-cta px-6 py-3 text-sm font-bold text-cta-foreground shadow-sm transition hover:bg-cta/90"
-                  >
-                    <ShieldAlert className="h-4 w-4" />
-                    <CmsText id="hero.btn.admin" defaultText="Admin Console" />
-                  </Link>
-                  <Link
-                    href="/services"
-                    className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-6 py-3 text-sm font-bold text-slate-700 transition hover:bg-slate-50"
-                  >
-                    <CmsText id="hero.btn.marketplace" defaultText="Browse Marketplace" />
-                  </Link>
-                </>
-              ) : (
-                <>
-                  <a
-                    href="#clients"
-                    className="inline-flex items-center gap-2 rounded-xl bg-cta px-6 py-3 text-sm font-bold text-cta-foreground shadow-sm transition hover:bg-cta/90"
-                  >
-                    <CmsText id="hero.btn.hire" defaultText="I Want to Hire" />
-                  </a>
-                  <a
-                    href="#pros"
-                    className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-6 py-3 text-sm font-bold text-slate-700 transition hover:bg-slate-50"
-                  >
-                    <CmsText id="hero.btn.offer" defaultText="I Offer Services" />
-                  </a>
-                </>
-              )}
-            </div>
+            {user && (
+              <div className="mt-8 flex flex-wrap justify-center gap-3">
+                {user.role === "CLIENT" ? (
+                  <>
+                    <Link
+                      href="/post-job"
+                      className="inline-flex items-center gap-2 rounded-xl bg-cta px-6 py-3 text-sm font-bold text-white shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:bg-cta/90 hover:shadow-md active:translate-y-0 active:scale-[0.98]"
+                    >
+                      <PlusCircle className="h-4 w-4" />
+                      <CmsText id="hero.btn.postJob" defaultText="Post a Job" />
+                    </Link>
+                    <Link
+                      href="/dashboard"
+                      className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-6 py-3 text-sm font-bold text-slate-700 transition-all duration-200 hover:-translate-y-0.5 hover:bg-slate-50 hover:shadow-sm active:translate-y-0 active:scale-[0.98]"
+                    >
+                      <LayoutDashboard className="h-4 w-4" />
+                      <CmsText id="hero.btn.clientDash" defaultText="Client Dashboard" />
+                    </Link>
+                  </>
+                ) : user.role === "PROFESSIONAL" ? (
+                  <>
+                    <Link
+                      href="/services"
+                      className="inline-flex items-center gap-2 rounded-xl bg-cta px-6 py-3 text-sm font-bold text-cta-foreground shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:bg-cta/90 hover:shadow-md active:translate-y-0 active:scale-[0.98]"
+                    >
+                      <Search className="h-4 w-4" />
+                      <CmsText id="hero.btn.browseJobs" defaultText="Browse Available Jobs" />
+                    </Link>
+                    <Link
+                      href="/professional/dashboard"
+                      className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-6 py-3 text-sm font-bold text-slate-700 transition-all duration-200 hover:-translate-y-0.5 hover:bg-slate-50 hover:shadow-sm active:translate-y-0 active:scale-[0.98]"
+                    >
+                      <LayoutDashboard className="h-4 w-4" />
+                      <CmsText id="hero.btn.proDash" defaultText="Professional Dashboard" />
+                    </Link>
+                  </>
+                ) : (
+                  <>
+                    <Link
+                      href="/admin"
+                      className="inline-flex items-center gap-2 rounded-xl bg-cta px-6 py-3 text-sm font-bold text-cta-foreground shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:bg-cta/90 hover:shadow-md active:translate-y-0 active:scale-[0.98]"
+                    >
+                      <ShieldAlert className="h-4 w-4" />
+                      <CmsText id="hero.btn.admin" defaultText="Admin Console" />
+                    </Link>
+                    <Link
+                      href="/services"
+                      className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-6 py-3 text-sm font-bold text-slate-700 transition-all duration-200 hover:-translate-y-0.5 hover:bg-slate-50 hover:shadow-sm active:translate-y-0 active:scale-[0.98]"
+                    >
+                      <CmsText id="hero.btn.marketplace" defaultText="Browse Marketplace" />
+                    </Link>
+                  </>
+                )}
+              </div>
+            )}
           </div>
         </section>
 
@@ -260,14 +247,14 @@ export default function HowItWorks({
                       ? Wallet
                       : ClipboardCheck;
               return (
-                <article className="relative rounded-2xl border border-slate-200/90 bg-white p-7 shadow-sm transition duration-200 hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-md">
-                  <span className="absolute right-6 top-6 font-display text-3xl font-extrabold text-slate-200 select-none">
+                <article className="group relative rounded-2xl border border-slate-200/90 bg-white p-7 shadow-sm transition duration-200 hover:-translate-y-1 hover:border-brand/50 hover:shadow-lg">
+                  <span className="absolute right-6 top-6 font-display text-3xl font-extrabold text-slate-200 transition-colors group-hover:text-blue-100 select-none">
                     {String(index + 1).padStart(2, "0")}
                   </span>
-                  <div className="grid h-12 w-12 place-items-center rounded-xl bg-blue-50 text-brand">
+                  <div className="grid h-12 w-12 place-items-center rounded-xl bg-blue-50 text-brand transition duration-200 group-hover:scale-105 group-hover:bg-brand group-hover:text-white">
                     <Icon className="h-6 w-6" />
                   </div>
-                  <h3 className="mt-5 font-display text-lg font-bold text-[#0b1f4d]">
+                  <h3 className="mt-5 font-display text-lg font-bold text-[#0b1f4d] transition-colors group-hover:text-brand">
                     <CmsText id="title" defaultText={tpl.defaults.title} />
                   </h3>
                   <p className="mt-2 text-sm leading-6 text-slate-500">
@@ -310,14 +297,14 @@ export default function HowItWorks({
                         ? CheckCircle2
                         : UserCheck;
                 return (
-                  <article className="relative rounded-2xl border border-slate-200/90 bg-slate-50/60 p-7 transition duration-200 hover:-translate-y-0.5 hover:bg-white hover:shadow-md">
-                    <span className="absolute right-6 top-6 font-display text-3xl font-extrabold text-slate-200 select-none">
+                  <article className="group relative rounded-2xl border border-slate-200/90 bg-slate-50/60 p-7 transition duration-200 hover:-translate-y-1 hover:bg-white hover:border-brand/50 hover:shadow-lg">
+                    <span className="absolute right-6 top-6 font-display text-3xl font-extrabold text-slate-200 transition-colors group-hover:text-blue-100 select-none">
                       {String(index + 1).padStart(2, "0")}
                     </span>
-                    <div className="grid h-12 w-12 place-items-center rounded-xl bg-blue-50 text-brand">
+                    <div className="grid h-12 w-12 place-items-center rounded-xl bg-blue-50 text-brand transition duration-200 group-hover:scale-105 group-hover:bg-brand group-hover:text-white">
                       <Icon className="h-6 w-6" />
                     </div>
-                    <h3 className="mt-5 font-display text-lg font-bold text-[#0b1f4d]">
+                    <h3 className="mt-5 font-display text-lg font-bold text-[#0b1f4d] transition-colors group-hover:text-brand">
                       <CmsText id="title" defaultText={tpl.defaults.title} />
                     </h3>
                     <p className="mt-2 text-sm leading-6 text-slate-500">
@@ -353,11 +340,11 @@ export default function HowItWorks({
             renderItem={(tpl) => {
               const Icon = tpl.icon === "banknote" ? Banknote : Lock;
               return (
-                <article className="rounded-2xl border border-slate-200/90 bg-white p-8 shadow-sm transition duration-200 hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-md">
-                  <span className="grid h-12 w-12 place-items-center rounded-xl bg-blue-50 text-brand">
+                <article className="group rounded-2xl border border-slate-200/90 bg-white p-8 shadow-sm transition duration-200 hover:-translate-y-1 hover:border-brand/50 hover:shadow-lg">
+                  <span className="grid h-12 w-12 place-items-center rounded-xl bg-blue-50 text-brand transition duration-200 group-hover:scale-105 group-hover:bg-brand group-hover:text-white">
                     <Icon className="h-6 w-6" />
                   </span>
-                  <h3 className="mt-5 font-display text-xl font-bold text-[#0b1f4d]">
+                  <h3 className="mt-5 font-display text-xl font-bold text-[#0b1f4d] transition-colors group-hover:text-brand">
                     <CmsText id="title" defaultText={tpl.defaults.title} />
                   </h3>
                   <ul className="mt-4 space-y-3 text-sm text-slate-600">
@@ -395,42 +382,35 @@ export default function HowItWorks({
                 defaultText="Join thousands of clients and verified professionals already connecting and growing on Klick-Pro."
               />
             </p>
-            <div className="mt-8 flex flex-wrap justify-center gap-3">
-              {user?.role === "CLIENT" ? (
-                <Link
-                  href="/post-job"
-                  className="inline-flex items-center gap-2 rounded-xl bg-cta px-6 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-cta/90"
-                >
-                  <PlusCircle className="h-4 w-4" />
-                  <CmsText id="cta.btn.postJob" defaultText="Post a Job" />
-                </Link>
-              ) : user?.role === "PROFESSIONAL" ? (
-                <Link
-                  href="/services"
-                  className="inline-flex items-center gap-2 rounded-xl bg-cta px-6 py-3 text-sm font-bold text-cta-foreground shadow-sm transition hover:bg-cta/90"
-                >
-                  <Search className="h-4 w-4" />
-                  <CmsText id="cta.btn.browseJobs" defaultText="Browse Jobs" />
-                </Link>
-              ) : (
-                <>
+            {user && (
+              <div className="mt-8 flex flex-wrap justify-center gap-3">
+                {user.role === "CLIENT" ? (
                   <Link
                     href="/post-job"
-                    className="inline-flex items-center gap-2 rounded-xl bg-cta px-6 py-3 text-sm font-bold text-white shadow-sm transition hover:bg-cta/90"
+                    className="inline-flex items-center gap-2 rounded-xl bg-cta px-6 py-3 text-sm font-bold text-white shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:bg-cta/90 hover:shadow-md active:translate-y-0 active:scale-[0.98]"
                   >
                     <PlusCircle className="h-4 w-4" />
                     <CmsText id="cta.btn.postJob" defaultText="Post a Job" />
                   </Link>
+                ) : user.role === "PROFESSIONAL" ? (
                   <Link
-                    href="/for-professionals"
-                    className="inline-flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-800/80 px-6 py-3 text-sm font-bold text-white transition hover:bg-slate-700"
+                    href="/services"
+                    className="inline-flex items-center gap-2 rounded-xl bg-cta px-6 py-3 text-sm font-bold text-cta-foreground shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:bg-cta/90 hover:shadow-md active:translate-y-0 active:scale-[0.98]"
                   >
-                    <Briefcase className="h-4 w-4" />
-                    <CmsText id="cta.btn.joinPro" defaultText="Join as a Professional" />
+                    <Search className="h-4 w-4" />
+                    <CmsText id="cta.btn.browseJobs" defaultText="Browse Jobs" />
                   </Link>
-                </>
-              )}
-            </div>
+                ) : (
+                  <Link
+                    href="/admin"
+                    className="inline-flex items-center gap-2 rounded-xl bg-cta px-6 py-3 text-sm font-bold text-cta-foreground shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:bg-cta/90 hover:shadow-md active:translate-y-0 active:scale-[0.98]"
+                  >
+                    <ShieldAlert className="h-4 w-4" />
+                    <CmsText id="cta.btn.admin" defaultText="Admin Console" />
+                  </Link>
+                )}
+              </div>
+            )}
           </div>
         </section>
       </div>

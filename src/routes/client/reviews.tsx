@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { usePersistedTab } from "@/lib/use-persisted-tab";
 import Link from "next/link";
 import { useRealtimeRefresh } from "@/lib/use-realtime-refresh";
 import {
@@ -93,7 +94,10 @@ export default function ClientReviews() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const [activeTab, setActiveTab] = useState<"received" | "given" | "pending">("received");
+  const [activeTab, setActiveTab] = usePersistedTab<"received" | "given" | "pending">(
+    ["received", "given", "pending"] as const,
+    "received",
+  );
   const [searchQuery, setSearchQuery] = useState("");
   const [filterRating, setFilterRating] = useState<number | "ALL">("ALL");
   const [sortBy, setSortBy] = useState<"newest" | "highest" | "lowest">("newest");

@@ -130,6 +130,16 @@ export function ClientAccountMenu({ initialUser }: { initialUser?: AccountUser |
         {isClient ? (
           <>
             <DropdownMenuItem asChild>
+              <Link href="/" prefetch={false}>
+                Website Home
+              </Link>
+            </DropdownMenuItem>
+            <DropdownMenuItem asChild>
+              <Link href="/dashboard" prefetch={false}>
+                Dashboard
+              </Link>
+            </DropdownMenuItem>
+            <DropdownMenuItem asChild>
               <Link href="/my-info" prefetch={false}>
                 My Info &amp; Profile
               </Link>

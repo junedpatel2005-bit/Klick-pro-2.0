@@ -17,6 +17,7 @@ import {
   HeartPulse,
   HelpCircle,
   Home,
+  LayoutDashboard,
   Mail,
   MapPin,
   MessageCircle,
@@ -31,6 +32,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { ProCard } from "@/components/ProCard";
+import { GuestAuthActions } from "@/components/GuestAuthActions";
 import { Button } from "@/components/ui/button";
 import dynamic from "next/dynamic";
 import { moveItem } from "@/lib/move-item";
@@ -158,7 +160,11 @@ export default function Landing({
       title: homeContent?.hero?.title ?? defaultHomeContent.hero.title,
       description: homeContent?.hero?.description ?? defaultHomeContent.hero.description,
       primaryCta: homeContent?.hero?.primaryCta ?? defaultHomeContent.hero.primaryCta,
-      secondaryCta: homeContent?.hero?.secondaryCta ?? defaultHomeContent.hero.secondaryCta,
+      secondaryCta:
+        !homeContent?.hero?.secondaryCta ||
+        homeContent.hero.secondaryCta.trim().toLowerCase() === "post a job"
+          ? defaultHomeContent.hero.secondaryCta
+          : homeContent.hero.secondaryCta,
     },
     heroShowcase: {
       badge: homeContent?.heroShowcase?.badge ?? defaultHomeContent.heroShowcase!.badge,
@@ -342,6 +348,7 @@ export default function Landing({
         key={feature.id}
         feature={feature}
         cmsMode={cmsMode}
+        isAuthenticated={isAuthenticated}
         drag={drag}
         selected={selectedFeatureId === feature.id}
         onSelect={() => onFeatureSelect?.(feature.id)}
@@ -409,64 +416,66 @@ export default function Landing({
                 </span>
               </p>
 
-              <div className="mt-8 flex flex-wrap gap-3.5">
-                {cmsMode ? (
-                  <div
-                    className="inline-flex items-center gap-2 rounded-xl bg-cta px-6 py-3 text-sm font-semibold text-cta-foreground shadow-soft transition cursor-text ring-1 ring-white/20 hover:ring-2 hover:ring-cta"
-                    title="Click text to edit button"
-                  >
-                    <Search className="h-4 w-4 shrink-0 pointer-events-none" />
-                    <span
-                      contentEditable={true}
-                      suppressContentEditableWarning={true}
-                      onInput={(e) => edit({ primaryCta: e.currentTarget.textContent ?? "" })}
-                      className="outline-none focus:underline"
-                    >
-                      {content.hero.primaryCta}
-                    </span>
-                  </div>
-                ) : (
-                  <Button
-                    asChild
-                    size="lg"
-                    className="rounded-xl bg-cta px-6 py-3 text-sm font-semibold text-cta-foreground shadow-soft hover:bg-cta/90 transition"
-                  >
-                    <Link href="/services">
-                      <Search className="mr-2 h-4 w-4" />
-                      <span>{content.hero.primaryCta}</span>
-                    </Link>
-                  </Button>
-                )}
-
-                {cmsMode ? (
-                  <div
-                    className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-6 py-3 text-sm font-semibold text-slate-800 shadow-xs transition cursor-text hover:border-blue-400"
-                    title="Click text to edit button"
-                  >
-                    <Briefcase className="h-4 w-4 shrink-0 pointer-events-none" />
-                    <span
-                      contentEditable={true}
-                      suppressContentEditableWarning={true}
-                      onInput={(e) => edit({ secondaryCta: e.currentTarget.textContent ?? "" })}
-                      className="outline-none focus:underline"
-                    >
-                      {content.hero.secondaryCta}
-                    </span>
-                  </div>
-                ) : (
-                  <Button
-                    asChild
-                    size="lg"
-                    variant="outline"
-                    className="rounded-xl border border-slate-300 bg-white px-6 py-3 text-sm font-semibold text-slate-800 shadow-xs hover:bg-slate-50 transition"
-                  >
-                    <Link href="/post-job">
-                      <Briefcase className="mr-2 h-4 w-4" />
-                      <span>{content.hero.secondaryCta}</span>
-                    </Link>
-                  </Button>
-                )}
-              </div>
+              {(cmsMode || isAuthenticated) && (
+                <div className="mt-8 flex flex-wrap gap-3.5">
+                  {cmsMode ? (
+                    <>
+                      <div
+                        className="inline-flex items-center gap-2 rounded-xl bg-cta px-6 py-3 text-sm font-semibold text-cta-foreground shadow-soft transition cursor-text ring-1 ring-white/20 hover:ring-2 hover:ring-cta"
+                        title="Click text to edit button"
+                      >
+                        <Search className="h-4 w-4 shrink-0 pointer-events-none" />
+                        <span
+                          contentEditable={true}
+                          suppressContentEditableWarning={true}
+                          onInput={(e) => edit({ primaryCta: e.currentTarget.textContent ?? "" })}
+                          className="outline-none focus:underline"
+                        >
+                          {content.hero.primaryCta}
+                        </span>
+                      </div>
+                      <div
+                        className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-6 py-3 text-sm font-semibold text-slate-800 shadow-xs transition cursor-text hover:border-blue-400"
+                        title="Click text to edit button"
+                      >
+                        <LayoutDashboard className="h-4 w-4 shrink-0 pointer-events-none" />
+                        <span
+                          contentEditable={true}
+                          suppressContentEditableWarning={true}
+                          onInput={(e) => edit({ secondaryCta: e.currentTarget.textContent ?? "" })}
+                          className="outline-none focus:underline"
+                        >
+                          {content.hero.secondaryCta}
+                        </span>
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <Button
+                        asChild
+                        size="lg"
+                        className="rounded-xl bg-cta px-6 py-3 text-sm font-semibold text-cta-foreground shadow-soft hover:bg-cta/90"
+                      >
+                        <Link href="/discover">
+                          <Search className="mr-2 h-4 w-4" />
+                          <span>{content.hero.primaryCta}</span>
+                        </Link>
+                      </Button>
+                      <Button
+                        asChild
+                        size="lg"
+                        variant="outline"
+                        className="rounded-xl border border-slate-300 bg-white px-6 py-3 text-sm font-semibold text-slate-800 shadow-xs hover:bg-slate-50"
+                      >
+                        <Link href="/dashboard">
+                          <LayoutDashboard className="mr-2 h-4 w-4" />
+                          <span>{content.hero.secondaryCta}</span>
+                        </Link>
+                      </Button>
+                    </>
+                  )}
+                </div>
+              )}
 
               {/* Quick Trust Bar Under CTAs */}
               <div className="mt-8 flex items-center gap-6 text-xs text-slate-500 font-medium">
@@ -597,7 +606,7 @@ export default function Landing({
                     ))}
                   </div>
 
-                  {/* Direct Link to Services */}
+                  {/* Direct Link to Services when signed in, or Log in / Register for guests */}
                   <div className="mt-5 w-full">
                     {cmsMode ? (
                       <div className="flex w-full items-center justify-center gap-2 rounded-xl bg-cta py-2.5 text-xs font-semibold text-cta-foreground shadow-sm cursor-text hover:ring-2 hover:ring-cta/60">
@@ -611,14 +620,16 @@ export default function Landing({
                         </span>
                         <ArrowRight className="h-3.5 w-3.5 pointer-events-none" />
                       </div>
-                    ) : (
+                    ) : isAuthenticated ? (
                       <Link
                         href="/services"
-                        className="flex w-full items-center justify-center gap-2 rounded-xl bg-cta py-2.5 text-xs font-semibold text-cta-foreground transition hover:bg-cta/90 shadow-sm"
+                        className="group flex w-full items-center justify-center gap-2 rounded-xl bg-cta py-2.5 text-xs font-semibold text-cta-foreground shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:bg-cta/90 hover:shadow-md active:translate-y-0 active:scale-[0.98]"
                       >
                         <span>{content.heroShowcase?.ctaText}</span>
-                        <ArrowRight className="h-3.5 w-3.5" />
+                        <ArrowRight className="h-3.5 w-3.5 transition-transform duration-200 group-hover:translate-x-0.5" />
                       </Link>
+                    ) : (
+                      <GuestAuthActions size="md" fullWidth className="w-full" />
                     )}
                   </div>
                 </div>
@@ -787,17 +798,17 @@ export default function Landing({
                     </div>
                   )}
                 </div>
-              ) : (
+              ) : isAuthenticated ? (
                 <Link
                   key={idx}
                   href={cat.href || fallbackCat.href}
-                  className="group rounded-2xl border border-slate-200/80 bg-white p-7 shadow-soft hover:shadow-md transition duration-200 hover:-translate-y-0.5 flex flex-col justify-between"
+                  className="group rounded-2xl border border-slate-200/80 bg-white p-7 shadow-soft transition duration-200 hover:-translate-y-1 hover:border-blue-300 hover:shadow-lg flex flex-col justify-between"
                 >
                   <div>
-                    <div className="inline-flex h-12 w-12 items-center justify-center rounded-xl bg-blue-50 text-blue-600 transition group-hover:scale-105">
+                    <div className="inline-flex h-12 w-12 items-center justify-center rounded-xl bg-blue-50 text-blue-600 transition duration-200 group-hover:scale-105 group-hover:bg-blue-600 group-hover:text-white">
                       <Icon className="h-6 w-6" />
                     </div>
-                    <h3 className="mt-4 font-display text-lg font-bold text-slate-900">
+                    <h3 className="mt-4 font-display text-lg font-bold text-slate-900 transition-colors group-hover:text-blue-700">
                       {cat.title}
                     </h3>
                     <p className="mt-2 text-sm leading-6 text-slate-500">
@@ -806,9 +817,26 @@ export default function Landing({
                   </div>
                   <div className="mt-6 flex items-center gap-1 text-xs font-semibold text-blue-600 group-hover:underline">
                     <span>{cat.ctaText || `Explore ${cat.title}`}</span>
-                    <ArrowRight className="h-3.5 w-3.5" />
+                    <ArrowRight className="h-3.5 w-3.5 transition-transform duration-200 group-hover:translate-x-0.5" />
                   </div>
                 </Link>
+              ) : (
+                <div
+                  key={idx}
+                  className="group rounded-2xl border border-slate-200/80 bg-white p-7 shadow-soft transition duration-200 hover:-translate-y-1 hover:border-blue-300 hover:shadow-lg flex flex-col justify-between"
+                >
+                  <div>
+                    <div className="inline-flex h-12 w-12 items-center justify-center rounded-xl bg-blue-50 text-blue-600 transition duration-200 group-hover:scale-105 group-hover:bg-blue-600 group-hover:text-white">
+                      <Icon className="h-6 w-6" />
+                    </div>
+                    <h3 className="mt-4 font-display text-lg font-bold text-slate-900 transition-colors group-hover:text-blue-700">
+                      {cat.title}
+                    </h3>
+                    <p className="mt-2 text-sm leading-6 text-slate-500">
+                      {cat.description}
+                    </p>
+                  </div>
+                </div>
               );
             })}
           </div>
@@ -909,14 +937,15 @@ export default function Landing({
                   </span>
                   <ArrowRight className="h-4 w-4 pointer-events-none" />
                 </div>
-              ) : (
+              ) : isAuthenticated ? (
                 <Link
-                  href="/services"
-                  className="inline-flex items-center gap-1 text-sm font-semibold text-blue-600 hover:underline"
+                  href="/discover"
+                  className="group inline-flex items-center gap-1 text-sm font-semibold text-blue-600 transition-colors hover:text-blue-700 hover:underline"
                 >
-                  {content.featuredProsSection?.ctaText} <ArrowRight className="h-4 w-4" />
+                  {content.featuredProsSection?.ctaText}{" "}
+                  <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5" />
                 </Link>
-              )}
+              ) : null}
             </div>
 
             {/* CMS Mode Skeleton Preview */}
@@ -970,6 +999,7 @@ export default function Landing({
                     key={professional.id}
                     pro={professional}
                     requireLogin={!isAuthenticated}
+                    showHireButton={isAuthenticated}
                     isSaved={savedIds.includes(Number(professional.id))}
                     onToggleSave={handleToggleSave}
                   />
@@ -980,32 +1010,58 @@ export default function Landing({
             {/* Fallback Professionals from index.html if Database has 0 pros */}
             {!cmsMode && (failed || (!professionals.length && failed)) && (
               <div className="mt-8 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-                {FALLBACK_FEATURED_PROS.map((pro) => (
-                  <Link
-                    key={pro.id}
-                    href="/services"
-                    className="block rounded-2xl border border-slate-200/80 bg-white p-5 shadow-soft hover:shadow-md transition hover:border-blue-400 group"
-                  >
-                    <div className="flex items-center gap-3">
-                      <div className={`grid h-12 w-12 place-items-center rounded-full text-base font-bold ${pro.bgClass}`}>
-                        {pro.initials}
+                {FALLBACK_FEATURED_PROS.map((pro) =>
+                  isAuthenticated ? (
+                    <Link
+                      key={pro.id}
+                      href="/discover"
+                      className="block rounded-2xl border border-slate-200/80 bg-white p-5 shadow-soft transition duration-200 hover:-translate-y-1 hover:shadow-lg hover:border-blue-400 group"
+                    >
+                      <div className="flex items-center gap-3">
+                        <div className={`grid h-12 w-12 place-items-center rounded-full text-base font-bold ${pro.bgClass}`}>
+                          {pro.initials}
+                        </div>
+                        <div>
+                          <p className="font-semibold text-slate-900 group-hover:text-blue-600 transition">{pro.name}</p>
+                          <p className="text-xs text-slate-500">{pro.category}</p>
+                        </div>
                       </div>
-                      <div>
-                        <p className="font-semibold text-slate-900 group-hover:text-blue-600 transition">{pro.name}</p>
-                        <p className="text-xs text-slate-500">{pro.category}</p>
+                      <div className="mt-5 border-t border-slate-100 pt-4 flex justify-between items-center">
+                        <div>
+                          <p className="text-[10px] uppercase font-bold text-slate-600">Rate</p>
+                          <p className="text-base font-bold text-slate-900">{pro.rate}</p>
+                        </div>
+                        <span className="rounded-md bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-700">
+                          ★ {pro.rating} ({pro.reviewsCount})
+                        </span>
+                      </div>
+                    </Link>
+                  ) : (
+                    <div
+                      key={pro.id}
+                      className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-soft transition duration-200 hover:-translate-y-1 hover:shadow-lg hover:border-blue-300 group"
+                    >
+                      <div className="flex items-center gap-3">
+                        <div className={`grid h-12 w-12 place-items-center rounded-full text-base font-bold ${pro.bgClass}`}>
+                          {pro.initials}
+                        </div>
+                        <div>
+                          <p className="font-semibold text-slate-900 group-hover:text-blue-600 transition">{pro.name}</p>
+                          <p className="text-xs text-slate-500">{pro.category}</p>
+                        </div>
+                      </div>
+                      <div className="mt-5 border-t border-slate-100 pt-4 flex justify-between items-center">
+                        <div>
+                          <p className="text-[10px] uppercase font-bold text-slate-600">Rate</p>
+                          <p className="text-base font-bold text-slate-900">{pro.rate}</p>
+                        </div>
+                        <span className="rounded-md bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-700">
+                          ★ {pro.rating} ({pro.reviewsCount})
+                        </span>
                       </div>
                     </div>
-                    <div className="mt-5 border-t border-slate-100 pt-4 flex justify-between items-center">
-                      <div>
-                        <p className="text-[10px] uppercase font-bold text-slate-600">Rate</p>
-                        <p className="text-base font-bold text-slate-900">{pro.rate}</p>
-                      </div>
-                      <span className="rounded-md bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-700">
-                        ★ {pro.rating} ({pro.reviewsCount})
-                      </span>
-                    </div>
-                  </Link>
-                ))}
+                  ),
+                )}
               </div>
             )}
           </div>
@@ -1049,51 +1105,53 @@ export default function Landing({
                     </span>
                   </p>
                 </div>
-                <div className="mt-6 flex flex-wrap items-center gap-3">
-                  {cmsMode ? (
-                    <div className="inline-flex items-center gap-2 rounded-xl bg-cta px-5 py-2.5 text-xs font-semibold text-cta-foreground shadow-soft cursor-text hover:ring-2 hover:ring-cta/60">
-                      <Briefcase className="h-4 w-4 pointer-events-none" />
-                      <span
-                        contentEditable={true}
-                        suppressContentEditableWarning={true}
-                        onInput={(e) => editClientCta({ primaryCta: e.currentTarget.textContent ?? "" })}
-                        className="outline-none"
+                {(cmsMode || isAuthenticated) && (
+                  <div className="mt-6 flex flex-wrap items-center gap-3">
+                    {cmsMode ? (
+                      <div className="inline-flex items-center gap-2 rounded-xl bg-cta px-5 py-2.5 text-xs font-semibold text-cta-foreground shadow-soft cursor-text hover:ring-2 hover:ring-cta/60">
+                        <Briefcase className="h-4 w-4 pointer-events-none" />
+                        <span
+                          contentEditable={true}
+                          suppressContentEditableWarning={true}
+                          onInput={(e) => editClientCta({ primaryCta: e.currentTarget.textContent ?? "" })}
+                          className="outline-none"
+                        >
+                          {content.ctaDualBanner?.client.primaryCta}
+                        </span>
+                      </div>
+                    ) : (
+                      <Link
+                        href="/post-job"
+                        className="inline-flex items-center gap-2 rounded-xl bg-cta px-5 py-2.5 text-xs font-semibold text-cta-foreground shadow-soft transition-all duration-200 hover:-translate-y-0.5 hover:bg-cta/90 hover:shadow-md active:translate-y-0 active:scale-[0.98]"
                       >
-                        {content.ctaDualBanner?.client.primaryCta}
-                      </span>
-                    </div>
-                  ) : (
-                    <Link
-                      href="/post-job"
-                      className="inline-flex items-center gap-2 rounded-xl bg-cta px-5 py-2.5 text-xs font-semibold text-cta-foreground shadow-soft hover:bg-cta/90 transition"
-                    >
-                      <Briefcase className="h-4 w-4" />
-                      <span>{content.ctaDualBanner?.client.primaryCta}</span>
-                    </Link>
-                  )}
+                        <Briefcase className="h-4 w-4" />
+                        <span>{content.ctaDualBanner?.client.primaryCta}</span>
+                      </Link>
+                    )}
 
-                  {cmsMode ? (
-                    <div className="inline-flex items-center gap-1 text-xs font-semibold text-slate-700 cursor-text hover:text-blue-600">
-                      <span
-                        contentEditable={true}
-                        suppressContentEditableWarning={true}
-                        onInput={(e) => editClientCta({ secondaryCta: e.currentTarget.textContent ?? "" })}
-                        className="outline-none"
+                    {cmsMode ? (
+                      <div className="inline-flex items-center gap-1 text-xs font-semibold text-slate-700 cursor-text hover:text-blue-600">
+                        <span
+                          contentEditable={true}
+                          suppressContentEditableWarning={true}
+                          onInput={(e) => editClientCta({ secondaryCta: e.currentTarget.textContent ?? "" })}
+                          className="outline-none"
+                        >
+                          {content.ctaDualBanner?.client.secondaryCta}
+                        </span>
+                        <ArrowRight className="h-3.5 w-3.5 pointer-events-none" />
+                      </div>
+                    ) : (
+                      <Link
+                        href="/for-clients"
+                        className="group inline-flex items-center gap-1 text-xs font-semibold text-slate-700 transition-colors hover:text-blue-600"
                       >
-                        {content.ctaDualBanner?.client.secondaryCta}
-                      </span>
-                      <ArrowRight className="h-3.5 w-3.5 pointer-events-none" />
-                    </div>
-                  ) : (
-                    <Link
-                      href="/for-clients"
-                      className="inline-flex items-center gap-1 text-xs font-semibold text-slate-700 hover:text-blue-600 transition"
-                    >
-                      <span>{content.ctaDualBanner?.client.secondaryCta}</span>
-                      <ArrowRight className="h-3.5 w-3.5" />
-                    </Link>
-                  )}
-                </div>
+                        <span>{content.ctaDualBanner?.client.secondaryCta}</span>
+                        <ArrowRight className="h-3.5 w-3.5 transition-transform duration-200 group-hover:translate-x-0.5" />
+                      </Link>
+                    )}
+                  </div>
+                )}
               </div>
 
               {/* For Professionals CTA */}
@@ -1130,51 +1188,53 @@ export default function Landing({
                     </span>
                   </p>
                 </div>
-                <div className="mt-6 flex flex-wrap items-center gap-3">
-                  {cmsMode ? (
-                    <div className="inline-flex items-center gap-2 rounded-xl bg-cta px-5 py-2.5 text-xs font-semibold text-cta-foreground shadow-soft cursor-text hover:ring-2 hover:ring-cta/60">
-                      <ShieldCheck className="h-4 w-4 text-white pointer-events-none" />
-                      <span
-                        contentEditable={true}
-                        suppressContentEditableWarning={true}
-                        onInput={(e) => editProCta({ primaryCta: e.currentTarget.textContent ?? "" })}
-                        className="outline-none"
+                {(cmsMode || isAuthenticated) && (
+                  <div className="mt-6 flex flex-wrap items-center gap-3">
+                    {cmsMode ? (
+                      <div className="inline-flex items-center gap-2 rounded-xl bg-cta px-5 py-2.5 text-xs font-semibold text-cta-foreground shadow-soft cursor-text hover:ring-2 hover:ring-cta/60">
+                        <ShieldCheck className="h-4 w-4 text-white pointer-events-none" />
+                        <span
+                          contentEditable={true}
+                          suppressContentEditableWarning={true}
+                          onInput={(e) => editProCta({ primaryCta: e.currentTarget.textContent ?? "" })}
+                          className="outline-none"
+                        >
+                          {content.ctaDualBanner?.pro.primaryCta}
+                        </span>
+                      </div>
+                    ) : (
+                      <Link
+                        href="/signup?role=PROFESSIONAL"
+                        className="inline-flex items-center gap-2 rounded-xl bg-cta px-5 py-2.5 text-xs font-semibold text-cta-foreground shadow-soft transition-all duration-200 hover:-translate-y-0.5 hover:bg-cta/90 hover:shadow-md active:translate-y-0 active:scale-[0.98]"
                       >
-                        {content.ctaDualBanner?.pro.primaryCta}
-                      </span>
-                    </div>
-                  ) : (
-                    <Link
-                      href="/signup?role=PROFESSIONAL"
-                      className="inline-flex items-center gap-2 rounded-xl bg-cta px-5 py-2.5 text-xs font-semibold text-cta-foreground shadow-soft hover:bg-cta/90 transition"
-                    >
-                      <ShieldCheck className="h-4 w-4 text-white" />
-                      <span>{content.ctaDualBanner?.pro.primaryCta}</span>
-                    </Link>
-                  )}
+                        <ShieldCheck className="h-4 w-4 text-white" />
+                        <span>{content.ctaDualBanner?.pro.primaryCta}</span>
+                      </Link>
+                    )}
 
-                  {cmsMode ? (
-                    <div className="inline-flex items-center gap-1 text-xs font-semibold text-slate-700 cursor-text hover:text-blue-600">
-                      <span
-                        contentEditable={true}
-                        suppressContentEditableWarning={true}
-                        onInput={(e) => editProCta({ secondaryCta: e.currentTarget.textContent ?? "" })}
-                        className="outline-none"
+                    {cmsMode ? (
+                      <div className="inline-flex items-center gap-1 text-xs font-semibold text-slate-700 cursor-text hover:text-blue-600">
+                        <span
+                          contentEditable={true}
+                          suppressContentEditableWarning={true}
+                          onInput={(e) => editProCta({ secondaryCta: e.currentTarget.textContent ?? "" })}
+                          className="outline-none"
+                        >
+                          {content.ctaDualBanner?.pro.secondaryCta}
+                        </span>
+                        <ArrowRight className="h-3.5 w-3.5 pointer-events-none" />
+                      </div>
+                    ) : (
+                      <Link
+                        href="/for-professionals"
+                        className="group inline-flex items-center gap-1 text-xs font-semibold text-slate-700 transition-colors hover:text-blue-600"
                       >
-                        {content.ctaDualBanner?.pro.secondaryCta}
-                      </span>
-                      <ArrowRight className="h-3.5 w-3.5 pointer-events-none" />
-                    </div>
-                  ) : (
-                    <Link
-                      href="/for-professionals"
-                      className="inline-flex items-center gap-1 text-xs font-semibold text-slate-700 hover:text-blue-600 transition"
-                    >
-                      <span>{content.ctaDualBanner?.pro.secondaryCta}</span>
-                      <ArrowRight className="h-3.5 w-3.5" />
-                    </Link>
-                  )}
-                </div>
+                        <span>{content.ctaDualBanner?.pro.secondaryCta}</span>
+                        <ArrowRight className="h-3.5 w-3.5 transition-transform duration-200 group-hover:translate-x-0.5" />
+                      </Link>
+                    )}
+                  </div>
+                )}
               </div>
             </div>
           </div>
@@ -1187,6 +1247,7 @@ export default function Landing({
 function HomeFeature({
   feature,
   cmsMode,
+  isAuthenticated = false,
   drag,
   selected,
   onSelect,
@@ -1198,6 +1259,7 @@ function HomeFeature({
 }: {
   feature: HomeContent["features"][number];
   cmsMode: boolean;
+  isAuthenticated?: boolean;
   drag?: DragHandle;
   selected: boolean;
   onSelect: () => void;
@@ -1248,17 +1310,17 @@ function HomeFeature({
       style={drag?.style}
       {...(drag?.handleProps ?? {})}
       onClick={cmsMode ? onSelect : undefined}
-      className={`relative rounded-2xl border border-slate-200/80 bg-white p-8 shadow-soft hover:shadow-md transition duration-200 hover:-translate-y-0.5 flex flex-col justify-between ${
+      className={`group relative rounded-2xl border border-slate-200/80 bg-white p-8 shadow-soft transition duration-200 hover:-translate-y-1 hover:border-blue-300 hover:shadow-lg flex flex-col justify-between ${
         cmsMode ? "cursor-grab active:cursor-grabbing hover:border-blue-300" : ""
       } ${selected ? "ring-2 ring-blue-600 ring-offset-2 ring-offset-white" : ""} ${
         drag?.isDragging ? "z-10 scale-[1.02] opacity-70 shadow-2xl" : ""
       }`}
     >
       <div>
-        <div className="inline-flex h-12 w-12 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
+        <div className="inline-flex h-12 w-12 items-center justify-center rounded-xl bg-blue-50 text-blue-600 transition duration-200 group-hover:scale-105 group-hover:bg-blue-600 group-hover:text-white">
           <Icon className="h-6 w-6" />
         </div>
-        <h3 className="mt-4 font-display text-lg font-bold text-slate-900" {...editable("title")}>
+        <h3 className="mt-4 font-display text-lg font-bold text-slate-900 transition-colors group-hover:text-blue-700" {...editable("title")}>
           {feature.title}
         </h3>
         <p className="mt-2 text-sm leading-6 text-slate-500" {...editable("description")}>
@@ -1266,34 +1328,36 @@ function HomeFeature({
         </p>
       </div>
 
-      <div className="mt-6 flex items-center justify-between border-t border-slate-100 pt-3">
-        {cmsMode ? (
-          <div
-            className="inline-flex items-center gap-1.5 rounded-lg bg-blue-50 px-3 py-1.5 text-xs font-bold text-blue-700 hover:bg-blue-100 transition cursor-text ring-1 ring-blue-200"
-            title="Click text to edit button name"
-            onPointerDown={(event) => event.stopPropagation()}
-            onClick={(event) => event.stopPropagation()}
-          >
-            <span
-              contentEditable={true}
-              suppressContentEditableWarning={true}
-              onInput={(e) => onChange({ buttonText: e.currentTarget.textContent ?? "" })}
-              className="outline-none"
+      {(cmsMode || isAuthenticated) && (
+        <div className="mt-6 flex items-center justify-between border-t border-slate-100 pt-3">
+          {cmsMode ? (
+            <div
+              className="inline-flex items-center gap-1.5 rounded-lg bg-blue-50 px-3 py-1.5 text-xs font-bold text-blue-700 hover:bg-blue-100 transition cursor-text ring-1 ring-blue-200"
+              title="Click text to edit button name"
+              onPointerDown={(event) => event.stopPropagation()}
+              onClick={(event) => event.stopPropagation()}
             >
-              {feature.buttonText || "Learn more"}
-            </span>
-            <ArrowRight className="h-3 w-3 pointer-events-none" />
-          </div>
-        ) : (
-          <Link
-            href={feature.buttonLink || "/services"}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-blue-50 px-3 py-1.5 text-xs font-bold text-blue-700 hover:bg-blue-100 transition"
-          >
-            <span>{feature.buttonText || "Learn more"}</span>
-            <ArrowRight className="h-3 w-3" />
-          </Link>
-        )}
-      </div>
+              <span
+                contentEditable={true}
+                suppressContentEditableWarning={true}
+                onInput={(e) => onChange({ buttonText: e.currentTarget.textContent ?? "" })}
+                className="outline-none"
+              >
+                {feature.buttonText || "Learn more"}
+              </span>
+              <ArrowRight className="h-3 w-3 pointer-events-none" />
+            </div>
+          ) : (
+            <Link
+              href={feature.buttonLink || "/services"}
+              className="group/btn inline-flex items-center gap-1.5 rounded-lg bg-blue-50 px-3 py-1.5 text-xs font-bold text-blue-700 transition-all duration-200 hover:-translate-y-0.5 hover:bg-blue-100 hover:shadow-xs active:translate-y-0 active:scale-[0.98]"
+            >
+              <span>{feature.buttonText || "Learn more"}</span>
+              <ArrowRight className="h-3 w-3 transition-transform duration-200 group-hover/btn:translate-x-0.5" />
+            </Link>
+          )}
+        </div>
+      )}
 
       {cmsMode && selected && (
         <div

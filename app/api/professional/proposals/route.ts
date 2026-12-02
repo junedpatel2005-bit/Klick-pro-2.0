@@ -12,7 +12,7 @@ import { emitRealtimeProposalNew } from "@/lib/realtime";
 import { encryptRouteToken, resolveRouteEntityId } from "@/lib/secure-link";
 
 const proposalSchema = z.object({
-  jobId: z.number().int().positive(),
+  jobId: z.union([z.number().int().positive(), z.string().trim().min(1)]),
   bidAmount: z.number().int().positive().max(10_000_000),
   hourlyRate: z.number().int().positive().max(1_000_000).optional(),
   totalJobHours: z.number().int().positive().max(10_000).optional(),
@@ -81,7 +81,15 @@ export async function POST(request: NextRequest) {
         { error: "Please provide a price, delivery estimate, and message." },
         { status: 400 },
       );
-    const job = await db.clientJob.findUnique({ where: { id: parsed.data.jobId } });
+    const resolvedJobId = resolveRouteEntityId(String(parsed.data.jobId), "job", {
+      allowNumeric: true,
+    });
+    if (!resolvedJobId)
+      return NextResponse.json(
+        { error: "Please provide a price, delivery estimate, and message." },
+        { status: 400 },
+      );
+    const job = await db.clientJob.findUnique({ where: { id: resolvedJobId } });
     if (
       !job ||
       job.status !== "OPEN" ||

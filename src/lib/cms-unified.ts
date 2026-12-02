@@ -85,6 +85,7 @@ export type CmsPageSummary = {
 
 export const STANDARD_CMS_PAGES: Array<{ slug: string; title: string; href: string }> = [
   { slug: "home", title: "Home", href: "/" },
+  { slug: "guest-home", title: "Pre-Login Home", href: "/" },
   { slug: "about", title: "About Us", href: "/about" },
   { slug: "how-it-works", title: "How It Works", href: "/how-it-works" },
   { slug: "services", title: "Services", href: "/services" },
@@ -179,7 +180,7 @@ export async function getCmsPage(slugInput: string): Promise<CmsPageData> {
         primaryCta: home.hero.primaryCta,
         primaryCtaLink: "/services",
         secondaryCta: home.hero.secondaryCta,
-        secondaryCtaLink: "/post-job",
+        secondaryCtaLink: "/dashboard",
       },
       homeContent: home,
       boxesSection: {
@@ -240,6 +241,52 @@ export async function getCmsPage(slugInput: string): Promise<CmsPageData> {
         metaDescription:
           "Discover open client requirements, submit quotes, track ongoing projects, and manage your earnings with zero platform deductions.",
         keywords: "klick-pro, professional home, find jobs, milestone escrow",
+      },
+      updatedAt: new Date().toISOString(),
+    };
+  }
+
+  // 1C. PRE-LOGIN HOME PAGE (shared overview for Clients & Professionals before login)
+  if (slug === "guest-home") {
+    const pageTexts = await readPageTexts("guest-home");
+    const heroLabel =
+      pageTexts["hero.label"] || "Verified Marketplace · Clients & Professionals";
+    const heroTitle =
+      pageTexts["hero.title"] ||
+      "One trusted marketplace for clients and skilled professionals.";
+    const heroDescription =
+      pageTexts["hero.description"] ||
+      "Hire vetted specialists for home, commercial, or industrial work — or grow your service business with serious client projects, milestone escrow safety, and zero platform commission.";
+
+    return {
+      slug: "guest-home",
+      title: "Pre-Login Home",
+      isCustom: false,
+      hero: {
+        eyebrow: heroLabel,
+        title: heroTitle,
+        description: heroDescription,
+        primaryCta: "Log in",
+        primaryCtaLink: "/login",
+        secondaryCta: "Register",
+        secondaryCtaLink: "/signup",
+      },
+      pageTexts,
+      boxesSection: {
+        title: pageTexts["roles.title"] || "Whether You Are Hiring or Offering Services",
+        subtitle:
+          pageTexts["roles.desc"] ||
+          "Choose your path when you register — Klick-Pro tailors your workspace, tools, and alerts based on your role.",
+      },
+      boxes: [],
+      seo: {
+        metaTitle:
+          pageTexts["__seo.metaTitle"] ||
+          "Klick-Pro — Trusted Marketplace for Clients & Professionals",
+        metaDescription: pageTexts["__seo.metaDescription"] || heroDescription,
+        keywords:
+          pageTexts["__seo.keywords"] ||
+          "klick-pro, hire professionals, offer services, milestone escrow, zero commission",
       },
       updatedAt: new Date().toISOString(),
     };
@@ -501,6 +548,18 @@ export async function saveCmsPage(data: CmsPageData): Promise<boolean> {
       featuredProsSection: homePayload?.featuredProsSection ?? existing.featuredProsSection,
       ctaDualBanner: homePayload?.ctaDualBanner ?? existing.ctaDualBanner,
     });
+    return true;
+  }
+
+  // 1C. PRE-LOGIN HOME PAGE
+  if (slug === "guest-home") {
+    const mergedTexts: Record<string, string> = {
+      ...(data.pageTexts && typeof data.pageTexts === "object" ? data.pageTexts : {}),
+    };
+    if (data.seo?.metaTitle) mergedTexts["__seo.metaTitle"] = data.seo.metaTitle;
+    if (data.seo?.metaDescription) mergedTexts["__seo.metaDescription"] = data.seo.metaDescription;
+    if (data.seo?.keywords) mergedTexts["__seo.keywords"] = data.seo.keywords;
+    await writePageTexts("guest-home", mergedTexts);
     return true;
   }
 

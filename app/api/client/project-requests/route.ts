@@ -5,9 +5,10 @@ import { sessionCookie, verifySession } from "@/lib/auth";
 import { MAX_HIRE_REQUEST_BUDGET } from "@/lib/constants/hiring";
 import { notifyHireRequestSent, notifyUsers } from "@/lib/marketplace-notifications";
 import { emitRealtimeProposalNew } from "@/lib/realtime";
+import { resolveRouteEntityId } from "@/lib/secure-link";
 
 const bodySchema = z.object({
-  jobId: z.coerce.number().int().positive(),
+  jobId: z.union([z.number().int().positive(), z.string().trim().min(1)]),
   professionalId: z.coerce.number().int().positive(),
   bidAmount: z.coerce.number().int().min(0),
   hourlyRate: z.coerce.number().int().positive().max(1_000_000).optional(),
@@ -40,7 +41,14 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const { jobId, professionalId, duration, coverLetter } = parsed.data;
+  const { jobId: rawJobId, professionalId, duration, coverLetter } = parsed.data;
+  const jobId = resolveRouteEntityId(String(rawJobId), "job", { allowNumeric: true });
+  if (!jobId) {
+    return NextResponse.json(
+      { error: "This job was not found or does not belong to you." },
+      { status: 404 },
+    );
+  }
 
   const job = await db.clientJob.findUnique({ where: { id: jobId } });
   if (!job || job.userId !== clientId) {

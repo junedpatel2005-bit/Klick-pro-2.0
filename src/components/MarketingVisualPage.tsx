@@ -102,6 +102,7 @@ export default function MarketingVisualPage({
   page,
   content,
   cmsMode = false,
+  isAuthenticated = false,
   onChange,
   selectedId,
   onSelect,
@@ -111,6 +112,7 @@ export default function MarketingVisualPage({
   page: MarketingPageId;
   content: MarketingPageContent;
   cmsMode?: boolean;
+  isAuthenticated?: boolean;
   onChange?: (content: MarketingPageContent) => void;
   selectedId?: string | null;
   onSelect?: (id: string) => void;
@@ -133,6 +135,7 @@ export default function MarketingVisualPage({
         key={item.id}
         item={item}
         cmsMode={cmsMode}
+        isAuthenticated={isAuthenticated}
         drag={drag}
         selected={selectedId === item.id}
         onSelect={() => onSelect?.(item.id)}
@@ -241,6 +244,7 @@ export default function MarketingVisualPage({
         ) : (
           <CTA
             cmsMode={cmsMode}
+            isAuthenticated={isAuthenticated}
             cta={content.cta}
             onCtaChange={(cta) => onChange?.({ ...content, cta })}
           />
@@ -699,6 +703,7 @@ function ServicesJobsSection({ cmsMode }: { cmsMode: boolean }) {
 function MarketingItemCard({
   item,
   cmsMode,
+  isAuthenticated = false,
   drag,
   selected,
   onSelect,
@@ -710,6 +715,7 @@ function MarketingItemCard({
 }: {
   item: MarketingItem;
   cmsMode: boolean;
+  isAuthenticated?: boolean;
   drag?: DragHandle;
   selected: boolean;
   onSelect: () => void;
@@ -736,11 +742,13 @@ function MarketingItemCard({
       style={drag?.style}
       {...(drag?.handleProps ?? {})}
       onClick={cmsMode ? onSelect : undefined}
-      className={`relative rounded-2xl border border-border bg-card p-7 shadow-soft flex flex-col justify-between ${cmsMode ? "cursor-grab active:cursor-grabbing hover:border-blue-400" : ""} ${selected ? "ring-2 ring-primary ring-offset-2 ring-offset-background" : ""} ${drag?.isDragging ? "z-10 scale-[1.02] opacity-70 shadow-2xl" : ""}`}
+      className={`group relative rounded-2xl border border-border bg-card p-7 shadow-soft transition duration-200 hover:-translate-y-1 hover:border-primary/40 hover:shadow-lg flex flex-col justify-between ${cmsMode ? "cursor-grab active:cursor-grabbing hover:border-blue-400" : ""} ${selected ? "ring-2 ring-primary ring-offset-2 ring-offset-background" : ""} ${drag?.isDragging ? "z-10 scale-[1.02] opacity-70 shadow-2xl" : ""}`}
     >
       <div>
-        <Icon className="h-7 w-7 text-primary" />
-        <h2 className="mt-5 font-display text-xl font-semibold text-foreground" {...editable("title")}>
+        <div className="inline-flex h-12 w-12 items-center justify-center rounded-xl bg-primary/10 text-primary transition duration-200 group-hover:scale-105 group-hover:bg-primary group-hover:text-white">
+          <Icon className="h-6 w-6" />
+        </div>
+        <h2 className="mt-5 font-display text-xl font-semibold text-foreground transition-colors group-hover:text-primary" {...editable("title")}>
           {item.title}
         </h2>
         <p className="mt-2 text-sm leading-6 text-muted-foreground" {...editable("description")}>
@@ -749,34 +757,36 @@ function MarketingItemCard({
       </div>
 
       {/* Editable Button for every box */}
-      <div className="mt-5 flex items-center justify-between border-t border-border/80 pt-4">
-        {cmsMode ? (
-          <div
-            className="inline-flex items-center gap-1.5 rounded-lg bg-blue-50 px-3 py-1.5 text-xs font-bold text-blue-700 hover:bg-blue-100 transition cursor-text ring-1 ring-blue-200"
-            title="Click text to edit button name"
-            onPointerDown={(e) => e.stopPropagation()}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <span
-              contentEditable={true}
-              suppressContentEditableWarning={true}
-              onInput={(e) => onChange({ buttonText: e.currentTarget.textContent ?? "" })}
-              className="outline-none"
+      {(cmsMode || isAuthenticated) && (
+        <div className="mt-5 flex items-center justify-between border-t border-border/80 pt-4">
+          {cmsMode ? (
+            <div
+              className="inline-flex items-center gap-1.5 rounded-lg bg-blue-50 px-3 py-1.5 text-xs font-bold text-blue-700 hover:bg-blue-100 transition cursor-text ring-1 ring-blue-200"
+              title="Click text to edit button name"
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={(e) => e.stopPropagation()}
             >
-              {item.buttonText || "Learn more"}
-            </span>
-            <ArrowRight className="h-3 w-3 pointer-events-none" />
-          </div>
-        ) : (
-          <Link
-            href={item.buttonLink || "/services"}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-blue-50 px-3 py-1.5 text-xs font-bold text-blue-700 hover:bg-blue-100 transition"
-          >
-            <span>{item.buttonText || "Learn more"}</span>
-            <ArrowRight className="h-3 w-3" />
-          </Link>
-        )}
-      </div>
+              <span
+                contentEditable={true}
+                suppressContentEditableWarning={true}
+                onInput={(e) => onChange({ buttonText: e.currentTarget.textContent ?? "" })}
+                className="outline-none"
+              >
+                {item.buttonText || "Learn more"}
+              </span>
+              <ArrowRight className="h-3 w-3 pointer-events-none" />
+            </div>
+          ) : (
+            <Link
+              href={item.buttonLink || "/services"}
+              className="group/btn inline-flex items-center gap-1.5 rounded-lg bg-blue-50 px-3 py-1.5 text-xs font-bold text-blue-700 transition-all duration-200 hover:-translate-y-0.5 hover:bg-blue-100 hover:shadow-xs active:translate-y-0 active:scale-[0.98]"
+            >
+              <span>{item.buttonText || "Learn more"}</span>
+              <ArrowRight className="h-3 w-3 transition-transform duration-200 group-hover/btn:translate-x-0.5" />
+            </Link>
+          )}
+        </div>
+      )}
 
       {cmsMode && selected && (
         <div
@@ -848,10 +858,12 @@ function MarketingItemCard({
 
 function CTA({
   cmsMode = false,
+  isAuthenticated = false,
   cta,
   onCtaChange,
 }: {
   cmsMode?: boolean;
+  isAuthenticated?: boolean;
   cta?: MarketingPageContent["cta"];
   onCtaChange?: (cta: NonNullable<MarketingPageContent["cta"]>) => void;
 }) {
@@ -881,62 +893,64 @@ function CTA({
             {currentCta.title}
           </span>
         </h3>
-        <div className="mt-5 flex flex-wrap gap-3">
-          {cmsMode ? (
-            <div
-              className="inline-flex items-center rounded-xl bg-cta px-6 py-3 text-sm font-semibold text-cta-foreground shadow-sm cursor-text hover:ring-2 hover:ring-white/40"
-              title="Click text to edit button name"
-            >
-              <span
-                contentEditable={true}
-                suppressContentEditableWarning={true}
-                onInput={(e) =>
-                  onCtaChange?.({
-                    ...currentCta,
-                    primaryBtn: e.currentTarget.textContent ?? "",
-                  })
-                }
-                className="outline-none focus:underline"
-              >
-                {currentCta.primaryBtn}
-              </span>
-            </div>
-          ) : (
-            <Button asChild size="lg" className="bg-cta text-cta-foreground">
-              <Link href={currentCta.primaryLink}>{currentCta.primaryBtn}</Link>
-            </Button>
-          )}
-
-          {cmsMode ? (
-            <div
-              className="inline-flex items-center rounded-xl border border-white/30 bg-white/10 px-6 py-3 text-sm font-semibold text-white shadow-sm cursor-text hover:ring-2 hover:ring-white/40"
-              title="Click text to edit button name"
-            >
-              <span
-                contentEditable={true}
-                suppressContentEditableWarning={true}
-                onInput={(e) =>
-                  onCtaChange?.({
-                    ...currentCta,
-                    secondaryBtn: e.currentTarget.textContent ?? "",
-                  })
-                }
-                className="outline-none focus:underline"
-              >
-                {currentCta.secondaryBtn}
-              </span>
-            </div>
-          ) : (
-            <Button
-              asChild
-              size="lg"
-              variant="outline"
-              className="border-white/30 bg-white/10 text-white"
-            >
-              <Link href={currentCta.secondaryLink}>{currentCta.secondaryBtn}</Link>
-            </Button>
-          )}
-        </div>
+        {(cmsMode || isAuthenticated) && (
+          <div className="mt-5 flex flex-wrap gap-3">
+            {cmsMode ? (
+              <>
+                <div
+                  className="inline-flex items-center rounded-xl bg-cta px-6 py-3 text-sm font-semibold text-cta-foreground shadow-sm cursor-text hover:ring-2 hover:ring-white/40"
+                  title="Click text to edit button name"
+                >
+                  <span
+                    contentEditable={true}
+                    suppressContentEditableWarning={true}
+                    onInput={(e) =>
+                      onCtaChange?.({
+                        ...currentCta,
+                        primaryBtn: e.currentTarget.textContent ?? "",
+                      })
+                    }
+                    className="outline-none focus:underline"
+                  >
+                    {currentCta.primaryBtn}
+                  </span>
+                </div>
+                <div
+                  className="inline-flex items-center rounded-xl border border-white/30 bg-white/10 px-6 py-3 text-sm font-semibold text-white shadow-sm cursor-text hover:ring-2 hover:ring-white/40"
+                  title="Click text to edit button name"
+                >
+                  <span
+                    contentEditable={true}
+                    suppressContentEditableWarning={true}
+                    onInput={(e) =>
+                      onCtaChange?.({
+                        ...currentCta,
+                        secondaryBtn: e.currentTarget.textContent ?? "",
+                      })
+                    }
+                    className="outline-none focus:underline"
+                  >
+                    {currentCta.secondaryBtn}
+                  </span>
+                </div>
+              </>
+            ) : (
+              <>
+                <Button asChild size="lg" className="bg-cta text-cta-foreground">
+                  <Link href={currentCta.primaryLink}>{currentCta.primaryBtn}</Link>
+                </Button>
+                <Button
+                  asChild
+                  size="lg"
+                  variant="outline"
+                  className="border-white/30 bg-white/10 text-white"
+                >
+                  <Link href={currentCta.secondaryLink}>{currentCta.secondaryBtn}</Link>
+                </Button>
+              </>
+            )}
+          </div>
+        )}
       </div>
     </section>
   );

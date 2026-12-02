@@ -98,7 +98,9 @@ export async function PUT(request: Request) {
 
     await saveCmsPage(pageData);
     try {
-      revalidatePath(pageData.slug === "home" ? "/" : `/${pageData.slug}`);
+      revalidatePath(
+        pageData.slug === "home" || pageData.slug === "guest-home" ? "/" : `/${pageData.slug}`,
+      );
       revalidatePath(`/p/${pageData.slug}`);
     } catch {
       // ignore revalidation errors in non-Next contexts

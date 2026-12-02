@@ -3,12 +3,14 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { sessionCookie, verifySession } from "@/lib/auth";
 import Landing from "@/routes/index";
+import GuestHome from "@/routes/guest-home";
 import { readHomeContent } from "@/lib/home-cms-file";
+import { readPageTexts } from "@/lib/cms-page-texts";
 
 export const metadata: Metadata = {
-  title: "Klick-Pro — Hire Trusted Local & Remote Professionals",
+  title: "Klick-Pro — Trusted Marketplace for Clients & Professionals",
   description:
-    "Post jobs, connect with vetted service specialists across residential, commercial, and industrial sectors, and pay safely with milestone escrow protection.",
+    "Log in or register on Klick-Pro to hire vetted specialists or win quality residential, commercial, and industrial work with milestone escrow safety and zero platform commission.",
 };
 
 export default async function HomePage() {
@@ -21,9 +23,12 @@ export default async function HomePage() {
       role = session.role;
       isAuthenticated = true;
     } catch {
-      // Invalid session — fall through to the public home.
+      // Invalid session — fall through to the neutral pre-login home.
     }
     if (role === "PROFESSIONAL") redirect("/professional-home");
   }
-  return <Landing isAuthenticated={isAuthenticated} homeContent={await readHomeContent()} />;
+  if (!isAuthenticated) {
+    return <GuestHome pageTexts={await readPageTexts("guest-home")} />;
+  }
+  return <Landing isAuthenticated={true} homeContent={await readHomeContent()} />;
 }

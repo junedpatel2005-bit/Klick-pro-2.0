@@ -276,7 +276,7 @@ export async function respondToProjectRequest(
         actorId: actor.userId,
         actorRole: actor.role,
         type: "OFFER_ACCEPTED",
-        title: "Offer accepted",
+        title: "Offer accepted / Project started",
         description: `${actor.role === "CLIENT" ? "The client" : "The professional"} accepted the terms.`,
       },
     });

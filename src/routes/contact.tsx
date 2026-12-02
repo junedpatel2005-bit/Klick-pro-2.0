@@ -218,16 +218,16 @@ export default function Contact({
                 <button
                   type="button"
                   onClick={() => setTopic(tpl.topicValue)}
-                  className={`rounded-2xl border p-6 text-left shadow-sm transition duration-200 hover:-translate-y-0.5 ${
+                  className={`group rounded-2xl border p-6 text-left shadow-sm transition duration-200 hover:-translate-y-1 hover:shadow-lg ${
                     isSelected
                       ? "border-brand bg-white ring-2 ring-brand/20 shadow-md"
-                      : "border-slate-200/90 bg-white hover:border-brand hover:shadow-md"
+                      : "border-slate-200/90 bg-white hover:border-brand/60"
                   }`}
                 >
-                  <div className="grid h-12 w-12 place-items-center rounded-xl bg-blue-50 text-brand">
+                  <div className="grid h-12 w-12 place-items-center rounded-xl bg-blue-50 text-brand transition duration-200 group-hover:scale-105 group-hover:bg-brand group-hover:text-white">
                     <Icon className="h-6 w-6" />
                   </div>
-                  <h2 className="mt-4 font-display text-lg font-bold text-[#0b1f4d]">
+                  <h2 className="mt-4 font-display text-lg font-bold text-[#0b1f4d] transition-colors group-hover:text-brand">
                     <CmsText id="title" defaultText={tpl.defaults.title} />
                   </h2>
                   <p className="mt-1 text-sm leading-6 text-slate-500">
@@ -250,11 +250,11 @@ export default function Contact({
               renderItem={(tpl) => {
                 if (tpl.kind === "email") {
                   return (
-                    <div className="rounded-2xl border border-slate-200/90 bg-white p-7 shadow-sm transition duration-200 hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-md">
-                      <div className="grid h-12 w-12 place-items-center rounded-xl bg-blue-50 text-brand">
+                    <div className="group rounded-2xl border border-slate-200/90 bg-white p-7 shadow-sm transition duration-200 hover:-translate-y-1 hover:border-brand/50 hover:shadow-lg">
+                      <div className="grid h-12 w-12 place-items-center rounded-xl bg-blue-50 text-brand transition duration-200 group-hover:scale-105 group-hover:bg-brand group-hover:text-white">
                         <Mail className="h-6 w-6" />
                       </div>
-                      <h2 className="mt-4 font-display text-lg font-bold text-[#0b1f4d]">
+                      <h2 className="mt-4 font-display text-lg font-bold text-[#0b1f4d] transition-colors group-hover:text-brand">
                         <CmsText id="title" defaultText={tpl.defaults.title} />
                       </h2>
                       <p className="mt-2 text-sm leading-6 text-slate-500">
@@ -271,11 +271,11 @@ export default function Contact({
                 }
                 if (tpl.kind === "phone") {
                   return (
-                    <div className="rounded-2xl border border-slate-200/90 bg-white p-7 shadow-sm transition duration-200 hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-md">
-                      <div className="grid h-12 w-12 place-items-center rounded-xl bg-blue-50 text-brand">
+                    <div className="group rounded-2xl border border-slate-200/90 bg-white p-7 shadow-sm transition duration-200 hover:-translate-y-1 hover:border-brand/50 hover:shadow-lg">
+                      <div className="grid h-12 w-12 place-items-center rounded-xl bg-blue-50 text-brand transition duration-200 group-hover:scale-105 group-hover:bg-brand group-hover:text-white">
                         <Phone className="h-6 w-6" />
                       </div>
-                      <h2 className="mt-4 font-display text-lg font-bold text-[#0b1f4d]">
+                      <h2 className="mt-4 font-display text-lg font-bold text-[#0b1f4d] transition-colors group-hover:text-brand">
                         <CmsText id="title" defaultText={tpl.defaults.title} />
                       </h2>
                       <p className="mt-2 text-sm leading-6 text-slate-500">
@@ -293,11 +293,11 @@ export default function Contact({
                 }
                 if (tpl.kind === "steps") {
                   return (
-                    <div className="rounded-2xl border border-slate-200/90 bg-white p-7 shadow-sm transition duration-200 hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-md">
-                      <div className="grid h-12 w-12 place-items-center rounded-xl bg-blue-50 text-brand">
+                    <div className="group rounded-2xl border border-slate-200/90 bg-white p-7 shadow-sm transition duration-200 hover:-translate-y-1 hover:border-brand/50 hover:shadow-lg">
+                      <div className="grid h-12 w-12 place-items-center rounded-xl bg-blue-50 text-brand transition duration-200 group-hover:scale-105 group-hover:bg-brand group-hover:text-white">
                         <Clock className="h-6 w-6" />
                       </div>
-                      <h2 className="mt-4 font-display text-lg font-bold text-[#0b1f4d]">
+                      <h2 className="mt-4 font-display text-lg font-bold text-[#0b1f4d] transition-colors group-hover:text-brand">
                         <CmsText id="title" defaultText={tpl.defaults.title} />
                       </h2>
                       <ol className="mt-3 space-y-3 text-sm text-slate-500">
@@ -325,11 +325,11 @@ export default function Contact({
                 }
                 if (tpl.kind === "faq") {
                   return (
-                    <div className="rounded-2xl border border-slate-200/90 bg-white p-7 shadow-sm transition duration-200 hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-md">
-                      <div className="grid h-12 w-12 place-items-center rounded-xl bg-blue-50 text-brand">
+                    <div className="group rounded-2xl border border-slate-200/90 bg-white p-7 shadow-sm transition duration-200 hover:-translate-y-1 hover:border-brand/50 hover:shadow-lg">
+                      <div className="grid h-12 w-12 place-items-center rounded-xl bg-blue-50 text-brand transition duration-200 group-hover:scale-105 group-hover:bg-brand group-hover:text-white">
                         <HelpCircle className="h-6 w-6" />
                       </div>
-                      <h2 className="mt-4 font-display text-lg font-bold text-[#0b1f4d]">
+                      <h2 className="mt-4 font-display text-lg font-bold text-[#0b1f4d] transition-colors group-hover:text-brand">
                         <CmsText id="title" defaultText={tpl.defaults.title} />
                       </h2>
                       <p className="mt-2 text-sm leading-6 text-slate-500">
@@ -337,20 +337,20 @@ export default function Contact({
                       </p>
                       <Link
                         href="/faq"
-                        className="mt-4 inline-flex items-center gap-1 text-sm font-bold text-brand hover:text-brand-hover"
+                        className="mt-4 inline-flex items-center gap-1 text-sm font-bold text-brand transition-colors hover:text-brand-hover"
                       >
                         <CmsText id="link" defaultText={tpl.defaults.link!} />{" "}
-                        <ArrowRight className="h-4 w-4" />
+                        <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-1" />
                       </Link>
                     </div>
                   );
                 }
                 return (
-                  <div className="rounded-2xl border border-slate-200/90 bg-white p-7 shadow-sm transition duration-200 hover:-translate-y-0.5 hover:border-slate-300 hover:shadow-md">
-                    <div className="grid h-12 w-12 place-items-center rounded-xl bg-blue-50 text-brand">
+                  <div className="group rounded-2xl border border-slate-200/90 bg-white p-7 shadow-sm transition duration-200 hover:-translate-y-1 hover:border-brand/50 hover:shadow-lg">
+                    <div className="grid h-12 w-12 place-items-center rounded-xl bg-blue-50 text-brand transition duration-200 group-hover:scale-105 group-hover:bg-brand group-hover:text-white">
                       <ShieldCheck className="h-6 w-6" />
                     </div>
-                    <h2 className="mt-4 font-display text-lg font-bold text-[#0b1f4d]">
+                    <h2 className="mt-4 font-display text-lg font-bold text-[#0b1f4d] transition-colors group-hover:text-brand">
                       <CmsText id="title" defaultText={tpl.defaults.title} />
                     </h2>
                     <p className="mt-2 text-sm leading-6 text-slate-500">
@@ -508,7 +508,7 @@ export default function Contact({
               <button
                 type="submit"
                 disabled={loading}
-                className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-cta py-3.5 text-sm font-bold text-cta-foreground shadow-sm transition hover:bg-cta/90 disabled:opacity-50"
+                className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-cta py-3.5 text-sm font-bold text-cta-foreground shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:bg-cta/90 hover:shadow-md active:translate-y-0 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50"
               >
                 {loading ? (
                   <>

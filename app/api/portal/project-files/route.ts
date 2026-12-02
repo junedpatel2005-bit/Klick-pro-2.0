@@ -9,6 +9,7 @@ import {
   validateProjectFile,
 } from "@/lib/project-file-storage";
 import { logServerError } from "@/lib/server-logger";
+import { resolveRouteEntityId } from "@/lib/secure-link";
 
 export const runtime = "nodejs";
 
@@ -18,7 +19,9 @@ export async function POST(request: NextRequest) {
     if (!token) return NextResponse.json({ error: "Sign in required." }, { status: 401 });
     const session = await verifySession(token);
     const form = await request.formData();
-    const projectId = Number(form.get("projectId"));
+    const projectId = resolveRouteEntityId(form.get("projectId")?.toString() ?? "", "project", {
+      allowNumeric: true,
+    });
     const purposeType = form.get("purpose")?.toString() || "work";
     const isDispute = purposeType === "dispute";
 
@@ -26,12 +29,9 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Professional access required." }, { status: 403 });
 
     const files = form.getAll("files").filter((value): value is File => value instanceof File);
-    if (
-      !Number.isSafeInteger(projectId) ||
-      projectId < 1 ||
-      !files.length ||
-      files.length > maxProjectFiles
-    )
+    if (!projectId || projectId < 1)
+      return NextResponse.json({ error: "Project not found." }, { status: 400 });
+    if (!files.length || files.length > maxProjectFiles)
       return NextResponse.json({ error: "Choose between 1 and 10 valid files." }, { status: 400 });
     const uploadFiles = await Promise.all(
       files.map(async (file) => ({ file, bytes: new Uint8Array(await file.arrayBuffer()) })),

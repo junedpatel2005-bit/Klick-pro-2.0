@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { formatReadableLabel, capitalizeWords } from "@/lib/utils";
 import { useRealtimeRefresh } from "@/lib/use-realtime-refresh";
+import { usePersistedTab } from "@/lib/use-persisted-tab";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { PageActionLoading } from "@/components/PageActionLoading";
 import { AdminPagination } from "@/components/admin/AdminPagination";
@@ -233,7 +234,10 @@ const formatDate = (iso: string) => {
 export default function AdminFinancePage() {
   const [data, setData] = useState<FinanceData | null>(null);
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState<TabView>("all");
+  const [activeTab, setActiveTab] = usePersistedTab<TabView>(
+    ["all", "payments", "escrow", "topups", "withdrawals", "ledger"] as const,
+    "all",
+  );
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("ALL");
   type DateFilterType = "ALL" | "TODAY" | "7D" | "30D" | "90D" | "THIS_MONTH" | "CUSTOM";

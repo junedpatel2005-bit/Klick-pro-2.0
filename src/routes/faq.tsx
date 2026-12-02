@@ -303,7 +303,7 @@ export default function FAQ({
             </p>
             <Link
               href="/contact"
-              className="mt-6 inline-flex items-center gap-2 rounded-xl bg-cta px-6 py-2.5 text-sm font-bold text-cta-foreground shadow-sm transition hover:bg-cta/90"
+              className="mt-6 inline-flex items-center gap-2 rounded-xl bg-cta px-6 py-2.5 text-sm font-bold text-cta-foreground shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:bg-cta/90 hover:shadow-md active:translate-y-0 active:scale-[0.98]"
             >
               Contact Support
             </Link>
@@ -322,7 +322,7 @@ export default function FAQ({
                     return (
                       <article
                         key={itemKey}
-                        className="rounded-2xl border border-slate-200/90 bg-white transition hover:border-slate-300"
+                        className="rounded-2xl border border-slate-200/90 bg-white transition duration-200 hover:-translate-y-0.5 hover:border-brand/40 hover:shadow-md"
                       >
                         <button
                           type="button"
@@ -365,12 +365,12 @@ export default function FAQ({
             return (
               <Link
                 href={tpl.href}
-                className="rounded-2xl border border-slate-200/90 bg-white p-7 shadow-sm transition duration-200 hover:-translate-y-0.5 hover:border-brand hover:shadow-md block"
+                className="group rounded-2xl border border-slate-200/90 bg-white p-7 shadow-sm transition duration-200 hover:-translate-y-1 hover:border-brand hover:shadow-lg block"
               >
-                <div className="grid h-12 w-12 place-items-center rounded-xl bg-blue-50 text-brand">
+                <div className="grid h-12 w-12 place-items-center rounded-xl bg-blue-50 text-brand transition duration-200 group-hover:scale-105 group-hover:bg-brand group-hover:text-white">
                   <Icon className="h-6 w-6" />
                 </div>
-                <h2 className="mt-4 font-display text-lg font-bold text-[#0b1f4d]">
+                <h2 className="mt-4 font-display text-lg font-bold text-[#0b1f4d] transition-colors group-hover:text-brand">
                   <CmsText id="title" defaultText={tpl.defaults.title} />
                 </h2>
                 <p className="mt-2 text-sm leading-6 text-slate-500">
@@ -378,7 +378,7 @@ export default function FAQ({
                 </p>
                 <span className="mt-4 inline-flex items-center gap-1 text-sm font-bold text-brand">
                   <CmsText id="link" defaultText={tpl.defaults.link} />{" "}
-                  <ArrowRight className="h-4 w-4" />
+                  <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-1" />
                 </span>
               </Link>
             );

@@ -1,6 +1,7 @@
 "use client";
 
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { usePersistedTab } from "@/lib/use-persisted-tab";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   AlertTriangle,
@@ -573,7 +574,10 @@ function OperationsContent() {
   // Dispute System Active
   const SHOW_DISPUTE_OPERATIONS = true;
   const [data, setData] = useState<OperationsData | null>(null);
-  const [view, setView] = useState<"jobs" | "running_jobs" | "disputes">("jobs");
+  const [view, setView] = usePersistedTab<"jobs" | "running_jobs" | "disputes">(
+    ["jobs", "running_jobs", "disputes"] as const,
+    "jobs",
+  );
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState("ALL");
   const [timeRange, setTimeRange] = useState<TimeRangePreset>("all");

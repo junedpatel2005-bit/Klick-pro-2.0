@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { fetchPortalNotifications, invalidateNotificationsCache } from "@/lib/notifications-client";
+import { usePersistedTab } from "@/lib/use-persisted-tab";
 import { formatReadableLabel } from "@/lib/utils";
 import {
   Activity,
@@ -222,7 +223,10 @@ export function AdminNotificationCenter() {
   const [error, setError] = useState(false);
 
   // 2 TABS ONLY: "projects" or "other"
-  const [activeTab, setActiveTab] = useState<"projects" | "other">("projects");
+  const [activeTab, setActiveTab] = usePersistedTab<"projects" | "other">(
+    ["projects", "other"] as const,
+    "projects",
+  );
   const [query, setQuery] = useState("");
   const [unreadOnly, setUnreadOnly] = useState(false);
 
@@ -1137,7 +1141,11 @@ export function AdminNotificationCenter() {
                           <span className="absolute -left-[27px] top-1 h-3.5 w-3.5 rounded-full border-2 border-indigo-200 bg-indigo-600 ring-4 ring-white" />
                           <div className="flex flex-wrap items-center gap-2">
                             <h4 className="text-sm font-bold text-slate-900">
-                              {capitalizeFirst(event.title)}
+                              {capitalizeFirst(
+                                event.title === "Offer accepted"
+                                  ? "Offer accepted / Project started"
+                                  : event.title,
+                              )}
                             </h4>
                             <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold uppercase text-slate-600">
                               {event.actorRole}

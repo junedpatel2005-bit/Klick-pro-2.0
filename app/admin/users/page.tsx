@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState, useCallback } from "react";
+import { usePersistedTab } from "@/lib/use-persisted-tab";
 import {
   Calendar,
   CheckCircle2,
@@ -331,7 +332,10 @@ export default function AdminUsersPage() {
   const [users, setUsers] = useState<User[]>([]);
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState("");
-  const [activeGroup, setActiveGroup] = useState<"clients" | "professionals">("clients");
+  const [activeGroup, setActiveGroup] = usePersistedTab<"clients" | "professionals">(
+    ["clients", "professionals"] as const,
+    "clients",
+  );
 
   // Filters: Search, Location, Rating, Status, Date
   const [search, setSearch] = useState("");

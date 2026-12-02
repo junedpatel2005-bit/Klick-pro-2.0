@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { usePersistedTab } from "@/lib/use-persisted-tab";
 import { toast } from "sonner";
 import {
   Archive,
@@ -18,6 +19,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { CardListSkeleton } from "@/components/LoadingSkeleton";
+import { EditJobModal } from "@/components/client/EditJobModal";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { PaginationControl } from "@/components/ui/pagination-control";
@@ -108,11 +110,15 @@ function statusStyle(status: Job["status"]) {
 export default function MyJobs() {
   const router = useRouter();
   const [jobs, setJobs] = useState<Job[]>([]);
-  const [status, setStatus] = useState<Filter>("ALL");
+  const [status, setStatus] = usePersistedTab<Filter>(
+    ["ALL", "OPEN", "SCHEDULED", "RUNNING", "DRAFT", "COMPLETED", "CLOSED"] as const,
+    "ALL",
+  );
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(true);
   const [deletingJobId, setDeletingJobId] = useState<number | null>(null);
   const [deleting, setDeleting] = useState(false);
+  const [editingJobId, setEditingJobId] = useState<number | null>(null);
 
   const load = () =>
     void fetch("/api/v1/client/jobs")
@@ -389,15 +395,14 @@ export default function MyJobs() {
             paginatedJobs.map((job) => {
               const currentStatus = jobStatus(job);
               const isDraft = currentStatus === "DRAFT";
-              const href = isDraft
-                ? `/post-job?edit=${job.id}`
-                : job.projectId
-                  ? `/project/${job.projectToken ?? job.projectId}/tracking`
-                  : `/job/${job.jobToken ?? job.id}`;
+              const canEdit = isDraft || (currentStatus === "OPEN" && !job.projectId);
+              const href = job.projectId
+                ? `/project/${job.projectToken ?? job.projectId}/tracking`
+                : `/job/${job.jobToken ?? job.id}`;
               return (
                 <article
                   key={job.id}
-                  onClick={() => router.push(href)}
+                  onClick={() => (isDraft ? setEditingJobId(job.id) : router.push(href))}
                   className={`group cursor-pointer rounded-2xl border bg-card p-5 shadow-soft transition-all duration-200 hover:border-primary/25 hover:shadow-card sm:p-6 ${
                     job.proposalCount > 0 && currentStatus === "OPEN"
                       ? "border-primary/30 shadow-[0_0_0_1px_rgba(59,130,246,0.12)]"
@@ -503,11 +508,36 @@ export default function MyJobs() {
                             <Trash2 className="h-4 w-4" />
                           </Button>
                         ) : null}
-                        <Button asChild className="group/button">
-                          <Link href={href} onClick={(event) => event.stopPropagation()}>
-                            {isDraft
-                              ? "Continue"
-                              : currentStatus === "COMPLETED"
+                        {canEdit && !isDraft ? (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              setEditingJobId(job.id);
+                            }}
+                          >
+                            <Pencil className="mr-1.5 h-3.5 w-3.5" />
+                            Edit
+                          </Button>
+                        ) : null}
+                        {isDraft ? (
+                          <Button
+                            type="button"
+                            className="group/button"
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              setEditingJobId(job.id);
+                            }}
+                          >
+                            Continue
+                            <ArrowRight className="ml-2 h-4 w-4 transition-transform group-hover/button:translate-x-0.5" />
+                          </Button>
+                        ) : (
+                          <Button asChild className="group/button">
+                            <Link href={href} onClick={(event) => event.stopPropagation()}>
+                              {currentStatus === "COMPLETED"
                                 ? "View completed project"
                                 : currentStatus === "CLOSED"
                                   ? job.projectId
@@ -516,9 +546,10 @@ export default function MyJobs() {
                                   : job.projectId
                                     ? "Track project"
                                     : "View job"}
-                            <ArrowRight className="ml-2 h-4 w-4 transition-transform group-hover/button:translate-x-0.5" />
-                          </Link>
-                        </Button>
+                              <ArrowRight className="ml-2 h-4 w-4 transition-transform group-hover/button:translate-x-0.5" />
+                            </Link>
+                          </Button>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -571,6 +602,17 @@ export default function MyJobs() {
         variant="destructive"
         loading={deleting}
         onConfirm={confirmRemove}
+      />
+
+      <EditJobModal
+        jobId={editingJobId}
+        open={editingJobId !== null}
+        onOpenChange={(open) => {
+          if (!open) setEditingJobId(null);
+        }}
+        onSaved={() => {
+          refresh(true);
+        }}
       />
     </>
   );
