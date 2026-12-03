@@ -23,6 +23,7 @@ import { EditJobModal } from "@/components/client/EditJobModal";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { PaginationControl } from "@/components/ui/pagination-control";
+import { formatJobLocationSummary } from "@/lib/client-job-form";
 import { capitalizeWords } from "@/lib/utils";
 
 type Job = {
@@ -38,6 +39,9 @@ type Job = {
   hourlyRate: number | null;
   timingType: string;
   locationAddress: string | null;
+  locationState?: string | null;
+  locationDistrict?: string | null;
+  workMode?: string | null;
   updatedAt: string;
   createdAt: string;
   jobDate: string | null;
@@ -434,7 +438,7 @@ export default function MyJobs() {
                         <div className="mt-2 flex flex-wrap gap-x-4 gap-y-2 text-sm text-muted-foreground">
                           <span className="inline-flex items-center gap-1.5">
                             <MapPin className="h-3.5 w-3.5" />
-                            {capitalizeWords(job.locationAddress) || "Remote"}
+                            {formatJobLocationSummary(job, "Remote")}
                           </span>
                           <span className="inline-flex items-center gap-1.5">
                             <CalendarDays className="h-3.5 w-3.5" />

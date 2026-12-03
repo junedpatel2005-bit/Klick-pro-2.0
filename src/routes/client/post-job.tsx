@@ -37,6 +37,7 @@ import {
   computeHourlyProjectTotal,
   distributeMilestonePercentages,
   emptyJobForm,
+  formatJobLocationSummary,
   formatJobMoney,
   getMaxPercentageForMilestone,
   rebalanceMilestones,
@@ -125,7 +126,9 @@ export default function PostJob() {
     [savingMode, setSavingMode] = useState<"draft" | "publish" | null>(null),
     [segment, setSegment] = useState(""),
     [hydrated, setHydrated] = useState(false),
-    [postingTiming, setPostingTiming] = useState<PostingTiming>("TODAY");
+    [postingTiming, setPostingTiming] = useState<PostingTiming>("TODAY"),
+    [locationSearch, setLocationSearch] = useState(""),
+    [savedSearchAddress, setSavedSearchAddress] = useState("");
   const today = new Date().toISOString().slice(0, 10);
   const tomorrow = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
   const update = <K extends keyof Form>(key: K, value: Form[K]) => {
@@ -306,11 +309,6 @@ export default function PostJob() {
           const address = (data.profile?.address || data.account?.address || "").trim();
           if (address) {
             setPrimary(address);
-            setForm((current) => {
-              if (current.locationAddress) return current;
-              void chooseLocation("primary", address, "Primary address");
-              return { ...current, locationLabel: "Primary address", locationAddress: address };
-            });
           }
           if (Array.isArray(data.profile?.savedLocations) && data.profile.savedLocations.length > 0) {
             setSavedLocations((prev) => {
@@ -452,6 +450,9 @@ export default function PostJob() {
     } catch {
       // ignore
     }
+    setLocationSearch("");
+    setSavedSearchAddress("");
+    setSelectedSavedLocationKey("");
     setForm({ ...empty, jobDate: today });
     setStep(0);
     setMaxStep(0);
@@ -574,7 +575,7 @@ export default function PostJob() {
                 ? 2
                 : focus === "workMode"
                   ? 3
-                  : focus === "locationAddress"
+                  : focus === "locationAddress" || focus === "locationMap"
                     ? 4
                     : null;
         if (focusStep !== null) {
@@ -682,19 +683,10 @@ export default function PostJob() {
     return list;
   }, [primary, savedLocations]);
 
-  useEffect(() => {
-    if (form.locationAddress || locationOptions.length === 0) return;
-    const defaultOption = locationOptions.find((opt) => opt.isDefault) || locationOptions[0];
-    if (defaultOption) {
-      void chooseLocation(defaultOption.key, defaultOption.address, defaultOption.label);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [locationOptions, form.locationAddress]);
-
   const activeSavedKey =
     selectedSavedLocationKey ||
     locationOptions.find(
-      (option) => option.address.toLowerCase() === form.locationAddress.trim().toLowerCase(),
+      (option) => option.address.toLowerCase() === locationSearch.trim().toLowerCase(),
     )?.key ||
     "";
 
@@ -709,18 +701,19 @@ export default function PostJob() {
     if (!address) return;
 
     setSelectedSavedLocationKey(key);
+    setSavedSearchAddress(address);
+    setLocationSearch(address);
     const inferred = inferLocationFromAddress(address);
 
     setForm((current) => ({
       ...current,
       locationLabel: label,
-      locationAddress: address,
       ...(inferred.state ? { locationState: inferred.state } : {}),
       ...(inferred.district ? { locationDistrict: inferred.district } : {}),
     }));
     setErrors((old) => {
       const next = { ...old };
-      delete next.locationAddress;
+      delete next.locationMap;
       delete next.locationState;
       delete next.locationDistrict;
       return next;
@@ -1444,8 +1437,7 @@ export default function PostJob() {
                       {locationOptions.map((option) => {
                         const isSelected =
                           activeSavedKey === option.key ||
-                          form.locationAddress.trim().toLowerCase() ===
-                            option.address.toLowerCase();
+                          locationSearch.trim().toLowerCase() === option.address.toLowerCase();
                         return (
                           <button
                             key={option.key}
@@ -1490,33 +1482,41 @@ export default function PostJob() {
                 )}
                 <div
                   className={
-                    errors.locationAddress ? "rounded-lg border border-destructive p-2" : ""
+                    errors.locationMap ? "rounded-lg border border-destructive p-2" : ""
                   }
                 >
                   <AddressMapPicker
                     id="job-location"
-                    value={form.locationAddress}
+                    value={locationSearch}
+                    suppressSearchValue={savedSearchAddress}
                     coordinates={
                       form.locationLat !== null && form.locationLng !== null
                         ? [form.locationLat, form.locationLng]
                         : null
                     }
                     onChange={(value) => {
+                      setSavedSearchAddress("");
                       setSelectedSavedLocationKey("");
-                      update("locationAddress", value);
+                      setLocationSearch(value);
                     }}
                     onCoordinatesChange={(lat, lng) => {
                       setSelectedSavedLocationKey("");
                       update("locationLat", lat);
                       update("locationLng", lng);
+                      setErrors((old) => {
+                        if (!old.locationMap) return old;
+                        const next = { ...old };
+                        delete next.locationMap;
+                        return next;
+                      });
                     }}
                     onLocationChange={(state, city) => {
                       update("locationState", state);
                       update("locationDistrict", city);
                     }}
                   />
-                  {errors.locationAddress && (
-                    <p className="mt-2 text-sm text-destructive">{errors.locationAddress}</p>
+                  {errors.locationMap && (
+                    <p className="mt-2 text-sm text-destructive">{errors.locationMap}</p>
                   )}
                 </div>
                 <div className="grid gap-4 sm:grid-cols-2">
@@ -1545,11 +1545,10 @@ export default function PostJob() {
                     />
                   </Field>
                 </div>
-                <Field label="Enter address manually">
+                <Field label="Enter address manually" error={errors.locationAddress}>
                   <Input
                     value={form.locationAddress}
                     onChange={(e) => {
-                      setSelectedSavedLocationKey("");
                       update("locationAddress", e.target.value);
                     }}
                     placeholder="Enter the complete address manually"
@@ -1642,7 +1641,7 @@ export default function PostJob() {
             {form.workMode !== "REMOTE" && (
               <Review
                 label="Location"
-                value={capitalizeWords(form.locationAddress) || "Not set"}
+                value={formatJobLocationSummary(form)}
                 onEdit={() => setStep(4)}
               />
             )}
@@ -1715,14 +1714,21 @@ export default function PostJob() {
                 const reachable = item.stepIndex <= maxStep;
 
                 return (
-                  <div
+                  <button
                     key={item.title}
-                    className={`rounded-xl border p-3.5 transition-all ${
+                    type="button"
+                    disabled={!reachable}
+                    onClick={() => {
+                      if (reachable && !isCurrent) setStep(item.stepIndex);
+                    }}
+                    className={`w-full rounded-xl border p-3.5 text-left transition-all ${
                       isCurrent
                         ? "border-primary/50 bg-primary/5 ring-1 ring-primary/20 shadow-xs"
-                        : isCompleted
-                          ? "border-muted bg-muted/20"
-                          : "border-border/60 bg-background/50 hover:border-border"
+                        : reachable
+                          ? isCompleted
+                            ? "border-muted bg-muted/20 hover:border-primary/40 hover:bg-muted/40 cursor-pointer"
+                            : "border-border/60 bg-background/50 hover:border-primary/40 hover:bg-muted/30 cursor-pointer"
+                          : "border-border/60 bg-background/50 opacity-75 cursor-not-allowed"
                     }`}
                   >
                     <div className="flex items-start justify-between gap-2">
@@ -1738,24 +1744,13 @@ export default function PostJob() {
                         >
                           {isCompleted ? <Check className="h-3.5 w-3.5" /> : item.stepIndex + 1}
                         </div>
-                        <div className="flex items-center gap-2">
-                          <span
-                            className={`text-xs font-semibold ${
-                              isCurrent ? "text-primary" : "text-foreground"
-                            }`}
-                          >
-                            {item.title}
-                          </span>
-                          {reachable && !isCurrent && (
-                            <button
-                              type="button"
-                              onClick={() => setStep(item.stepIndex)}
-                              className="text-[10px] text-muted-foreground underline-offset-2 hover:text-primary hover:underline"
-                            >
-                              {isCompleted ? "Edit" : "Go"}
-                            </button>
-                          )}
-                        </div>
+                        <span
+                          className={`text-xs font-semibold ${
+                            isCurrent ? "text-primary" : "text-foreground"
+                          }`}
+                        >
+                          {item.title}
+                        </span>
                       </div>
                       {isCurrent && (
                         <span className="shrink-0 rounded-full bg-primary/15 px-2 py-0.5 text-[10px] font-semibold text-primary">
@@ -1766,7 +1761,7 @@ export default function PostJob() {
                     <p className="mt-2 pl-[34px] text-xs leading-relaxed text-muted-foreground">
                       {item.detail}
                     </p>
-                  </div>
+                  </button>
                 );
               })}
             </div>

@@ -1,3 +1,5 @@
+import { capitalizeWords } from "@/lib/utils";
+
 export type JobFormMilestone = {
   id?: number;
   title: string;
@@ -420,10 +422,13 @@ export function validateJobStep(
     }
   }
   if (step === 4 && form.workMode !== "REMOTE") {
-    if (!form.locationAddress.trim()) e.locationAddress = "Choose a job location.";
-    else if (form.locationLat === null || form.locationLng === null)
-      e.locationAddress =
-        "Select the address from the search results or drop a pin on the map so professionals can find you nearby.";
+    if (form.locationLat === null || form.locationLng === null) {
+      e.locationMap =
+        "Select a location from the search results or drop a pin on the map so professionals can find you nearby.";
+    }
+    if (!form.locationAddress.trim()) {
+      e.locationAddress = "You have to enter the complete address manually.";
+    }
   }
   return e;
 }
@@ -453,4 +458,28 @@ export function validateAllJobSections(
     errors: { ...s0, ...s1, ...s2, ...s4 },
     firstErrorSection,
   };
+}
+
+/**
+ * Formats the location summary for job review views using City and State,
+ * falling back to the address text only when neither city nor state is set.
+ */
+export function formatJobLocationSummary(
+  form: {
+    locationDistrict?: string | null;
+    locationState?: string | null;
+    locationAddress?: string | null;
+    workMode?: string | null;
+  },
+  fallback = "Not set",
+): string {
+  if (form.workMode === "REMOTE") return "Remote";
+  const area = [form.locationDistrict, form.locationState]
+    .map((part) => part?.trim() ?? "")
+    .filter(Boolean)
+    .map((part) => capitalizeWords(part))
+    .join(", ");
+  if (area) return area;
+  const addr = form.locationAddress?.trim() ?? "";
+  return addr ? capitalizeWords(addr) : fallback;
 }

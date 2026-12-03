@@ -41,6 +41,7 @@ import {
   computeHourlyProjectTotal,
   distributeMilestonePercentages,
   emptyJobForm,
+  formatJobLocationSummary,
   formatJobMoney,
   getMaxPercentageForMilestone,
   mapApiJobToFormState,
@@ -89,6 +90,8 @@ export function EditJobModal({
   const [savingMode, setSavingMode] = useState<"draft" | "publish" | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [message, setMessage] = useState("");
+  const [locationSearch, setLocationSearch] = useState("");
+  const [savedSearchAddress, setSavedSearchAddress] = useState("");
 
   const today = useMemo(() => new Date().toISOString().slice(0, 10), []);
   const tomorrow = useMemo(() => new Date(Date.now() + 86400000).toISOString().slice(0, 10), []);
@@ -100,6 +103,8 @@ export function EditJobModal({
     setMessage("");
     setErrors({});
     setSelectedSavedLocationKey("");
+    setLocationSearch("");
+    setSavedSearchAddress("");
 
     Promise.all([
       fetch(`/api/v1/client/jobs/${encodeURIComponent(String(jobId))}`, { cache: "no-store" }).then(
@@ -229,7 +234,7 @@ export function EditJobModal({
   const activeSavedKey =
     selectedSavedLocationKey ||
     locationOptions.find(
-      (opt) => opt.address.toLowerCase() === form.locationAddress.trim().toLowerCase(),
+      (opt) => opt.address.toLowerCase() === locationSearch.trim().toLowerCase(),
     )?.key ||
     "";
 
@@ -399,17 +404,18 @@ export function EditJobModal({
     const option = locationOptions.find((item) => item.key === key);
     if (!option) return;
     setSelectedSavedLocationKey(key);
+    setSavedSearchAddress(option.address);
+    setLocationSearch(option.address);
     const inferred = inferLocationFromAddress(option.address);
     setForm((current) => ({
       ...current,
       locationLabel: option.label,
-      locationAddress: option.address,
       ...(inferred.state ? { locationState: inferred.state } : {}),
       ...(inferred.district ? { locationDistrict: inferred.district } : {}),
     }));
     setErrors((old) => {
       const next = { ...old };
-      delete next.locationAddress;
+      delete next.locationMap;
       return next;
     });
 
@@ -1117,31 +1123,39 @@ export function EditJobModal({
                       </div>
                     )}
 
-                    <div className={errors.locationAddress ? "rounded-lg border border-destructive p-2" : ""}>
+                    <div className={errors.locationMap ? "rounded-lg border border-destructive p-2" : ""}>
                       <AddressMapPicker
                         id="edit-job-location"
-                        value={form.locationAddress}
+                        value={locationSearch}
+                        suppressSearchValue={savedSearchAddress}
                         coordinates={
                           form.locationLat !== null && form.locationLng !== null
                             ? [form.locationLat, form.locationLng]
                             : null
                         }
                         onChange={(value) => {
+                          setSavedSearchAddress("");
                           setSelectedSavedLocationKey("");
-                          update("locationAddress", value);
+                          setLocationSearch(value);
                         }}
                         onCoordinatesChange={(lat, lng) => {
                           setSelectedSavedLocationKey("");
                           update("locationLat", lat);
                           update("locationLng", lng);
+                          setErrors((old) => {
+                            if (!old.locationMap) return old;
+                            const next = { ...old };
+                            delete next.locationMap;
+                            return next;
+                          });
                         }}
                         onLocationChange={(state, city) => {
                           update("locationState", state);
                           update("locationDistrict", city);
                         }}
                       />
-                      {errors.locationAddress && (
-                        <p className="mt-2 text-sm text-destructive">{errors.locationAddress}</p>
+                      {errors.locationMap && (
+                        <p className="mt-2 text-sm text-destructive">{errors.locationMap}</p>
                       )}
                     </div>
 
@@ -1172,11 +1186,10 @@ export function EditJobModal({
                       </ModalField>
                     </div>
 
-                    <ModalField label="Full address">
+                    <ModalField label="Full address" error={errors.locationAddress}>
                       <Input
                         value={form.locationAddress}
                         onChange={(e) => {
-                          setSelectedSavedLocationKey("");
                           update("locationAddress", e.target.value);
                         }}
                         placeholder="Enter complete address"
@@ -1221,7 +1234,7 @@ export function EditJobModal({
                   />
                   <ReviewRow
                     label="Job Type & Location"
-                    value={`${{ ON_SITE: "On-site", REMOTE: "Remote", BOTH: "Hybrid" }[form.workMode]}${form.workMode !== "REMOTE" ? ` · ${capitalizeWords(form.locationAddress) || "No address"}` : ""}`}
+                    value={`${{ ON_SITE: "On-site", REMOTE: "Remote", BOTH: "Hybrid" }[form.workMode]}${form.workMode !== "REMOTE" ? ` · ${formatJobLocationSummary(form, "No address")}` : ""}`}
                   />
                   <div className="sm:col-span-2">
                     <ReviewRow

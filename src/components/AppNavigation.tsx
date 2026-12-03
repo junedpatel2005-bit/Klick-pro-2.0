@@ -387,8 +387,15 @@ export function AppMobileNavigation({
           </SheetTrigger>
           <SheetContent side="right" className="w-[min(20rem,calc(100vw-2rem))] p-0 flex flex-col">
             <SheetHeader className="border-b border-border px-5 py-4 text-left">
-              <SheetTitle className="text-base font-bold">Workspace Menu</SheetTitle>
-              <SheetDescription className="text-xs">
+              <div className="pr-8">
+                <Logo
+                  collapsed={false}
+                  href={isPro ? "/professional-home" : "/"}
+                  onClick={() => setDrawerOpen(false)}
+                />
+              </div>
+              <SheetTitle className="sr-only">Workspace Menu</SheetTitle>
+              <SheetDescription className="pt-1 text-xs">
                 {user?.firstName
                   ? `${capitalizeWords(`${user.firstName} ${user.lastName}`)} (${capitalizeWords(user.role)})`
                   : "Quick access to all portal tools"}

@@ -120,7 +120,14 @@ export function AppShell({
           {children}
         </main>
       </div>
-      {user && <AppMobileNavigation items={mobileItems} pathname={pathname} />}
+      {user && (
+        <AppMobileNavigation
+          items={mobileItems}
+          allItems={items}
+          pathname={pathname}
+          user={navigationUser ?? undefined}
+        />
+      )}
     </div>
   );
 }

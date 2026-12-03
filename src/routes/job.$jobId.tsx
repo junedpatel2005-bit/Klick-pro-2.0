@@ -64,6 +64,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { formatJobLocationSummary } from "@/lib/client-job-form";
 import type { MarketplaceJob } from "@/lib/types/marketplace";
 import type {
   ProfessionalDiscoveryResponse,
@@ -92,6 +93,8 @@ type OwnerJob = {
   workMode: "ON_SITE" | "REMOTE" | "BOTH";
   locationLabel: string | null;
   locationAddress: string | null;
+  locationState?: string | null;
+  locationDistrict?: string | null;
   locationLat: number | null;
   locationLng: number | null;
   jobDate: string | null;
@@ -134,6 +137,8 @@ type ViewJob = {
   workMode: "ON_SITE" | "REMOTE" | "BOTH";
   location: string | null;
   locationAddress: string | null;
+  locationState?: string | null;
+  locationDistrict?: string | null;
   locationLat: number | null;
   locationLng: number | null;
   jobDate: string | null;
@@ -263,6 +268,8 @@ function fromOwner(job: OwnerJob): ViewJob {
     workMode: job.workMode,
     location: job.locationLabel,
     locationAddress: job.locationAddress,
+    locationState: job.locationState,
+    locationDistrict: job.locationDistrict,
     locationLat: job.locationLat,
     locationLng: job.locationLng,
     jobDate: job.jobDate,
@@ -1212,16 +1219,20 @@ export default function JobDetails({
                 <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs sm:text-sm text-white/75">
                   <span className="inline-flex items-center gap-1.5">
                     <MapPin className="h-3.5 w-3.5 text-white/65" />
-                    {capitalizeWords(job.locationAddress || job.location || "Remote")}
+                    {formatJobLocationSummary(job, job.location ? capitalizeWords(job.location) : "Remote")}
                   </span>
                   <span>·</span>
                   <span className="inline-flex items-center gap-1.5">
                     <Clock className="h-3.5 w-3.5 text-white/65" />
                     Posted{" "}
-                    {new Date(job.createdAt).toLocaleDateString(undefined, {
+                    {new Date(job.createdAt).toLocaleString(undefined, {
                       month: "short",
                       day: "numeric",
                       year: "numeric",
+                      hour: "2-digit",
+                      minute: "2-digit",
+                      hour12: false,
+                      hourCycle: "h23",
                     })}
                   </span>
                   {typeof job.proposalCount === "number" && job.proposalCount > 0 && (
@@ -2450,7 +2461,7 @@ export default function JobDetails({
                 <div className="flex items-start justify-between gap-3 border-b border-border/50 pb-2.5">
                   <dt className="text-xs text-muted-foreground">Location</dt>
                   <dd className="max-w-[190px] text-right font-medium text-foreground">
-                    {capitalizeWords(job.locationAddress || job.location || "Remote")}
+                    {formatJobLocationSummary(job, job.location ? capitalizeWords(job.location) : "Remote")}
                   </dd>
                 </div>
                 {jobDateFormatted && (

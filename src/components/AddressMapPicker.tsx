@@ -35,6 +35,7 @@ export function AddressMapPicker({
   showManualAddress = false,
   manualAddress,
   onManualAddressChange,
+  suppressSearchValue,
 }: {
   id: string;
   value: string;
@@ -48,6 +49,7 @@ export function AddressMapPicker({
   showManualAddress?: boolean;
   manualAddress?: string;
   onManualAddressChange?: (value: string) => void;
+  suppressSearchValue?: string;
 }) {
   const [results, setResults] = useState<Result[]>([]);
   const [point, setPoint] = useState<[number, number]>([20.5937, 78.9629]);
@@ -86,8 +88,9 @@ export function AddressMapPicker({
   }, [coordinates]);
 
   useEffect(() => {
-    // If the value matches the address that was just selected or resolved from pin, do NOT search or show dropdown
-    if (value && value === lastSelectedAddressRef.current) {
+    // If the value matches the address that was just selected, resolved from pin, or picked from saved locations, do NOT search or show dropdown
+    if (value && (value === lastSelectedAddressRef.current || value === suppressSearchValue)) {
+      lastSelectedAddressRef.current = value;
       setResults([]);
       setShowDropdown(false);
       clearAutoHideTimer();
@@ -140,7 +143,7 @@ export function AddressMapPicker({
       }
     }, 500);
     return () => clearTimeout(t);
-  }, [value, startAutoHideTimer, clearAutoHideTimer]);
+  }, [value, suppressSearchValue, startAutoHideTimer, clearAutoHideTimer]);
 
   const handleSelectLocation = useCallback(
     (item: Result) => {
@@ -161,6 +164,9 @@ export function AddressMapPicker({
   );
 
   const handleInputFocusOrClick = useCallback(async () => {
+    if (value && (value === lastSelectedAddressRef.current || value === suppressSearchValue)) {
+      return;
+    }
     if (results.length > 0) {
       setShowDropdown(true);
       startAutoHideTimer();
@@ -182,7 +188,7 @@ export function AddressMapPicker({
         // Ignored
       }
     }
-  }, [results.length, value, startAutoHideTimer]);
+  }, [results.length, value, suppressSearchValue, startAutoHideTimer]);
 
   async function resolve(lat: number, lon: number) {
     setPoint([lat, lon]);
@@ -250,7 +256,15 @@ export function AddressMapPicker({
           <Input
             id={id}
             value={value}
-            onChange={(e) => onChange(e.target.value)}
+            onChange={(e) => {
+              if (
+                lastSelectedAddressRef.current &&
+                e.target.value !== lastSelectedAddressRef.current
+              ) {
+                lastSelectedAddressRef.current = "";
+              }
+              onChange(e.target.value);
+            }}
             onClick={handleInputFocusOrClick}
             onFocus={handleInputFocusOrClick}
             onKeyDown={(e) => {
@@ -352,7 +366,15 @@ export function AddressMapPicker({
         <Input
           id={id}
           value={value}
-          onChange={(e) => onChange(e.target.value)}
+          onChange={(e) => {
+            if (
+              lastSelectedAddressRef.current &&
+              e.target.value !== lastSelectedAddressRef.current
+            ) {
+              lastSelectedAddressRef.current = "";
+            }
+            onChange(e.target.value);
+          }}
           onClick={handleInputFocusOrClick}
           onFocus={handleInputFocusOrClick}
           onKeyDown={(e) => {

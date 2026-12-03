@@ -106,10 +106,13 @@ async function publishErrors(data: z.infer<typeof jobInput>) {
   if (!data.description?.trim()) fields.description = "Describe the work needed.";
   if (!data.deadline) fields.deadline = "Choose a deadline.";
   if (data.workMode !== "REMOTE") {
-    if (!data.locationAddress?.trim()) fields.locationAddress = "Choose a job location.";
-    else if (data.locationLat == null || data.locationLng == null)
-      fields.locationAddress =
-        "Select the address from the search results or drop a pin on the map so professionals can find you nearby.";
+    if (data.locationLat == null || data.locationLng == null) {
+      fields.locationMap =
+        "Select a location from the search results or drop a pin on the map so professionals can find you nearby.";
+    }
+    if (!data.locationAddress?.trim()) {
+      fields.locationAddress = "You have to enter the complete address manually.";
+    }
   }
   if (data.timingType === "HOURLY" && !data.hourlyRate) fields.hourlyRate = "Enter an hourly rate.";
   if (data.timingType === "HOURLY" && !data.totalJobHours)

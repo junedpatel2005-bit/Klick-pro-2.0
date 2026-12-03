@@ -130,6 +130,7 @@ export function RealtimeNotifications() {
 
   const enqueueNotification = useCallback(
     (notification: RealtimeNotification) => {
+      if (notification.type === "JOB_POSTED") return;
       const key =
         notification.id != null ? `id:${notification.id}` : notificationKey(notification);
 
@@ -148,10 +149,11 @@ export function RealtimeNotifications() {
 
   const enqueueBatch = useCallback(
     (notifications: RealtimeNotification[]) => {
-      if (!notifications.length) return;
+      const visible = notifications.filter((n) => n.type !== "JOB_POSTED");
+      if (!visible.length) return;
       setActiveQueue((prev) => {
         const next = [...prev];
-        for (const notification of notifications) {
+        for (const notification of visible) {
           const key =
             notification.id != null ? `id:${notification.id}` : notificationKey(notification);
           if (!next.some((item) => item.key === key)) {

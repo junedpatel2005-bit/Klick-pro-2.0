@@ -121,6 +121,8 @@ export type MarketplaceJob = {
   workMode: "ON_SITE" | "REMOTE" | "BOTH";
   location: string | null;
   locationAddress: string | null;
+  locationState?: string | null;
+  locationDistrict?: string | null;
   locationLat: number | null;
   locationLng: number | null;
   jobDate: string | null;

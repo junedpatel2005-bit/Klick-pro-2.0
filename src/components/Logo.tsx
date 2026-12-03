@@ -9,22 +9,32 @@ export function Logo({
   className = "",
   preview = false,
   collapsed = false,
+  href: hrefOverride,
+  onClick,
 }: {
   className?: string;
   preview?: boolean;
   collapsed?: boolean;
+  href?: string;
+  onClick?: () => void;
 }) {
   const [role, setRole] = useState<string | null>(null);
   useEffect(() => {
+    if (hrefOverride) return;
     void fetchCurrentUser()
       .then((data) => setRole(data.user?.role ?? null))
       .catch(() => setRole(null));
-  }, []);
-  const href = role === "PROFESSIONAL" ? "/professional-home" : "/";
+  }, [hrefOverride]);
+  const href = hrefOverride ?? (role === "PROFESSIONAL" ? "/professional-home" : "/");
   return (
     <Link
       href={href}
-      onClick={preview ? (event) => event.preventDefault() : undefined}
+      prefetch={false}
+      onClick={
+        preview
+          ? (event) => event.preventDefault()
+          : onClick
+      }
       className={`flex items-center gap-2 font-display font-bold ${className.includes("text-") ? className : `text-foreground ${className}`}`}
       title="Klick-Pro"
     >

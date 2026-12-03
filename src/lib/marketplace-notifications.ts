@@ -25,6 +25,7 @@ type BroadcastNotification = {
   emailDetails?: Array<{ label: string; value: string }>;
   templateVariables?: Record<string, string | number | undefined | null>;
   transactional?: boolean;
+  skipInApp?: boolean;
 };
 
 function stripCurrencyPrefix(value: string | number | undefined | null): string | number | undefined | null {
@@ -516,7 +517,7 @@ export async function notifyUsers(userIds: number[], notification: BroadcastNoti
       },
     });
 
-    if (recipients.length > 0) {
+    if (recipients.length > 0 && !notification.skipInApp) {
       const createdItems = await Promise.all(
         recipients.map(async (recipient) => {
           try {
@@ -1168,9 +1169,10 @@ export async function notifyJobPosted(job: {
         ? `₹${job.budgetMax.toLocaleString("en-IN")}`
         : "Flexible";
 
-  // 1. Send confirmation email to the client using client_job_posted template
+  // 1. Send confirmation email/SMS to the client using client_job_posted template (no in-app "Project Opportunity" popup)
   await notifyUsers([job.userId], {
     type: "JOB_POSTED",
+    skipInApp: true,
     title: `Job posted · ${jobTitle}`,
     description: `Your job "${jobTitle}" is now live in ${categoryLabel}. Matching professionals are being notified.`,
     href: `/job/${job.id}`,

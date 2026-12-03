@@ -35,6 +35,7 @@ export function ClientProfileSetup() {
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
   const [address, setAddress] = useState("");
+  const [searchAddress, setSearchAddress] = useState("");
   const [state, setState] = useState("");
   const [district, setDistrict] = useState("");
   const [location, setLocation] = useState<[number, number]>([20.5937, 78.9629]);
@@ -330,11 +331,11 @@ export function ClientProfileSetup() {
               <div className="overflow-hidden rounded-xl border border-border p-3 bg-muted/20">
                 <AddressMapPicker
                   id="client-location"
-                  value={address}
+                  value={searchAddress}
                   coordinates={
                     location[0] !== null && location[1] !== null ? [location[0], location[1]] : null
                   }
-                  onChange={(value) => setAddress(value)}
+                  onChange={(value) => setSearchAddress(value)}
                   onCoordinatesChange={(lat, lng) => {
                     setLocation([lat, lng]);
                     void fillAreaFromLocation(lat, lng);
@@ -383,7 +384,9 @@ export function ClientProfileSetup() {
                 <Input
                   id="manual-address"
                   value={address}
-                  onChange={(e) => setAddress(e.target.value)}
+                  onChange={(e) => {
+                    setAddress(e.target.value);
+                  }}
                   placeholder="Enter complete address: house/flat no., street, area, city, state and PIN code"
                   className="h-11"
                 />
