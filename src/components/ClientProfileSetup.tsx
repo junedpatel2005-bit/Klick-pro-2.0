@@ -1,16 +1,21 @@
 "use client";
 
-import Link from "next/link";
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ArrowLeft, CheckCircle2, ShieldCheck } from "lucide-react";
-import { Logo } from "@/components/Logo";
+import { CheckCircle2, Mail, MapPin, Phone } from "lucide-react";
 import { AddressMapPicker } from "@/components/AddressMapPicker";
+import { PhoneVerification } from "@/components/PhoneVerification";
+import {
+  SetupChapter,
+  SetupReadinessCard,
+  SetupSelect,
+  SetupWorkspaceShell,
+} from "@/components/setup/SetupWorkspaceShell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { PhoneVerification } from "@/components/PhoneVerification";
 import { getAllStates, getDistrictsByState } from "@/lib/india-locations";
+import { capitalizeWords } from "@/lib/utils";
 import { toast } from "sonner";
 
 type AccountData = {
@@ -39,8 +44,10 @@ export function ClientProfileSetup() {
   const [state, setState] = useState("");
   const [district, setDistrict] = useState("");
   const [location, setLocation] = useState<[number, number]>([20.5937, 78.9629]);
+  const [locationPinned, setLocationPinned] = useState(false);
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
   const [avatarUploading, setAvatarUploading] = useState(false);
+  const [phoneVerified, setPhoneVerified] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showSetupReminder, setShowSetupReminder] = useState(false);
@@ -54,7 +61,7 @@ export function ClientProfileSetup() {
       localStorage.setItem("klick_skip_setup", "1");
       document.cookie = "klick_skip_setup=1; path=/; max-age=31536000; SameSite=Lax";
       await fetch("/api/auth/skip-setup", { method: "POST" }).catch(() => null);
-      toast.success("Setup skipped. You won't be redirected here on login.");
+      toast.success("Setup skipped. You will not be redirected here on login");
       router.push("/dashboard");
     } catch {
       router.push("/dashboard");
@@ -87,6 +94,7 @@ export function ClientProfileSetup() {
         const currentAddr = prof?.address || acc.address || "";
         setAddress(currentAddr);
         setAvatarUrl(prof?.profilePhotoUrl || acc.avatarUrl || null);
+        setPhoneVerified(Boolean(acc.phoneVerifiedAt));
         setIsEdit(Boolean(prof?.address || acc.address));
       } catch {
         // Silently proceed with blank fields
@@ -101,6 +109,16 @@ export function ClientProfileSetup() {
     return `${first}${last}`.toUpperCase() || "C";
   }, [firstName, lastName, account]);
 
+  const displayName = useMemo(() => {
+    const combined = `${firstName} ${lastName}`.trim();
+    return combined ? capitalizeWords(combined) : "Your Name";
+  }, [firstName, lastName]);
+
+  const resolvedAddress = useMemo(
+    () => address.trim() || [district, state].filter(Boolean).join(", "),
+    [address, district, state],
+  );
+
   async function uploadAvatar(file: File) {
     setAvatarUploading(true);
     setError(null);
@@ -114,7 +132,7 @@ export function ClientProfileSetup() {
       }
       setAvatarUrl(result.avatarUrl);
       window.dispatchEvent(new Event("servio:profile-updated"));
-      toast.success("Profile photo updated!");
+      toast.success("Profile photo updated");
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Unable to upload photo.");
     } finally {
@@ -158,7 +176,7 @@ export function ClientProfileSetup() {
       setError("Please enter your last name.");
       return;
     }
-    const finalAddress = address.trim() || [district, state].filter(Boolean).join(", ");
+    const finalAddress = resolvedAddress;
     if (!finalAddress) {
       setError("Please select your address on the map or enter it manually.");
       return;
@@ -185,7 +203,7 @@ export function ClientProfileSetup() {
         setError(result?.error ?? "Unable to save your client profile.");
         return;
       }
-      toast.success(isEdit ? "Profile updated successfully!" : "Profile saved successfully!");
+      toast.success(isEdit ? "Profile updated" : "Profile saved");
       router.push("/dashboard");
     } catch (err) {
       setPending(false);
@@ -193,246 +211,235 @@ export function ClientProfileSetup() {
     }
   }
 
-  return (
-    <div className="min-h-screen bg-muted/35">
-      {showSetupReminder ? (
-        <div
-          role="status"
-          className="fixed right-5 top-5 z-50 w-[min(360px,calc(100vw-2.5rem))] rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950 shadow-lg"
-        >
-          <p className="font-semibold">Your profile setup is remaining.</p>
-          <p className="mt-1 text-amber-800">Complete your profile to continue.</p>
-        </div>
-      ) : null}
+  const identityDone = Boolean(firstName.trim() && lastName.trim());
+  const locationDone = Boolean(resolvedAddress || locationPinned);
 
-      <header className="border-b border-border/70 bg-card/90 backdrop-blur">
-        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6 lg:px-8">
-          <Logo />
-          <div className="flex items-center gap-3">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={handleDontShowAgain}
-              disabled={skippingSetup}
-              className="text-xs sm:text-sm font-medium text-muted-foreground hover:text-foreground"
-            >
-              {skippingSetup ? "Skipping..." : "Don't show again"}
-            </Button>
-            <Link
-              href="/dashboard"
-              className="inline-flex items-center gap-2 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
-            >
-              <ArrowLeft className="h-4 w-4" />
-              Back
-            </Link>
+  const sidebar = (
+    <>
+      <div className="rounded-2xl border border-border/70 bg-card p-5 shadow-xs">
+        <p className="text-xs font-medium text-muted-foreground">Live client card</p>
+        <div className="mt-4 flex items-center gap-3">
+          <div className="grid h-12 w-12 shrink-0 place-items-center overflow-hidden rounded-xl border border-border/70 bg-muted text-sm font-semibold text-primary">
+            {avatarUrl ? (
+              <img src={avatarUrl} alt={displayName} className="h-full w-full object-cover" />
+            ) : (
+              initials
+            )}
+          </div>
+          <div className="min-w-0 flex-1">
+            <p className="truncate font-display text-base font-semibold text-foreground">
+              {displayName}
+            </p>
+            <p className="truncate text-xs text-muted-foreground">Client account</p>
           </div>
         </div>
-      </header>
 
-      <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-10 lg:px-8">
-        <div className="mb-8 max-w-3xl">
-          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">
-            Client workspace
-          </p>
-          <h1 className="mt-2 font-display text-3xl font-bold tracking-tight sm:text-4xl">
-            {isEdit ? "Edit your client profile" : "Set up your client profile"}
-          </h1>
-          <p className="mt-3 text-base text-muted-foreground">
-            {isEdit
-              ? "Update your contact details and default address for seamless job postings."
-              : "Add your contact details and default address so professionals can connect with you."}
-          </p>
-          <div className="mt-5 flex items-center gap-3">
-            <div className="grid h-12 w-12 place-items-center overflow-hidden rounded-full border border-border bg-muted font-semibold text-primary">
-              {avatarUrl ? (
-                <img src={avatarUrl} alt="Profile" className="h-full w-full object-cover" />
-              ) : (
-                initials
-              )}
+        <div className="mt-4 space-y-2.5 border-t border-border/60 pt-4 text-xs text-muted-foreground">
+          <div className="flex items-center gap-2">
+            <Mail className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
+            <span className="truncate">{account?.email || "Email verified"}</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <Phone className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
+            <span className="truncate tabular-nums">
+              {phoneVerified
+                ? account?.phone || "Phone verified"
+                : account?.phone || "Phone pending verification"}
+            </span>
+            {phoneVerified ? (
+              <CheckCircle2
+                className="ml-auto h-3.5 w-3.5 shrink-0 text-emerald-600 dark:text-emerald-400"
+                strokeWidth={1.75}
+              />
+            ) : null}
+          </div>
+          <div className="flex items-start gap-2">
+            <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
+            <span className="line-clamp-2">
+              {resolvedAddress
+                ? capitalizeWords(resolvedAddress)
+                : "Pin or enter your primary address"}
+            </span>
+          </div>
+        </div>
+      </div>
+
+      <SetupReadinessCard
+        items={[
+          { label: "Profile photo added", done: Boolean(avatarUrl) },
+          { label: "Full name entered", done: identityDone },
+          { label: "Phone number verified", done: phoneVerified },
+          { label: "Primary location set", done: locationDone },
+        ]}
+        footerNote="Your address helps match local professionals for on-site jobs and is shared only after you hire."
+      />
+    </>
+  );
+
+  return (
+    <SetupWorkspaceShell
+      contextLabel="Client profile"
+      title={isEdit ? "Update your client profile" : "Complete your client profile"}
+      subtitle={
+        isEdit
+          ? "Keep your contact details and default address up to date for faster job postings."
+          : "Add your name, verify your phone, and set a primary address so local professionals can reach you."
+      }
+      backHref="/dashboard"
+      skippingSetup={skippingSetup}
+      onSkipSetup={handleDontShowAgain}
+      showSetupReminder={showSetupReminder}
+      avatarUrl={avatarUrl}
+      avatarInitials={initials}
+      avatarUploading={avatarUploading}
+      avatarInputRef={avatarInputRef}
+      onAvatarSelect={(file) => void uploadAvatar(file)}
+      sidebar={sidebar}
+    >
+      <form
+        onSubmit={submit}
+        className="overflow-hidden rounded-2xl border border-border/70 bg-card shadow-xs"
+      >
+        <SetupChapter
+          step="01"
+          title="Identity and contact"
+          description="Your name appears on job posts, proposals, and invoices"
+          completed={identityDone && phoneVerified}
+        >
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="firstName">First name</Label>
+              <Input
+                id="firstName"
+                value={firstName}
+                onChange={(e) => setFirstName(e.target.value)}
+                required
+                placeholder="First name"
+                className="h-10"
+              />
             </div>
-            <input
-              ref={avatarInputRef}
-              type="file"
-              accept="image/jpeg,image/png,image/webp"
-              className="sr-only"
-              onChange={(event) => {
-                const file = event.target.files?.[0];
-                if (file) void uploadAvatar(file);
+            <div className="space-y-1.5">
+              <Label htmlFor="lastName">Last name</Label>
+              <Input
+                id="lastName"
+                value={lastName}
+                onChange={(e) => setLastName(e.target.value)}
+                required
+                placeholder="Last name"
+                className="h-10"
+              />
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="email">Email address</Label>
+            <div className="relative">
+              <Input
+                id="email"
+                value={account?.email ?? ""}
+                readOnly
+                disabled
+                className="h-10 bg-muted/40 pr-24"
+              />
+              <span className="absolute right-2.5 top-1/2 -translate-y-1/2 inline-flex items-center gap-1 rounded-md bg-emerald-500/10 px-2 py-0.5 text-xs font-medium text-emerald-700 dark:text-emerald-300">
+                <CheckCircle2 className="h-3.5 w-3.5" strokeWidth={1.75} />
+                Verified
+              </span>
+            </div>
+          </div>
+
+          <PhoneVerification
+            role="CLIENT"
+            initialPhone={account?.phone}
+            onVerified={() => setPhoneVerified(true)}
+          />
+        </SetupChapter>
+
+        <SetupChapter
+          step="02"
+          title="Primary service address"
+          description="Search on the map or enter your street address manually"
+          completed={locationDone}
+        >
+          <div className="rounded-xl border border-border/70 bg-background p-4">
+            <AddressMapPicker
+              id="client-location"
+              value={searchAddress}
+              coordinates={
+                location[0] !== null && location[1] !== null ? [location[0], location[1]] : null
+              }
+              onChange={(value) => setSearchAddress(value)}
+              onCoordinatesChange={(lat, lng) => {
+                setLocation([lat, lng]);
+                setLocationPinned(true);
+                void fillAreaFromLocation(lat, lng);
+              }}
+              onLocationChange={(newState, newCity) => {
+                if (newState) setState(newState);
+                if (newCity) setDistrict(newCity);
               }}
             />
-            <Button
-              type="button"
-              variant="outline"
-              disabled={avatarUploading}
-              onClick={() => avatarInputRef.current?.click()}
-            >
-              {avatarUploading ? "Uploading…" : "Upload profile photo"}
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="state">State</Label>
+              <SetupSelect
+                id="state"
+                value={state}
+                onChange={(event) => {
+                  setState(event.target.value);
+                  setDistrict("");
+                }}
+              >
+                <option value="">Select state</option>
+                {getAllStates().map((item) => (
+                  <option key={item} value={item}>
+                    {item}
+                  </option>
+                ))}
+              </SetupSelect>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="district">City / District</Label>
+              <Input
+                id="district"
+                value={district}
+                onChange={(event) => setDistrict(event.target.value)}
+                placeholder="City or district"
+                className="h-10"
+              />
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="manual-address">Full street address</Label>
+            <Input
+              id="manual-address"
+              value={address}
+              onChange={(e) => setAddress(e.target.value)}
+              placeholder="House or flat no., street, locality, city, state and PIN code"
+              className="h-10"
+            />
+          </div>
+        </SetupChapter>
+
+        <div className="border-t border-border/70 bg-muted/20 p-6 sm:px-8">
+          {error ? (
+            <p className="mb-4 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+              {error}
+            </p>
+          ) : null}
+          <div className="flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-xs text-muted-foreground">
+              You can edit your address or add more saved locations anytime
+            </p>
+            <Button type="submit" className="h-10 px-6 font-medium" disabled={pending}>
+              {pending ? "Saving..." : isEdit ? "Save changes" : "Save and continue"}
             </Button>
           </div>
         </div>
-
-        <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_280px]">
-          <form
-            onSubmit={submit}
-            className="space-y-5 rounded-2xl border border-border/80 bg-card p-5 shadow-soft sm:p-8"
-          >
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div className="space-y-1.5">
-                <Label htmlFor="firstName">First name</Label>
-                <Input
-                  id="firstName"
-                  value={firstName}
-                  onChange={(e) => setFirstName(e.target.value)}
-                  required
-                  placeholder="First name"
-                  className="h-11"
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor="lastName">Last name</Label>
-                <Input
-                  id="lastName"
-                  value={lastName}
-                  onChange={(e) => setLastName(e.target.value)}
-                  required
-                  placeholder="Last name"
-                  className="h-11"
-                />
-              </div>
-            </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor="email">Email address</Label>
-              <div className="relative">
-                <Input
-                  id="email"
-                  value={account?.email ?? ""}
-                  readOnly
-                  disabled
-                  className="h-11 bg-muted/40 pr-24"
-                />
-                <span className="absolute right-3 top-1/2 -translate-y-1/2 inline-flex items-center rounded-md bg-emerald-500/10 px-2 py-0.5 text-xs font-semibold text-emerald-600 dark:text-emerald-400">
-                  Verified
-                </span>
-              </div>
-            </div>
-
-            <PhoneVerification role="CLIENT" initialPhone={account?.phone} />
-
-            <div className="space-y-4 pt-2">
-              <div className="space-y-1.5">
-                <Label className="text-base font-semibold">Service location & address</Label>
-                <p className="text-sm text-muted-foreground">
-                  Search your address or drag the pin on the map to set your location.
-                </p>
-              </div>
-
-              <div className="overflow-hidden rounded-xl border border-border p-3 bg-muted/20">
-                <AddressMapPicker
-                  id="client-location"
-                  value={searchAddress}
-                  coordinates={
-                    location[0] !== null && location[1] !== null ? [location[0], location[1]] : null
-                  }
-                  onChange={(value) => setSearchAddress(value)}
-                  onCoordinatesChange={(lat, lng) => {
-                    setLocation([lat, lng]);
-                    void fillAreaFromLocation(lat, lng);
-                  }}
-                  onLocationChange={(newState, newCity) => {
-                    if (newState) setState(newState);
-                    if (newCity) setDistrict(newCity);
-                  }}
-                />
-              </div>
-
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div className="space-y-1.5">
-                  <Label htmlFor="state">State</Label>
-                  <select
-                    id="state"
-                    value={state}
-                    onChange={(event) => {
-                      setState(event.target.value);
-                      setDistrict("");
-                    }}
-                    className="h-11 w-full rounded-lg border border-input bg-background px-3 text-sm shadow-sm outline-none transition focus:border-ring focus:ring-1 focus:ring-ring"
-                  >
-                    <option value="">Select state</option>
-                    {getAllStates().map((item) => (
-                      <option key={item} value={item}>
-                        {item}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="district">City / District</Label>
-                  <Input
-                    id="district"
-                    value={district}
-                    onChange={(event) => setDistrict(event.target.value)}
-                    placeholder="City will be detected from address"
-                    className="h-11"
-                  />
-                </div>
-              </div>
-
-              <div className="space-y-1.5">
-                <Label htmlFor="manual-address">Enter address manually</Label>
-                <Input
-                  id="manual-address"
-                  value={address}
-                  onChange={(e) => {
-                    setAddress(e.target.value);
-                  }}
-                  placeholder="Enter complete address: house/flat no., street, area, city, state and PIN code"
-                  className="h-11"
-                />
-              </div>
-            </div>
-
-            {error && <p className="text-sm text-destructive">{error}</p>}
-
-            <Button type="submit" className="h-11 w-full" disabled={pending}>
-              {pending ? "Saving..." : isEdit ? "Save changes" : "Save profile and open dashboard"}
-            </Button>
-          </form>
-
-          <aside className="space-y-4 lg:sticky lg:top-24">
-            <div className="rounded-2xl border border-border/80 bg-card p-5 shadow-soft">
-              <div className="flex items-center gap-3">
-                <span className="grid h-10 w-10 place-items-center rounded-xl bg-primary/10 text-primary">
-                  <CheckCircle2 className="h-5 w-5" />
-                </span>
-                <div>
-                  <p className="font-semibold text-foreground">Build trust</p>
-                  <p className="text-xs text-muted-foreground">Complete profiles hire faster.</p>
-                </div>
-              </div>
-              <div className="mt-5 space-y-3 text-sm text-muted-foreground">
-                <p className="flex gap-2">
-                  <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-success" />
-                  Verify your phone number.
-                </p>
-                <p className="flex gap-2">
-                  <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-success" />
-                  Add your primary location.
-                </p>
-                <p className="flex gap-2">
-                  <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-success" />
-                  Connect with top-rated pros.
-                </p>
-              </div>
-            </div>
-            <div className="rounded-2xl border border-primary/15 bg-primary/5 p-5 text-sm leading-6 text-muted-foreground">
-              Your address helps match local professionals for on-site projects and is only shared
-              with professionals you choose to hire.
-            </div>
-          </aside>
-        </div>
-      </main>
-    </div>
+      </form>
+    </SetupWorkspaceShell>
   );
 }

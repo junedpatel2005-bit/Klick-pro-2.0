@@ -101,7 +101,7 @@ export function ClientAccountMenu({ initialUser }: { initialUser?: AccountUser |
   const isAdmin = user.role === "ADMIN";
 
   return (
-    <DropdownMenu>
+    <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
         <button
           type="button"
@@ -121,7 +121,13 @@ export function ClientAccountMenu({ initialUser }: { initialUser?: AccountUser |
           <ChevronDown className="h-4 w-4 text-muted-foreground" />
         </button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent side="bottom" align="end" className="w-64">
+      <DropdownMenuContent
+        side="bottom"
+        align="end"
+        sideOffset={8}
+        collisionPadding={12}
+        className="w-64"
+      >
         <div className="space-y-1 px-3 py-2">
           <p className="text-sm font-semibold">{capitalizeWords(`${user.firstName} ${user.lastName}`)}</p>
           <p className="text-xs text-muted-foreground">{user.email}</p>

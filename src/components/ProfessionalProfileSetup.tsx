@@ -1,19 +1,23 @@
 "use client";
 
-import dynamic from "next/dynamic";
-import Link from "next/link";
-import { FormEvent, useEffect, useRef, useState } from "react";
+import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ArrowLeft, CheckCircle2, Plus, ShieldCheck, X } from "lucide-react";
-import { Logo } from "@/components/Logo";
+import { Briefcase, CheckCircle2, MapPin, Plus, X } from "lucide-react";
 import { AddressMapPicker } from "@/components/AddressMapPicker";
+import { PhoneVerification } from "@/components/PhoneVerification";
+import {
+  SetupChapter,
+  SetupReadinessCard,
+  SetupSelect,
+  SetupWorkspaceShell,
+} from "@/components/setup/SetupWorkspaceShell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { PhoneVerification } from "@/components/PhoneVerification";
 import { Textarea } from "@/components/ui/textarea";
 import { getAllStates, getDistrictsByState } from "@/lib/india-locations";
 import type { MarketplaceCategory } from "@/lib/types/marketplace";
+import { capitalizeFirst, capitalizeWords, cn } from "@/lib/utils";
 import { toast } from "sonner";
 
 const serviceOptions = [
@@ -30,14 +34,18 @@ function getRecommendedSkills(category: string) {
   if (value.includes("development") || value.includes("software") || value.includes("coding")) {
     return ["JavaScript", "TypeScript", "React", "Node.js", "API integration"];
   }
-  if (value.includes("design"))
+  if (value.includes("design")) {
     return ["Figma", "UI design", "UX research", "Prototyping", "Design systems"];
-  if (value.includes("marketing"))
+  }
+  if (value.includes("marketing")) {
     return ["SEO", "Content strategy", "Social media", "Analytics", "Copywriting"];
-  if (value.includes("clean"))
+  }
+  if (value.includes("clean")) {
     return ["Deep cleaning", "Office cleaning", "Maintenance", "Sanitization"];
-  if (value.includes("plumb"))
+  }
+  if (value.includes("plumb")) {
     return ["Pipe repair", "Drain cleaning", "Installation", "Maintenance"];
+  }
   return ["Communication", "Project management", "Problem solving", "Quality assurance"];
 }
 
@@ -59,10 +67,18 @@ type Profile = {
   phone: string | null;
 };
 
+type AccountSummary = {
+  firstName?: string | null;
+  lastName?: string | null;
+  avatarUrl?: string | null;
+  phoneVerifiedAt?: string | null;
+};
+
 export function ProfessionalProfileSetup() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const [profile, setProfile] = useState<Profile | null>(null);
+  const [account, setAccount] = useState<AccountSummary | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
   const [skillList, setSkillList] = useState<string[]>([]);
@@ -77,6 +93,10 @@ export function ProfessionalProfileSetup() {
   const [segment, setSegment] = useState("RESIDENTIAL");
   const [workMode, setWorkMode] = useState("both");
   const [category, setCategory] = useState("");
+  const [experienceDraft, setExperienceDraft] = useState("");
+  const [hourlyRateDraft, setHourlyRateDraft] = useState("");
+  const [bioDraft, setBioDraft] = useState("");
+  const [phoneVerified, setPhoneVerified] = useState(false);
   const [showSetupReminder, setShowSetupReminder] = useState(false);
   const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
   const [avatarUploading, setAvatarUploading] = useState(false);
@@ -90,7 +110,7 @@ export function ProfessionalProfileSetup() {
       localStorage.setItem("klick_skip_setup", "1");
       document.cookie = "klick_skip_setup=1; path=/; max-age=31536000; SameSite=Lax";
       await fetch("/api/auth/skip-setup", { method: "POST" }).catch(() => null);
-      toast.success("Setup skipped. You won't be redirected here on login.");
+      toast.success("Setup skipped. You will not be redirected here on login");
       router.push(isEdit ? "/professional-profile" : "/professional-home");
     } catch {
       router.push(isEdit ? "/professional-profile" : "/professional-home");
@@ -98,6 +118,7 @@ export function ProfessionalProfileSetup() {
       setSkippingSetup(false);
     }
   }
+
   const segmentRootCategory = categories.find(
     (item) => item.parentId === null && item.segment === segment,
   );
@@ -137,9 +158,12 @@ export function ProfessionalProfileSetup() {
   useEffect(() => {
     void fetch("/api/v1/auth/me")
       .then((response) => (response.ok ? response.json() : null))
-      .then((data: { user?: { avatarUrl?: string | null } } | null) =>
-        setAvatarUrl(data?.user?.avatarUrl ?? null),
-      )
+      .then((data: { user?: AccountSummary | null } | null) => {
+        if (!data?.user) return;
+        setAccount(data.user);
+        setAvatarUrl(data.user.avatarUrl ?? null);
+        if (data.user.phoneVerifiedAt) setPhoneVerified(true);
+      })
       .catch(() => setAvatarUrl(null));
   }, []);
 
@@ -155,6 +179,7 @@ export function ProfessionalProfileSetup() {
         throw new Error(result.error ?? "Unable to upload photo.");
       setAvatarUrl(result.avatarUrl);
       window.dispatchEvent(new Event("servio:profile-updated"));
+      toast.success("Profile photo updated");
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Unable to upload photo.");
     } finally {
@@ -187,6 +212,9 @@ export function ProfessionalProfileSetup() {
         setState(data.profile.professionalState ?? "");
         setDistrict(data.profile.professionalCity ?? data.profile.professionalDistrict ?? "");
         setAddress(data.profile.address ?? "");
+        setExperienceDraft(data.profile.experienceYears?.toString() ?? "");
+        setHourlyRateDraft(data.profile.hourlyRate?.toString() ?? "");
+        setBioDraft(data.profile.bio ?? "");
         const savedWorkMode = data.profile.workMode?.toLowerCase();
         setWorkMode(
           savedWorkMode === "remote" || savedWorkMode === "on_site" ? savedWorkMode : "both",
@@ -266,7 +294,6 @@ export function ProfessionalProfileSetup() {
     setError(null);
     setPending(true);
     const chosenCategory = availableCategories.find((item) => item.name === category);
-    const form = new FormData(event.currentTarget);
     const response = await fetch("/api/v1/professional/profile", {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -277,14 +304,14 @@ export function ProfessionalProfileSetup() {
         district,
         city: district,
         address,
-        experienceYears: form.get("experienceYears") ? Number(form.get("experienceYears")) : null,
-        hourlyRate: form.get("hourlyRate") ? Number(form.get("hourlyRate")) : null,
+        experienceYears: experienceDraft ? Number(experienceDraft) : null,
+        hourlyRate: hourlyRateDraft ? Number(hourlyRateDraft) : null,
         serviceRadiusKm:
           workMode === "remote" ? null : serviceRadiusKm ? Number(serviceRadiusKm) : null,
         latitude: location[0],
         longitude: location[1],
-        workMode: form.get("workMode"),
-        bio: form.get("bio"),
+        workMode,
+        bio: bioDraft,
         skills: skillList,
       }),
     });
@@ -294,448 +321,504 @@ export function ProfessionalProfileSetup() {
       setError(result?.error ?? "Unable to save your professional profile.");
       return;
     }
-    toast.success(isEdit ? "Profile updated successfully!" : "Profile saved successfully!");
+    toast.success(isEdit ? "Profile updated" : "Profile saved");
     router.push(isEdit ? "/professional-profile" : "/professional/dashboard");
   }
 
+  const displayName = useMemo(() => {
+    const full = `${account?.firstName ?? ""} ${account?.lastName ?? ""}`.trim();
+    return full ? capitalizeWords(full) : "Your Name";
+  }, [account]);
+
+  const avatarInitials = useMemo(() => {
+    const first = account?.firstName?.[0] ?? "";
+    const last = account?.lastName?.[0] ?? "";
+    return `${first}${last}`.toUpperCase() || "P";
+  }, [account]);
+
+  const locationSummary = useMemo(() => {
+    const parts = [district.trim(), state.trim()].filter(Boolean);
+    return parts.length ? capitalizeWords(parts.join(", ")) : "City, State";
+  }, [district, state]);
+
+  const parsedRate = Number(hourlyRateDraft);
+  const serviceDone = Boolean(category);
+  const locationDone = Boolean(state && district.trim());
+  const expertiseDone = Boolean(skillList.length > 0 && bioDraft.trim());
+
+  const sidebar = (
+    <>
+      <div className="rounded-2xl border border-border/70 bg-card p-5 shadow-xs">
+        <div className="flex items-center justify-between gap-2">
+          <p className="text-xs font-medium text-muted-foreground">Live client preview</p>
+          {workMode === "remote" ? (
+            <span className="rounded-md border border-border/80 bg-muted/50 px-2 py-0.5 text-xs text-muted-foreground">
+              Remote
+            </span>
+          ) : (
+            <span className="rounded-md border border-border/80 bg-muted/50 px-2 py-0.5 font-mono text-xs tabular-nums text-muted-foreground">
+              {serviceRadiusKm || 25} km
+            </span>
+          )}
+        </div>
+
+        <div className="mt-4 flex items-start gap-3">
+          <div className="grid h-12 w-12 shrink-0 place-items-center overflow-hidden rounded-xl border border-border/70 bg-muted text-sm font-semibold text-primary">
+            {avatarUrl ? (
+              <img src={avatarUrl} alt={displayName} className="h-full w-full object-cover" />
+            ) : (
+              avatarInitials
+            )}
+          </div>
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-1.5">
+              <p className="truncate font-display text-base font-semibold text-foreground">
+                {displayName}
+              </p>
+              {phoneVerified ? (
+                <CheckCircle2
+                  className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400"
+                  strokeWidth={1.75}
+                />
+              ) : null}
+            </div>
+            <p className="truncate text-sm text-muted-foreground">
+              {category ? capitalizeWords(category) : "Choose your category"}
+            </p>
+          </div>
+        </div>
+
+        <div className="mt-4 grid grid-cols-2 gap-3 border-t border-border/60 pt-4 text-xs">
+          <div>
+            <p className="text-muted-foreground">Hourly rate</p>
+            <p className="mt-0.5 font-semibold tabular-nums text-foreground">
+              {Number.isFinite(parsedRate) && parsedRate > 0
+                ? `₹${parsedRate.toLocaleString("en-IN")}/hr`
+                : "Not set"}
+            </p>
+          </div>
+          <div>
+            <p className="text-muted-foreground">Experience</p>
+            <p className="mt-0.5 font-semibold tabular-nums text-foreground">
+              {experienceDraft ? `${experienceDraft} yrs` : "Not set"}
+            </p>
+          </div>
+        </div>
+
+        <div className="mt-3 space-y-2 border-t border-border/60 pt-3 text-xs text-muted-foreground">
+          <div className="flex items-center gap-2">
+            <MapPin className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
+            <span className="truncate">{locationSummary}</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <Briefcase className="h-3.5 w-3.5 shrink-0" strokeWidth={1.75} />
+            <span>
+              {workMode === "remote"
+                ? "Remote work"
+                : workMode === "on_site"
+                  ? "On-site visits"
+                  : "Hybrid (on-site & remote)"}
+            </span>
+          </div>
+        </div>
+
+        {skillList.length > 0 ? (
+          <div className="mt-3 flex flex-wrap gap-1.5 border-t border-border/60 pt-3">
+            {skillList.slice(0, 4).map((skill) => (
+              <span
+                key={skill}
+                className="rounded-md border border-border/80 bg-muted/40 px-2 py-0.5 text-xs text-foreground"
+              >
+                {capitalizeWords(skill)}
+              </span>
+            ))}
+            {skillList.length > 4 ? (
+              <span className="px-1 py-0.5 font-mono text-xs tabular-nums text-muted-foreground">
+                +{skillList.length - 4}
+              </span>
+            ) : null}
+          </div>
+        ) : null}
+
+        {bioDraft.trim() ? (
+          <p className="mt-3 line-clamp-2 border-t border-border/60 pt-3 text-xs leading-5 text-muted-foreground">
+            {capitalizeFirst(bioDraft.trim())}
+          </p>
+        ) : null}
+      </div>
+
+      <SetupReadinessCard
+        items={[
+          { label: "Phone number verified", done: phoneVerified },
+          { label: "Category and rate set", done: serviceDone },
+          { label: "Service area pinned", done: locationDone },
+          { label: "Skills and bio added", done: expertiseDone },
+        ]}
+        footerNote="Clients see this summary when browsing verified professionals and inviting bids."
+      />
+    </>
+  );
+
   return (
-    <div className="min-h-screen bg-muted/35">
-      {showSetupReminder ? (
-        <div
-          role="status"
-          className="fixed right-5 top-5 z-50 w-[min(360px,calc(100vw-2.5rem))] rounded-xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950 shadow-lg"
+    <SetupWorkspaceShell
+      contextLabel="Professional profile"
+      title={isEdit ? "Update your professional profile" : "Set up your professional profile"}
+      subtitle={
+        isEdit
+          ? "Keep your service category, coverage area, and skills accurate for incoming jobs."
+          : "Add the core details clients review before inviting or hiring you."
+      }
+      backHref={isEdit ? "/professional-profile" : "/professional/dashboard"}
+      skippingSetup={skippingSetup}
+      onSkipSetup={handleDontShowAgain}
+      showSetupReminder={showSetupReminder}
+      avatarUrl={avatarUrl}
+      avatarInitials={avatarInitials}
+      avatarUploading={avatarUploading}
+      avatarInputRef={avatarInputRef}
+      onAvatarSelect={(file) => void uploadAvatar(file)}
+      sidebar={sidebar}
+    >
+      <form
+        onSubmit={submit}
+        className="overflow-hidden rounded-2xl border border-border/70 bg-card shadow-xs"
+      >
+        <SetupChapter
+          step="01"
+          title="Contact verification"
+          description="Verify a mobile number so clients and payout alerts can reach you"
+          completed={phoneVerified}
         >
-          <p className="font-semibold">Your profile setup is remaining.</p>
-          <p className="mt-1 text-amber-800">Complete your profile to continue.</p>
-        </div>
-      ) : null}
-      <header className="border-b border-border/70 bg-card/90 backdrop-blur">
-        <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6 lg:px-8">
-          <Logo />
-          <div className="flex items-center gap-3">
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              onClick={handleDontShowAgain}
-              disabled={skippingSetup}
-              className="text-xs sm:text-sm font-medium text-muted-foreground hover:text-foreground"
-            >
-              {skippingSetup ? "Skipping..." : "Don't show again"}
-            </Button>
-            <Link
-              href={isEdit ? "/professional-profile" : "/professional/dashboard"}
-              className="inline-flex items-center gap-2 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
-            >
-              <ArrowLeft className="h-4 w-4" />
-              Back
-            </Link>
-          </div>
-        </div>
-      </header>
-      <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-10 lg:px-8">
-        <div className="mb-8 max-w-3xl">
-          <p className="text-xs font-semibold uppercase tracking-[0.18em] text-primary">
-            Professional workspace
-          </p>
-          <h1 className="mt-2 font-display text-3xl font-bold tracking-tight sm:text-4xl">
-            {isEdit ? "Edit your professional profile" : "Set up your professional profile"}
-          </h1>
-          <p className="mt-3 text-base text-muted-foreground">
-            {isEdit
-              ? "Update your service details, location, and service radius."
-              : "Add the essentials clients need before they can hire you."}
-          </p>
-          <div className="mt-5 flex items-center gap-3">
-            <div className="grid h-12 w-12 place-items-center overflow-hidden rounded-full border border-border bg-muted font-semibold text-primary">
-              {avatarUrl ? (
-                <img src={avatarUrl} alt="Profile" className="h-full w-full object-cover" />
-              ) : (
-                "P"
-              )}
-            </div>
-            <input
-              ref={avatarInputRef}
-              type="file"
-              accept="image/jpeg,image/png,image/webp"
-              className="sr-only"
-              onChange={(event) => {
-                const file = event.target.files?.[0];
-                if (file) void uploadAvatar(file);
-              }}
-            />
-            <Button
-              type="button"
-              variant="outline"
-              disabled={avatarUploading}
-              onClick={() => avatarInputRef.current?.click()}
-            >
-              {avatarUploading ? "Uploading…" : "Upload profile photo"}
-            </Button>
-          </div>
-        </div>
-        <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_280px]">
-          <form
-            onSubmit={submit}
-            className="space-y-5 rounded-2xl border border-border/80 bg-card p-5 shadow-soft sm:p-8"
-          >
-            <PhoneVerification role="PROFESSIONAL" initialPhone={profile?.phone} />
+          <PhoneVerification
+            role="PROFESSIONAL"
+            initialPhone={profile?.phone}
+            onVerified={() => setPhoneVerified(true)}
+          />
+        </SetupChapter>
+
+        <SetupChapter
+          step="02"
+          title="Service category and pricing"
+          description="Choose your primary specialty and baseline rate"
+          completed={serviceDone}
+        >
+          <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div className="space-y-1.5">
-                  <Label htmlFor="service-segment">Service</Label>
-                  <select
-                    id="service-segment"
-                    value={segment}
-                    onChange={(event) => {
-                      setSegment(event.target.value);
-                      setCategory("");
-                    }}
-                    className="h-11 w-full rounded-lg border border-input bg-background px-3 text-sm shadow-sm outline-none transition focus:border-ring focus:ring-1 focus:ring-ring"
-                  >
-                    {serviceOptions.map(([value, label]) => (
-                      <option key={value} value={value}>
-                        {label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="category">Category</Label>
-                  <select
-                    id="category"
-                    name="category"
-                    required
-                    value={category}
-                    onChange={(event) => setCategory(event.target.value)}
-                    className="h-11 w-full rounded-lg border border-input bg-background px-3 text-sm shadow-sm outline-none transition focus:border-ring focus:ring-1 focus:ring-ring"
-                  >
-                    <option value="">Select a category</option>
-                    {category && !availableCategories.some((item) => item.name === category) && (
-                      <option value={category}>{category} (please reselect)</option>
-                    )}
-                    {availableCategories.map((item) => (
-                      <option key={item.id} value={item.name}>
-                        {item.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
+              <Label htmlFor="service-segment">Service type</Label>
+              <SetupSelect
+                id="service-segment"
+                value={segment}
+                onChange={(event) => {
+                  setSegment(event.target.value);
+                  setCategory("");
+                }}
+              >
+                {serviceOptions.map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
+              </SetupSelect>
             </div>
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Field
+            <div className="space-y-1.5">
+              <Label htmlFor="category">Category</Label>
+              <SetupSelect
+                id="category"
+                name="category"
+                required
+                value={category}
+                onChange={(event) => setCategory(event.target.value)}
+              >
+                <option value="">Select a category</option>
+                {category && !availableCategories.some((item) => item.name === category) && (
+                  <option value={category}>{category} (please reselect)</option>
+                )}
+                {availableCategories.map((item) => (
+                  <option key={item.id} value={item.name}>
+                    {item.name}
+                  </option>
+                ))}
+              </SetupSelect>
+            </div>
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-3">
+            <div className="space-y-1.5">
+              <Label htmlFor="experienceYears">Years of experience</Label>
+              <Input
+                id="experienceYears"
                 name="experienceYears"
-                label="Years of experience"
                 type="number"
-                defaultValue={profile?.experienceYears?.toString()}
-              />
-              <Field
-                name="hourlyRate"
-                label="Hourly rate"
-                type="number"
-                defaultValue={profile?.hourlyRate?.toString()}
+                min="0"
+                max="70"
+                value={experienceDraft}
+                onChange={(e) => setExperienceDraft(e.target.value)}
+                placeholder="e.g. 5"
+                className="h-10 tabular-nums"
               />
             </div>
-            <div className="space-y-4">
-              <div className="space-y-1.5">
-                <Label>Service location & address</Label>
-                <p className="text-sm text-muted-foreground">
-                  Search your address or drag the pin on the map to set your service location.
-                </p>
-              </div>
-
-              <div className="overflow-hidden rounded-xl border border-border p-3 bg-muted/20">
-                <AddressMapPicker
-                  id="professional-location"
-                  value={searchAddress}
-                  coordinates={
-                    location[0] !== null && location[1] !== null ? [location[0], location[1]] : null
-                  }
-                  onChange={(value) => setSearchAddress(value)}
-                  onCoordinatesChange={(lat, lng) => {
-                    setLocation([lat, lng]);
-                  }}
-                  onLocationChange={(newState, newCity) => {
-                    if (newState) setState(newState);
-                    if (newCity) setDistrict(newCity);
-                  }}
-                  radiusKm={workMode !== "remote" ? Number(serviceRadiusKm) || 25 : null}
-                />
-              </div>
-
-              {/* Service radius right after map */}
-              {workMode !== "remote" && (
-                <div className="rounded-xl border border-border bg-card p-4 shadow-xs space-y-3">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <Label
-                        htmlFor="serviceRadiusKm"
-                        className="text-sm font-semibold text-foreground"
-                      >
-                        Service radius
-                      </Label>
-                      <p className="text-xs text-muted-foreground mt-0.5">
-                        Distance you're willing to travel. The circular coverage area on the map
-                        updates live.
-                      </p>
-                    </div>
-                    <span className="inline-flex items-center rounded-lg bg-primary/10 px-3 py-1 font-display text-sm font-bold text-primary">
-                      {serviceRadiusKm || 25} km
-                    </span>
-                  </div>
-
-                  <div className="flex items-center gap-3">
-                    <input
-                      type="range"
-                      min="1"
-                      max="100"
-                      step="1"
-                      value={serviceRadiusKm || "25"}
-                      onChange={(e) => setServiceRadiusKm(e.target.value)}
-                      className="h-2 w-full cursor-pointer appearance-none rounded-lg bg-muted accent-primary"
-                    />
-                    <div className="relative w-24 shrink-0">
-                      <Input
-                        id="serviceRadiusKm"
-                        type="number"
-                        min="1"
-                        max="500"
-                        value={serviceRadiusKm}
-                        onChange={(e) => setServiceRadiusKm(e.target.value)}
-                        placeholder="25"
-                        className="h-9 pr-7 text-right font-semibold"
-                      />
-                      <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">
-                        km
-                      </span>
-                    </div>
-                  </div>
-
-                  {/* Quick Preset Buttons */}
-                  <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                    <span className="text-[11px] text-muted-foreground mr-1">Quick set:</span>
-                    {[5, 10, 25, 50, 100].map((preset) => (
-                      <button
-                        key={preset}
-                        type="button"
-                        onClick={() => setServiceRadiusKm(String(preset))}
-                        className={`rounded-md px-2.5 py-1 text-xs font-medium transition-colors ${
-                          Number(serviceRadiusKm) === preset
-                            ? "bg-primary text-primary-foreground font-semibold shadow-xs"
-                            : "bg-muted text-muted-foreground hover:bg-muted/80 hover:text-foreground"
-                        }`}
-                      >
-                        {preset} km
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              <div className="grid gap-4 sm:grid-cols-2">
-                <div className="space-y-1.5">
-                  <Label htmlFor="professional-state">State</Label>
-                  <select
-                    id="professional-state"
-                    value={state}
-                    onChange={(event) => {
-                      setState(event.target.value);
-                      setDistrict("");
-                    }}
-                    className="h-11 w-full rounded-lg border border-input bg-background px-3 text-sm shadow-sm outline-none transition focus:border-ring focus:ring-1 focus:ring-ring"
-                    required
-                  >
-                    <option value="">Select state...</option>
-                    {getAllStates().map((item) => (
-                      <option key={item} value={item}>
-                        {item}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="professional-city">City</Label>
-                  <Input
-                    id="professional-city"
-                    value={district}
-                    onChange={(event) => setDistrict(event.target.value)}
-                    placeholder="City will be detected from address"
-                    required
-                    className="h-11"
-                  />
-                </div>
-              </div>
-
-              <div className="space-y-1.5">
-                <Label htmlFor="manual-address">Enter address manually</Label>
-                <Input
-                  id="manual-address"
-                  value={address}
-                  onChange={(e) => {
-                    setAddress(e.target.value);
-                  }}
-                  placeholder="Enter complete address: house/flat no., street, area, city, state and PIN code"
-                  className="h-11"
-                />
-              </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="hourlyRate">Hourly rate (₹)</Label>
+              <Input
+                id="hourlyRate"
+                name="hourlyRate"
+                type="number"
+                min="0"
+                value={hourlyRateDraft}
+                onChange={(e) => setHourlyRateDraft(e.target.value)}
+                placeholder="e.g. 800"
+                className="h-10 tabular-nums"
+              />
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="workMode">Work mode</Label>
-              <select
+              <SetupSelect
                 id="workMode"
                 name="workMode"
                 value={workMode}
                 onChange={(event) => setWorkMode(event.target.value)}
-                className="h-11 w-full rounded-lg border border-input bg-background px-3 text-sm shadow-sm outline-none transition focus:border-ring focus:ring-1 focus:ring-ring"
               >
-                <option value="both">Hybrid / both</option>
-                <option value="remote">Remote</option>
-                <option value="on_site">On-site</option>
-              </select>
+                <option value="both">Hybrid (both)</option>
+                <option value="remote">Remote only</option>
+                <option value="on_site">On-site only</option>
+              </SetupSelect>
             </div>
-            <div className="space-y-2">
-              <Label htmlFor="skill-entry">Skills</Label>
-              <div className="flex min-h-12 flex-wrap items-center gap-2 rounded-xl border border-input bg-background px-3 py-2 shadow-sm focus-within:border-ring focus-within:ring-1 focus-within:ring-ring">
-                {skillList.map((skill) => (
-                  <span
-                    key={skill}
-                    className="inline-flex items-center gap-1.5 rounded-md border border-primary/15 bg-primary/10 px-2.5 py-1 text-xs font-semibold text-primary"
-                  >
-                    {skill}
-                    <button
-                      type="button"
-                      onClick={() => removeSkill(skill)}
-                      className="rounded-full text-primary/60 transition hover:text-destructive"
-                      aria-label={`Remove ${skill}`}
-                    >
-                      <X className="h-3.5 w-3.5" />
-                    </button>
-                  </span>
-                ))}
-                <input
-                  id="skill-entry"
-                  value={skillDraft}
-                  onChange={(event) => setSkillDraft(event.target.value)}
-                  onKeyDown={(event) => {
-                    if (event.key === "Enter" || event.key === ",") {
-                      event.preventDefault();
-                      addSkill(skillDraft);
-                    }
-                  }}
-                  placeholder={skillList.length ? "Add another skill" : "e.g. Kubernetes, SQL..."}
-                  className="h-7 min-w-[160px] flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
-                />
-                <button
-                  type="button"
-                  onClick={() => addSkill(skillDraft)}
-                  className="grid h-7 w-7 shrink-0 place-items-center rounded-md text-muted-foreground transition hover:bg-muted hover:text-foreground"
-                  aria-label="Add skill"
-                >
-                  <Plus className="h-4 w-4" />
-                </button>
-              </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-xs text-muted-foreground">Recommended:</span>
-                {getRecommendedSkills(category)
-                  .filter(
-                    (skill) =>
-                      !skillList.some((item) => item.toLowerCase() === skill.toLowerCase()),
-                  )
-                  .map((skill) => (
-                    <button
-                      key={skill}
-                      type="button"
-                      onClick={() => addSkill(skill)}
-                      className="rounded-md border border-dashed border-border px-2 py-1 text-xs text-muted-foreground transition hover:border-primary/40 hover:text-primary"
-                    >
-                      + {skill}
-                    </button>
-                  ))}
-              </div>
-              <p className="text-xs text-muted-foreground">
-                Press Enter or use + to add a custom skill.
-              </p>
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="bio">About your services</Label>
-              <Textarea
-                id="bio"
-                name="bio"
-                defaultValue={profile?.bio ?? ""}
-                rows={4}
-                placeholder="Tell clients what you do and how you can help."
-                className="resize-none"
-              />
-            </div>
-            {error && <p className="text-sm text-destructive">{error}</p>}
-            <Button type="submit" className="h-11 w-full" disabled={pending}>
-              {pending ? "Saving..." : isEdit ? "Save changes" : "Save profile and open dashboard"}
-            </Button>
-          </form>
-          <aside className="space-y-4 lg:sticky lg:top-24">
-            <div className="rounded-2xl border border-border/80 bg-card p-5 shadow-soft">
-              <div className="flex items-center gap-3">
-                <span className="grid h-10 w-10 place-items-center rounded-xl bg-primary/10 text-primary">
-                  <CheckCircle2 className="h-5 w-5" />
-                </span>
+          </div>
+        </SetupChapter>
+
+        <SetupChapter
+          step="03"
+          title="Location and travel radius"
+          description="Pin your base area on the map so nearby clients can discover you"
+          completed={locationDone}
+        >
+          <div className="rounded-xl border border-border/70 bg-background p-4">
+            <AddressMapPicker
+              id="professional-location"
+              value={searchAddress}
+              coordinates={
+                location[0] !== null && location[1] !== null ? [location[0], location[1]] : null
+              }
+              onChange={(value) => setSearchAddress(value)}
+              onCoordinatesChange={(lat, lng) => {
+                setLocation([lat, lng]);
+                void fillAreaFromLocation(lat, lng);
+              }}
+              onLocationChange={(newState, newCity) => {
+                if (newState) setState(newState);
+                if (newCity) setDistrict(newCity);
+              }}
+              radiusKm={workMode !== "remote" ? Number(serviceRadiusKm) || 25 : null}
+            />
+          </div>
+
+          {workMode !== "remote" && (
+            <div className="space-y-3 rounded-xl border border-border/70 bg-background p-4">
+              <div className="flex items-center justify-between gap-4">
                 <div>
-                  <p className="font-semibold text-foreground">Build trust</p>
-                  <p className="text-xs text-muted-foreground">Complete profiles get noticed.</p>
+                  <Label htmlFor="serviceRadiusKm" className="text-sm font-medium text-foreground">
+                    Service coverage radius
+                  </Label>
+                  <p className="mt-0.5 text-xs text-muted-foreground">
+                    Updates the travel ring shown on your map
+                  </p>
+                </div>
+                <span className="rounded-md border border-border bg-muted/50 px-2.5 py-1 font-mono text-sm font-semibold tabular-nums text-foreground">
+                  {serviceRadiusKm || 25} km
+                </span>
+              </div>
+
+              <div className="flex items-center gap-3">
+                <input
+                  type="range"
+                  min="1"
+                  max="100"
+                  step="1"
+                  value={serviceRadiusKm || "25"}
+                  onChange={(e) => setServiceRadiusKm(e.target.value)}
+                  className="h-2 w-full cursor-pointer appearance-none rounded-lg bg-muted accent-primary"
+                />
+                <div className="relative w-24 shrink-0">
+                  <Input
+                    id="serviceRadiusKm"
+                    type="number"
+                    min="1"
+                    max="500"
+                    value={serviceRadiusKm}
+                    onChange={(e) => setServiceRadiusKm(e.target.value)}
+                    placeholder="25"
+                    className="h-9 pr-8 text-right font-mono text-sm tabular-nums"
+                  />
+                  <span className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-muted-foreground">
+                    km
+                  </span>
                 </div>
               </div>
-              <div className="mt-5 space-y-3 text-sm text-muted-foreground">
-                <p className="flex gap-2">
-                  <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-success" />
-                  Verify your phone number.
-                </p>
-                <p className="flex gap-2">
-                  <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-success" />
-                  Add your service location.
-                </p>
-                <p className="flex gap-2">
-                  <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-success" />
-                  Show clients what you do best.
-                </p>
+
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                <span className="text-xs text-muted-foreground">Presets:</span>
+                {[5, 10, 25, 50, 100].map((preset) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    onClick={() => setServiceRadiusKm(String(preset))}
+                    className={cn(
+                      "rounded-md border px-2.5 py-1 font-mono text-xs tabular-nums transition-colors",
+                      Number(serviceRadiusKm) === preset
+                        ? "border-primary bg-primary text-primary-foreground font-medium"
+                        : "border-border/80 bg-background text-muted-foreground hover:bg-muted hover:text-foreground",
+                    )}
+                  >
+                    {preset} km
+                  </button>
+                ))}
               </div>
             </div>
-            <div className="rounded-2xl border border-primary/15 bg-primary/5 p-5 text-sm leading-6 text-muted-foreground">
-              Your profile details help clients find the right professional for their project.
-            </div>
-          </aside>
-        </div>
-      </main>
-    </div>
-  );
-}
+          )}
 
-function Field({
-  name,
-  label,
-  defaultValue,
-  placeholder,
-  type = "text",
-  required = false,
-}: {
-  name: string;
-  label: string;
-  defaultValue?: string | null;
-  placeholder?: string;
-  type?: string;
-  required?: boolean;
-}) {
-  return (
-    <div className="space-y-1.5">
-      <Label htmlFor={name}>{label}</Label>
-      <Input
-        id={name}
-        name={name}
-        type={type}
-        required={required}
-        defaultValue={defaultValue ?? ""}
-        placeholder={placeholder}
-        className="h-11"
-      />
-    </div>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="professional-state">State</Label>
+              <SetupSelect
+                id="professional-state"
+                value={state}
+                onChange={(event) => {
+                  setState(event.target.value);
+                  setDistrict("");
+                }}
+                required
+              >
+                <option value="">Select state</option>
+                {getAllStates().map((item) => (
+                  <option key={item} value={item}>
+                    {item}
+                  </option>
+                ))}
+              </SetupSelect>
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="professional-city">City</Label>
+              <Input
+                id="professional-city"
+                value={district}
+                onChange={(event) => setDistrict(event.target.value)}
+                placeholder="City or district"
+                required
+                className="h-10"
+              />
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="manual-address">Full street address</Label>
+            <Input
+              id="manual-address"
+              value={address}
+              onChange={(e) => setAddress(e.target.value)}
+              placeholder="House or shop no., street, locality, city, state and PIN code"
+              className="h-10"
+            />
+          </div>
+        </SetupChapter>
+
+        <SetupChapter
+          step="04"
+          title="Skills and overview"
+          description="Highlight relevant capabilities and write a clear introduction for clients"
+          completed={expertiseDone}
+        >
+          <div className="space-y-2">
+            <Label htmlFor="skill-entry">Skills</Label>
+            <div className="flex min-h-11 flex-wrap items-center gap-2 rounded-lg border border-input bg-background px-3 py-2 transition-colors focus-within:border-primary focus-within:ring-2 focus-within:ring-primary/15">
+              {skillList.map((skill) => (
+                <span
+                  key={skill}
+                  className="inline-flex items-center gap-1.5 rounded-md border border-border bg-muted/50 px-2.5 py-1 text-xs font-medium text-foreground"
+                >
+                  {capitalizeWords(skill)}
+                  <button
+                    type="button"
+                    onClick={() => removeSkill(skill)}
+                    className="rounded-sm text-muted-foreground transition-colors hover:text-destructive"
+                    aria-label={`Remove ${skill}`}
+                  >
+                    <X className="h-3.5 w-3.5" strokeWidth={1.75} />
+                  </button>
+                </span>
+              ))}
+              <input
+                id="skill-entry"
+                value={skillDraft}
+                onChange={(event) => setSkillDraft(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" || event.key === ",") {
+                    event.preventDefault();
+                    addSkill(skillDraft);
+                  }
+                }}
+                placeholder={
+                  skillList.length ? "Add another skill" : "Add a skill and press Enter"
+                }
+                className="h-7 min-w-[180px] flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
+              />
+              <button
+                type="button"
+                onClick={() => addSkill(skillDraft)}
+                className="grid h-7 w-7 shrink-0 place-items-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                aria-label="Add skill"
+              >
+                <Plus className="h-4 w-4" strokeWidth={1.75} />
+              </button>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              <span className="text-xs text-muted-foreground">Suggested:</span>
+              {getRecommendedSkills(category)
+                .filter(
+                  (skill) => !skillList.some((item) => item.toLowerCase() === skill.toLowerCase()),
+                )
+                .map((skill) => (
+                  <button
+                    key={skill}
+                    type="button"
+                    onClick={() => addSkill(skill)}
+                    className="rounded-md border border-dashed border-border px-2 py-1 text-xs text-muted-foreground transition-colors hover:border-primary/40 hover:text-foreground"
+                  >
+                    + {skill}
+                  </button>
+                ))}
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor="bio">About your services</Label>
+            <Textarea
+              id="bio"
+              name="bio"
+              value={bioDraft}
+              onChange={(e) => setBioDraft(e.target.value)}
+              rows={4}
+              placeholder="Summarize your experience, tools or materials you bring, and types of projects you handle"
+              className="resize-none"
+            />
+          </div>
+        </SetupChapter>
+
+        <div className="border-t border-border/70 bg-muted/20 p-6 sm:px-8">
+          {error ? (
+            <p className="mb-4 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+              {error}
+            </p>
+          ) : null}
+          <div className="flex flex-col-reverse gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-xs text-muted-foreground">
+              You can update your rate, coverage radius, and skills anytime
+            </p>
+            <Button type="submit" className="h-10 px-6 font-medium" disabled={pending}>
+              {pending ? "Saving..." : isEdit ? "Save changes" : "Save and open dashboard"}
+            </Button>
+          </div>
+        </div>
+      </form>
+    </SetupWorkspaceShell>
   );
 }

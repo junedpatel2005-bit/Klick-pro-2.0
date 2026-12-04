@@ -74,20 +74,23 @@ export function SiteHeader({
         : "/dashboard";
 
   return (
-    <header
-      onClickCapture={
-        preview
-          ? (event) => {
-              const link = (event.target as HTMLElement).closest("a");
-              if (link) {
-                event.preventDefault();
-                onNavigate?.(link.getAttribute("href") ?? "/");
+    <>
+      <header
+        onClickCapture={
+          preview
+            ? (event) => {
+                const link = (event.target as HTMLElement).closest("a");
+                if (link) {
+                  event.preventDefault();
+                  onNavigate?.(link.getAttribute("href") ?? "/");
+                }
               }
-            }
-          : undefined
-      }
-      className="sticky top-0 z-40 w-full border-b border-border/60 bg-background/90 backdrop-blur-md"
-    >
+            : undefined
+        }
+        className={`${
+          preview ? "sticky top-0" : "fixed top-0 inset-x-0"
+        } z-40 w-full border-b border-border/60 bg-background/95 backdrop-blur-md supports-[backdrop-filter]:bg-background/85`}
+      >
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
         <div className="flex items-center gap-5 xl:gap-8">
           <div className="shrink-0">
@@ -170,7 +173,7 @@ export function SiteHeader({
       {open && (
         <div
           id="mobile-navigation-menu"
-          className="border-t border-border bg-background/98 shadow-xl backdrop-blur-md lg:hidden animate-in fade-in-0 slide-in-from-top-2 duration-150"
+          className="max-h-[calc(100dvh-4rem)] overflow-y-auto border-t border-border bg-background/98 shadow-xl backdrop-blur-md lg:hidden animate-in fade-in-0 slide-in-from-top-2 duration-150"
         >
           <div className="mx-auto flex max-w-7xl flex-col px-4 py-4 space-y-3">
             {/* Nav links */}
@@ -261,6 +264,8 @@ export function SiteHeader({
           </div>
         </div>
       )}
-    </header>
+      </header>
+      {!preview && <div className="h-16 w-full shrink-0" aria-hidden="true" />}
+    </>
   );
 }
