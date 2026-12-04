@@ -20,7 +20,7 @@ const milestonesInput = z.array(milestoneInput).superRefine((milestones, context
   const total = milestones.reduce((sum, milestone) => sum + milestone.percentage, 0);
   if (total > 100) {
     context.addIssue({
-      code: z.ZodIssueCode.custom,
+      code: "custom",
       message: `Total milestone percentage cannot exceed 100% (currently ${total}%).`,
     });
   }

@@ -87,9 +87,16 @@ const httpServer = createServer(async (request, response) => {
 
   // Dedicated Backend Handling when running on Port 5000 (Backend Mode)
   if (isBackendMode) {
+    const securityHeaders = {
+      "X-Content-Type-Options": "nosniff",
+      "X-Frame-Options": "SAMEORIGIN",
+      "Referrer-Policy": "strict-origin-when-cross-origin",
+      "Cache-Control": "no-store",
+    };
+
     if (pathname === "/api/backend-status") {
-      if (!dev && !(await isAdminSessionRequest(request))) {
-        response.writeHead(403, { "Content-Type": "application/json" });
+      if (!(await isAdminSessionRequest(request))) {
+        response.writeHead(403, { "Content-Type": "application/json", ...securityHeaders });
         response.end(JSON.stringify({ error: "Admin access required." }));
         return;
       }
@@ -103,7 +110,7 @@ const httpServer = createServer(async (request, response) => {
           dbConnected = true;
         } catch {}
       }
-      response.writeHead(200, { "Content-Type": "application/json" });
+      response.writeHead(200, { "Content-Type": "application/json", ...securityHeaders });
       response.end(
         JSON.stringify(
           {
@@ -123,14 +130,18 @@ const httpServer = createServer(async (request, response) => {
     }
 
     if (pathname === "/" || pathname === "/backend") {
-      if (!dev && !(await isAdminSessionRequest(request))) {
-        response.writeHead(307, { Location: "/admin/login" });
+      if (!(await isAdminSessionRequest(request))) {
+        response.writeHead(307, { Location: "/admin/login", ...securityHeaders });
         response.end();
         return;
       }
       try {
         const html = await getBackendDashboardHtml(request, { port, dbPool });
-        response.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+        response.writeHead(200, {
+          "Content-Type": "text/html; charset=utf-8",
+          "Content-Security-Policy": "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; frame-ancestors 'self'",
+          ...securityHeaders,
+        });
         response.end(html);
         return;
       } catch (dashErr) {

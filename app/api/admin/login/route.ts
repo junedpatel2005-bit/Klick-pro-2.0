@@ -4,6 +4,12 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { createSession, sessionCookie, sessionOptions } from "@/lib/auth";
 import { buildRateLimitKey, clearRateLimit, rateLimit } from "@/lib/rate-limit";
+import {
+  ACCOUNT_LOCKED_MESSAGE,
+  clearFailedLoginAttempts,
+  isAccountLocked,
+  recordFailedLoginAttempt,
+} from "@/lib/login-lockout";
 
 const credentials = z.object({
   username: z.string().trim().min(1).max(64),
@@ -65,15 +71,26 @@ export async function POST(request: NextRequest) {
       ? await createBootstrapAdmin(parsed.data.username)
       : await db.user.findFirst({ where: { username: parsed.data.username, role: "ADMIN" } });
 
+  if (user && isAccountLocked(user)) {
+    return NextResponse.json({ error: ACCOUNT_LOCKED_MESSAGE }, { status: 429 });
+  }
+
   if (
     !user?.passwordHash ||
     !user.isActive ||
     !(await bcrypt.compare(parsed.data.password, user.passwordHash))
   ) {
+    if (user?.role === "ADMIN") {
+      const locked = await recordFailedLoginAttempt(user.id);
+      if (locked) {
+        return NextResponse.json({ error: ACCOUNT_LOCKED_MESSAGE }, { status: 429 });
+      }
+    }
     return NextResponse.json({ error: "Invalid administrator credentials." }, { status: 401 });
   }
 
   clearRateLimit(key);
+  await clearFailedLoginAttempts(user.id);
   const response = NextResponse.json({ ok: true });
   response.cookies.set(
     sessionCookie,

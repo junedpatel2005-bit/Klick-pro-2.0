@@ -219,10 +219,7 @@ export async function POST(request: NextRequest) {
     console.error("Admin milestone payout failed", error);
     return NextResponse.json(
       {
-        error:
-          process.env.NODE_ENV === "development" && error instanceof Error
-            ? error.message
-            : "Payout could not be completed.",
+        error: "Payout could not be completed.",
       },
       { status: 500 },
     );

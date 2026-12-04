@@ -13,7 +13,7 @@ let emailConfigurationWarningShown = false;
 // One pooled SMTP connection for the whole process. Building a transport per
 // message opened a fresh SMTP connection inside the HTTP response path.
 const globalForMail = globalThis as typeof globalThis & {
-  __servioMailTransporter?: nodemailer.Transporter;
+  __servioMailTransporter?: ReturnType<typeof nodemailer.createTransport>;
 };
 
 function mailTransporter() {

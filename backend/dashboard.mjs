@@ -1,3 +1,12 @@
+function escapeHtml(value) {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
 /**
  * Generates the HTML for the Klick-Pro Backend Control & API Dashboard
  */
@@ -17,7 +26,7 @@ export async function getBackendDashboardHtml(req, options = {}) {
       dbStatus = `Connected (${dbLatency}ms)`;
     } catch (err) {
       dbConnected = false;
-      dbStatus = `Disconnected (${err instanceof Error ? err.message : "Error"})`;
+      dbStatus = `Disconnected (${escapeHtml(err instanceof Error ? err.message : "Error")})`;
     }
   } else if (process.env.DATABASE_URL) {
     dbStatus = "Database configured (pool initializing)";

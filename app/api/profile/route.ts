@@ -7,7 +7,7 @@ const profileSchema = z.object({
   firstName: z.string().trim().min(1, "First name is required.").max(80),
   lastName: z.string().trim().min(1, "Last name is required.").max(80),
   address: z
-    .string({ required_error: "Address is required." })
+    .string({ error: "Address is required." })
     .trim()
     .min(1, "Address is required.")
     .max(1000, "Address must be under 1000 characters."),

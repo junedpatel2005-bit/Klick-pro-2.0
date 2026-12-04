@@ -521,10 +521,7 @@ export async function POST(request: NextRequest) {
     console.error("Wallet milestone settlement failed", error);
     return NextResponse.json(
       {
-        error:
-          process.env.NODE_ENV === "development" && error instanceof Error
-            ? error.message
-            : "Milestone payment could not be completed.",
+        error: "Milestone payment could not be completed.",
       },
       { status: 500 },
     );

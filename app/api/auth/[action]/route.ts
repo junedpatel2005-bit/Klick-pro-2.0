@@ -18,6 +18,12 @@ import {
 } from "@/lib/dev-phone-otp";
 import { requestPhoneOtp, verifyPhoneOtp } from "@/lib/phone-otp-provider";
 import { clearRateLimit, getClientIp, buildRateLimitKey, rateLimit } from "@/lib/rate-limit";
+import {
+  ACCOUNT_LOCKED_MESSAGE,
+  clearFailedLoginAttempts,
+  isAccountLocked,
+  recordFailedLoginAttempt,
+} from "@/lib/login-lockout";
 import { signGoogleOAuthCookie, verifyGoogleOAuthCookie } from "@/lib/oauth-state";
 import { sendAuthEmail } from "@/lib/email";
 import { enqueueBackgroundJob } from "@/lib/background-jobs";
@@ -812,6 +818,9 @@ export async function POST(
     const email = parsed.data.email.trim().toLowerCase();
     const user = await db.user.findUnique({ where: { email } });
     if (!user) return safe("Invalid email or password.", 401);
+    if (isAccountLocked(user)) {
+      return safe(ACCOUNT_LOCKED_MESSAGE, 429);
+    }
     if (!user.passwordHash) {
       if (!user.isActive) {
         clearRateLimit(rateLimitKey);
@@ -829,8 +838,10 @@ export async function POST(
       }
       return safe("Invalid email or password.", 401);
     }
-    if (!(await bcrypt.compare(parsed.data.password, user.passwordHash)))
-      return safe("Invalid email or password.", 401);
+    if (!(await bcrypt.compare(parsed.data.password, user.passwordHash))) {
+      const locked = await recordFailedLoginAttempt(user.id);
+      return safe(locked ? ACCOUNT_LOCKED_MESSAGE : "Invalid email or password.", locked ? 429 : 401);
+    }
     if (!user.isActive) {
       clearRateLimit(rateLimitKey);
       return safe(DISABLED_ACCOUNT_MESSAGE, 403);
@@ -860,7 +871,7 @@ export async function POST(
     await db.$transaction([
       db.user.update({
         where: { id: user.id },
-        data: { lastLoginAt: new Date() },
+        data: { lastLoginAt: new Date(), failedLoginAttempts: 0, lockedUntil: null },
       }),
       ...(isFirstLogin
         ? [
@@ -981,14 +992,24 @@ export async function POST(
     const user = await db.user.findFirst({
       where: { phone: parsed.data.phone.trim() },
     });
+    if (user && isAccountLocked(user)) {
+      return safe(ACCOUNT_LOCKED_MESSAGE, 429);
+    }
     if (
       !user ||
       (user.role !== "CLIENT" && user.role !== "PROFESSIONAL") ||
       !user.passwordHash ||
       !(await bcrypt.compare(parsed.data.password, user.passwordHash))
-    )
+    ) {
+      if (user && (user.role === "CLIENT" || user.role === "PROFESSIONAL")) {
+        const locked = await recordFailedLoginAttempt(user.id);
+        if (locked) return safe(ACCOUNT_LOCKED_MESSAGE, 429);
+      }
       return safe("Invalid phone number or password.", 401);
+    }
     if (!user.isActive) return safe(DISABLED_ACCOUNT_MESSAGE, 403);
+    clearRateLimit(rateLimitKey);
+    await clearFailedLoginAttempts(user.id);
     const skipSetupCookie = request.cookies.get("klick_skip_setup")?.value === "1";
     const hasClientProfile =
       user.role !== "CLIENT" ||
@@ -1423,7 +1444,7 @@ export async function POST(
         }
         await tx.user.update({
           where: { id: token.userId },
-          data: { passwordHash: newPasswordHash },
+          data: { passwordHash: newPasswordHash, failedLoginAttempts: 0, lockedUntil: null },
         });
         await tx.session.updateMany({
           where: { userId: token.userId, revokedAt: null },

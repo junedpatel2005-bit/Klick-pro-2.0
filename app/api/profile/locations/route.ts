@@ -5,12 +5,12 @@ import { getClientSession } from "@/lib/client-profile-auth";
 
 const locationSchema = z.object({
   label: z
-    .string({ required_error: "Location label is required." })
+    .string({ error: "Location label is required." })
     .trim()
     .min(1, "Location label cannot be empty.")
     .max(120, "Location label must be 120 characters or fewer."),
   address: z
-    .string({ required_error: "Address is required." })
+    .string({ error: "Address is required." })
     .trim()
     .min(1, "Address cannot be empty.")
     .max(1000, "Address must be 1000 characters or fewer."),

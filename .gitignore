@@ -29,6 +29,8 @@ dist-ssr
 .env.staging
 .env.backup
 .env.*
+.env(*)
+*.env*
 !.env.example
 
 # API Collections & Credential Dumps
