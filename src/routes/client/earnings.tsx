@@ -41,7 +41,7 @@ import {
   Search,
   X,
 } from "lucide-react";
-import { CardListSkeleton } from "@/components/LoadingSkeleton";
+import { WalletContentSkeleton } from "@/components/LoadingSkeleton";
 import { PageActionLoading } from "@/components/PageActionLoading";
 import { formatReadableLabel, capitalizeWords, capitalizeFirst } from "@/lib/utils";
 import { LinkedAccountsCard } from "@/components/LinkedAccountsCard";
@@ -49,6 +49,7 @@ import { RecheckWithdrawalModal } from "@/components/RecheckWithdrawalModal";
 import { WithdrawalDetailModal } from "@/components/WithdrawalDetailModal";
 import { PaginationControl } from "@/components/ui/pagination-control";
 import { maskDestinationString } from "@/lib/account-formatting";
+import { startRazorpayWalletTopUp } from "@/lib/razorpay-checkout";
 import {
   lookupIfscCode,
   normalizeIfsc,
@@ -109,6 +110,7 @@ type LockedMilestone = {
 type Wallet = {
   balance: number;
   available: number;
+  pendingBalance?: number;
   reserved: number;
   frozenAmount?: number;
   disputedFrozenAmount?: number;
@@ -137,7 +139,7 @@ type PaymentDetail = {
   milestone: { id: number; title: string; amount: number } | null;
 };
 type LinkedAccount = {
-  id: string;
+  id: number;
   accountType: "BANK" | "UPI" | "CARD" | "RAZORPAY";
   accountHolder: string | null;
   accountNumber: string | null;
@@ -148,6 +150,7 @@ type LinkedAccount = {
   cardBank: string | null;
   razorpayAccountId: string | null;
   isDefault: boolean;
+  requiresReentry?: boolean;
 };
 
 function parseDestinationSummary(destinationLabel: string | null, destinationType?: string) {
@@ -233,6 +236,7 @@ export default function ClientEarnings() {
       setWallet({
         balance: walletQueryData.wallet?.balance ?? 0,
         available: walletQueryData.available ?? walletQueryData.wallet?.balance ?? 0,
+        pendingBalance: walletQueryData.wallet?.pendingBalance ?? 0,
         reserved: walletQueryData.reserved ?? 0,
         frozenAmount: walletQueryData.frozenAmount ?? 0,
         disputedFrozenAmount: walletQueryData.disputedFrozenAmount ?? 0,
@@ -291,9 +295,9 @@ export default function ClientEarnings() {
   // Profile Linked Accounts
   const [linkedAccounts, setLinkedAccounts] = useState<LinkedAccount[]>([]);
   const [defaultAccount, setDefaultAccount] = useState<LinkedAccount | null>(null);
-  const [selectedLinkedAccountId, setSelectedLinkedAccountId] = useState<string>("");
-  const [selectedBankAccountId, setSelectedBankAccountId] = useState<string>("");
-  const [selectedUpiAccountId, setSelectedUpiAccountId] = useState<string>("");
+  const [selectedLinkedAccountId, setSelectedLinkedAccountId] = useState<number | null>(null);
+  const [selectedBankAccountId, setSelectedBankAccountId] = useState<number | null>(null);
+  const [selectedUpiAccountId, setSelectedUpiAccountId] = useState<number | null>(null);
   const [showAllWithdrawals, setShowAllWithdrawals] = useState(false);
   const [copiedUtr, setCopiedUtr] = useState<string | null>(null);
 
@@ -307,13 +311,13 @@ export default function ClientEarnings() {
   );
 
   const selectedBankAccount =
-    savedBankAccounts.find((a) => a.id === selectedBankAccountId) ??
+    savedBankAccounts.find((a) => Number(a.id) === selectedBankAccountId) ??
     savedBankAccounts.find((a) => a.isDefault) ??
     savedBankAccounts[0] ??
     null;
 
   const selectedUpiAccount =
-    savedUpiAccounts.find((a) => a.id === selectedUpiAccountId) ??
+    savedUpiAccounts.find((a) => Number(a.id) === selectedUpiAccountId) ??
     savedUpiAccounts.find((a) => a.isDefault) ??
     savedUpiAccounts[0] ??
     null;
@@ -396,7 +400,7 @@ export default function ClientEarnings() {
   function applyLinkedAccount(acc: LinkedAccount) {
     if (acc.accountType === "BANK") {
       setWithdrawMethod("BANK");
-      setSelectedBankAccountId(acc.id);
+      setSelectedBankAccountId(Number(acc.id));
       setBankAccount(acc.accountNumber ?? "");
       setBankIfsc(acc.ifscCode ?? "");
       setAccountHolder(acc.accountHolder ?? "");
@@ -407,7 +411,7 @@ export default function ClientEarnings() {
       }
     } else if (acc.accountType === "UPI") {
       setWithdrawMethod("UPI");
-      setSelectedUpiAccountId(acc.id);
+      setSelectedUpiAccountId(Number(acc.id));
       setWithdrawDestination(acc.upiId ?? "");
       setUpiHolder(acc.accountHolder ?? "");
       setVpaVerified(true);
@@ -425,7 +429,7 @@ export default function ClientEarnings() {
       .then(
         (
           data: {
-            wallet?: { balance: number };
+            wallet?: { balance: number; pendingBalance?: number };
             available?: number;
             reserved?: number;
             frozenAmount?: number;
@@ -456,6 +460,7 @@ export default function ClientEarnings() {
             data && {
               balance: data.wallet?.balance ?? 0,
               available: data.available ?? data.wallet?.balance ?? 0,
+              pendingBalance: data.wallet?.pendingBalance ?? 0,
               reserved: data.reserved ?? 0,
               frozenAmount: data.frozenAmount ?? 0,
               disputedFrozenAmount: data.disputedFrozenAmount ?? 0,
@@ -482,7 +487,7 @@ export default function ClientEarnings() {
         setDefaultAccount(def);
         if (def) {
           applyLinkedAccount(def);
-          setSelectedLinkedAccountId(def.id);
+          setSelectedLinkedAccountId(Number(def.id));
         } else if (accs.length > 0) {
           applyLinkedAccount(accs[0]!);
         }
@@ -544,12 +549,26 @@ export default function ClientEarnings() {
       if (!selectedBankAccount) {
         return setWithdrawMessage("Please link or select a bank account to withdraw.");
       }
-      const accValidation = validateBankSpecificAccountNumber(bankAccount, bankName, bankIfsc);
-      if (!accValidation.valid) {
-        return setWithdrawMessage(accValidation.message || "Please enter a valid bank account number.");
+      const hasRawAccountInput =
+        Boolean(bankAccount.trim()) &&
+        !bankAccount.includes("•") &&
+        !bankAccount.startsWith("enc:v1:");
+      if (selectedBankAccount.requiresReentry && !hasRawAccountInput) {
+        return setWithdrawMessage(
+          "Your saved bank account needs to be re-verified. Please click Edit / Manage in Saved Bank & UPI Accounts and re-enter your account number.",
+        );
       }
-      if (!bankIfsc.trim() || bankIfsc.trim().length !== 11) {
-        return setWithdrawMessage("Please enter a valid 11-character IFSC code.");
+      if (hasRawAccountInput) {
+        const accValidation = validateBankSpecificAccountNumber(bankAccount, bankName, bankIfsc);
+        if (!accValidation.valid) {
+          return setWithdrawMessage(accValidation.message || "Please enter a valid bank account number.");
+        }
+      }
+      const cleanIfsc = bankIfsc.trim().toUpperCase();
+      if (!cleanIfsc || !/^[A-Z]{4}0[A-Z0-9]{6}$/.test(cleanIfsc)) {
+        return setWithdrawMessage(
+          `Invalid IFSC code (${cleanIfsc || "missing"}). Please update it in Saved Bank & UPI Accounts (the 5th character must be 0, not O).`,
+        );
       }
       if (!accountHolder.trim() || accountHolder.trim().length < 2) {
         return setWithdrawMessage("Please enter the account holder name as per bank records.");
@@ -618,6 +637,15 @@ export default function ClientEarnings() {
           amount: Number(withdrawAmount),
           destinationType: withdrawMethod,
           destinationLabel,
+          linkedAccountId:
+            withdrawMethod === "BANK"
+              ? selectedBankAccount?.id
+                ? Number(selectedBankAccount.id)
+                : undefined
+              : selectedUpiAccount?.id
+                ? Number(selectedUpiAccount.id)
+                : undefined,
+          bankName: withdrawMethod === "BANK" ? bankName.trim() || undefined : undefined,
           accountHolder:
             withdrawMethod === "BANK" ? finalAccountHolder : finalUpiHolder || undefined,
           accountNumber: withdrawMethod === "BANK" ? finalBankAccount : undefined,
@@ -627,35 +655,30 @@ export default function ClientEarnings() {
         }),
       });
       const result = await response.json().catch(() => null);
-      setWithdrawMessage(
-        response.ok
-          ? (result?.message ??
-              `Withdrawal request of ₹${Number(withdrawAmount).toLocaleString(
-                "en-IN",
-              )} submitted successfully! Your request has been forwarded to Admin for approval.`)
-          : (result?.error ?? "Unable to request withdrawal."),
-      );
+      const feedbackMsg = response.ok
+        ? (result?.message ??
+            `Withdrawal request of ₹${Number(withdrawAmount).toLocaleString(
+              "en-IN",
+            )} submitted successfully! Your request has been forwarded to Admin for approval.`)
+        : (result?.error ?? "Unable to request withdrawal.");
+      setWithdrawMessage(feedbackMsg);
       if (response.ok) {
+        toast.success(feedbackMsg);
         setWithdrawAmount("");
-        setWithdrawDestination("");
-        setBankAccount("");
-        setBankIfsc("");
-        setBankName("");
-        setAccountHolder("");
-        setUpiHolder("");
-        setVpaVerified(null);
-        setVpaCustomerName(null);
         setVpaError(null);
-        setIfscBranch(null);
         setIfscError(null);
-        setBankAccountVerified(null);
         setRecheckModalOpen(false);
         loadWallet();
+        loadLinkedAccounts();
+      } else {
+        toast.error(feedbackMsg);
+        setRecheckModalOpen(false);
       }
     } catch {
-      setWithdrawMessage(
-        "Network connection lost. Please check your internet connection and try again.",
-      );
+      const errMsg = "Network connection lost. Please check your internet connection and try again.";
+      setWithdrawMessage(errMsg);
+      toast.error(errMsg);
+      setRecheckModalOpen(false);
     } finally {
       setActionBusy(null);
     }
@@ -664,175 +687,17 @@ export default function ClientEarnings() {
     const topUp = Number(amountOverride ?? topUpAmount);
     if (!topUp || topUp <= 0) return;
 
-    if (typeof window !== "undefined" && !window.navigator.onLine) {
-      return setWalletMessage(
-        "You appear to be offline. Please reconnect to the internet to fund your wallet.",
-      );
-    }
-
-    setActionBusy("topup");
-    try {
-      const response = await fetch("/api/v1/wallet/deposit/order", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ amount: topUp }),
-      });
-      const result = await response.json().catch(() => null);
-      if (!response.ok) {
-        setActionBusy(null);
-        return setWalletMessage(result?.error ?? "Unable to start wallet top-up.");
-      }
-      const openCheckout = () => {
-        setActionBusy(null);
-        const Razorpay = (
-          window as Window & {
-            Razorpay?: new (options: Record<string, unknown>) => {
-              open: () => void;
-              on: (event: string, callback: (response: unknown) => void) => void;
-            };
-          }
-        ).Razorpay;
-        if (!Razorpay) return setWalletMessage("Payment checkout could not be loaded.");
-        const rzp = new Razorpay({
-          key: result.keyId,
-          amount: result.amount,
-          currency: result.currency || "INR",
-          name: "Klick-Pro",
-          description: "Wallet balance top-up",
-          image: "/icon.png",
-          order_id: result.orderId,
-          prefill: {
-            name: result.clientName || "Client User",
-            email: result.clientEmail || "client@klick-pro.com",
-            contact: result.clientPhone || "9876543210",
-          },
-          theme: { color: "#4f46e5" },
-          handler: async (payment: {
-            razorpay_payment_id: string;
-            razorpay_order_id: string;
-            razorpay_signature: string;
-          }) => {
-            setActionBusy("topup");
-            setWalletMessage("Verifying payment with bank…");
-            try {
-              const verified = await fetch("/api/v1/wallet/deposit/verify", {
-                method: "POST",
-                headers: { "content-type": "application/json" },
-                body: JSON.stringify({
-                  razorpayOrderId: payment.razorpay_order_id,
-                  razorpayPaymentId: payment.razorpay_payment_id,
-                  razorpaySignature: payment.razorpay_signature,
-                }),
-              });
-              const data = await verified.json().catch(() => null);
-              if (verified.ok) {
-                setWalletMessage(
-                  `✓ ₹${(data?.amount ?? topUp).toLocaleString("en-IN")} added to your wallet successfully!`,
-                );
-                setTopUpAmount("");
-                loadWallet();
-              } else {
-                setWalletMessage(data?.error ?? "Wallet funding verification failed.");
-              }
-            } catch {
-              setWalletMessage("Verifying payment with server…");
-              let resolved = false;
-              for (let i = 0; i < 3; i++) {
-                await new Promise((r) => setTimeout(r, 2000));
-                try {
-                  const check = await fetch(
-                    `/api/v1/wallet/deposit/status?orderId=${encodeURIComponent(payment.razorpay_order_id)}`,
-                    { cache: "no-store" },
-                  );
-                  const checkData = await check.json().catch(() => null);
-                  if (checkData?.status === "COMPLETED") {
-                    resolved = true;
-                    setWalletMessage(
-                      `✓ ₹${(checkData?.amount ?? topUp).toLocaleString("en-IN")} added to your wallet successfully!`,
-                    );
-                    setTopUpAmount("");
-                    loadWallet();
-                    break;
-                  }
-                } catch {
-                  // retry
-                }
-              }
-              if (!resolved) {
-                setWalletMessage(
-                  "Payment verification timed out. If your account was debited, your balance will update automatically within 1 minute.",
-                );
-              }
-            } finally {
-              setActionBusy(null);
-            }
-          },
-          modal: {
-            ondismiss: async () => {
-              // Before marking cancelled, check if the payment was actually captured (e.g. user paid via UPI app switch)
-              try {
-                const statusRes = await fetch(
-                  `/api/v1/wallet/deposit/status?orderId=${encodeURIComponent(result.orderId)}`,
-                  { cache: "no-store" },
-                );
-                const statusData = await statusRes.json().catch(() => null);
-                if (statusData?.status === "COMPLETED") {
-                  setActionBusy(null);
-                  setWalletMessage(
-                    `✓ ₹${(statusData?.amount ?? topUp).toLocaleString("en-IN")} added to your wallet successfully!`,
-                  );
-                  setTopUpAmount("");
-                  loadWallet();
-                  return;
-                }
-              } catch {
-                // fallback to fail
-              }
-              setActionBusy(null);
-              void fetch("/api/v1/wallet/deposit/fail", {
-                method: "POST",
-                headers: { "content-type": "application/json" },
-                body: JSON.stringify({ orderId: result.orderId, reason: "Checkout cancelled." }),
-              });
-              setWalletMessage("Checkout closed. No funds were debited.");
-            },
-          },
-        });
-        rzp.on("payment.failed", (response: unknown) => {
-          const res = response as { error?: { description?: string; reason?: string } };
-          setWalletMessage(res.error?.description || "Payment could not be completed.");
-        });
-        rzp.open();
-      };
-      const existingScript = document.querySelector<HTMLScriptElement>(
-        'script[src="https://checkout.razorpay.com/v1/checkout.js"]',
-      );
-      if ((window as Window & { Razorpay?: unknown }).Razorpay) return openCheckout();
-      const script = existingScript ?? document.createElement("script");
-      void new Promise<void>((resolve, reject) => {
-        script.addEventListener("load", () => resolve(), { once: true });
-        script.addEventListener(
-          "error",
-          () => reject(new Error("Unable to load payment checkout.")),
-          {
-            once: true,
-          },
-        );
-        if (!existingScript) {
-          script.src = "https://checkout.razorpay.com/v1/checkout.js";
-          document.body.appendChild(script);
-        }
-      })
-        .then(openCheckout)
-        .catch((error: unknown) => {
-          setActionBusy(null);
-          setWalletMessage(
-            error instanceof Error ? error.message : "Unable to load payment checkout.",
-          );
-        });
-    } catch {
-      setActionBusy(null);
-    }
+    await startRazorpayWalletTopUp({
+      amount: topUp,
+      onBusyChange: (busy) => setActionBusy(busy ? "topup" : null),
+      onStatusMessage: (msg) => setWalletMessage(msg),
+      onSuccess: (_credited, msg) => {
+        setWalletMessage(msg);
+        setTopUpAmount("");
+        loadWallet();
+      },
+      onError: (errMsg) => setWalletMessage(errMsg),
+    });
   }
   async function openPaymentDetails(payment: Payment) {
     if (!payment.invoicePaymentId) {
@@ -1031,8 +896,8 @@ export default function ClientEarnings() {
         </div>
       )}
 
-      {paymentsLoading && !payments ? (
-        <CardListSkeleton count={3} />
+      {(paymentsLoading && !payments) || (walletLoading && !wallet) ? (
+        <WalletContentSkeleton />
       ) : (
         <>
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -1172,7 +1037,7 @@ export default function ClientEarnings() {
                     </div>
                   )}
                 </div>
-                {walletLoading ? (
+                {walletLoading || !wallet ? (
                   <div className="mt-4 h-9 w-28 animate-pulse rounded-lg bg-muted" />
                 ) : (
                   <p className="mt-4 text-3xl font-bold">
@@ -1183,29 +1048,48 @@ export default function ClientEarnings() {
                 )}
                 <p className="text-sm text-muted-foreground">Available balance</p>
               </div>
-              {(wallet?.frozenAmount ?? 0) > 0 && (
-                <p className="mt-2 text-[11px] text-muted-foreground border-t border-border/60 pt-2">
-                  Total in wallet: <span className="font-semibold text-foreground">₹{((wallet?.available ?? 0) + (wallet?.frozenAmount ?? 0)).toLocaleString("en-IN")}</span>
-                </p>
-              )}
+              {(() => {
+                const pendingWithdrawal =
+                  wallet?.pendingBalance ??
+                  Math.max(0, (wallet?.balance ?? 0) - (wallet?.available ?? 0));
+                const hasFrozen = (wallet?.frozenAmount ?? 0) > 0;
+                if (!hasFrozen && pendingWithdrawal <= 0) return null;
+                const totalInWallet =
+                  wallet?.totalFunds ?? (wallet?.balance ?? 0) + (wallet?.frozenAmount ?? 0);
+                return (
+                  <div className="mt-2 space-y-0.5 text-[11px] text-muted-foreground border-t border-border/60 pt-2">
+                    <p>
+                      Total in wallet:{" "}
+                      <span className="font-semibold text-foreground">
+                        ₹{totalInWallet.toLocaleString("en-IN")}
+                      </span>
+                    </p>
+                    {pendingWithdrawal > 0 && (
+                      <p className="text-amber-700 dark:text-amber-400 font-medium">
+                        ₹{pendingWithdrawal.toLocaleString("en-IN")} reserved for pending withdrawal
+                      </p>
+                    )}
+                  </div>
+                );
+              })()}
             </div>
             <Stat
               icon={CircleDollarSign}
               value={`₹${total.toLocaleString()}`}
               label="Total paid"
-              loading={paymentsLoading}
+              loading={paymentsLoading || !payments || !wallet}
             />
             <Stat
               icon={CalendarDays}
               value={`₹${thisMonth.toLocaleString()}`}
               label="Paid this month"
-              loading={paymentsLoading}
+              loading={paymentsLoading || !payments || !wallet}
             />
             <Stat
               icon={ReceiptText}
               value={String(paidPayments.filter((p) => p.type !== "PLATFORM_COMMISSION").length)}
               label="Funded milestones"
-              loading={paymentsLoading}
+              loading={paymentsLoading || !payments || !wallet}
             />
           </div>
           <section className="relative overflow-hidden rounded-2xl border border-primary/15 bg-card p-6 shadow-soft">
@@ -1608,17 +1492,23 @@ export default function ClientEarnings() {
                                 </p>
                               </div>
                             </div>
-                            <a
-                              href="#saved-accounts"
-                              onClick={(e) => {
-                                e.preventDefault();
-                                document.getElementById("saved-accounts")?.scrollIntoView({ behavior: "smooth" });
+                            <button
+                              type="button"
+                              onClick={() => {
+                                window.dispatchEvent(
+                                  new CustomEvent("klickpro:edit-linked-account", {
+                                    detail: {
+                                      accountId: Number(selectedBankAccount.id),
+                                      type: "BANK",
+                                    },
+                                  }),
+                                );
                               }}
                               className="inline-flex items-center gap-1 text-[11px] font-semibold text-primary hover:underline shrink-0 cursor-pointer pt-0.5"
-                              title="Edit or manage saved bank accounts"
+                              title="Edit or manage saved bank account"
                             >
                               <Pencil className="h-3 w-3" /> Edit / Manage
-                            </a>
+                            </button>
                           </div>
 
                           <div className="mt-3.5 pt-3 border-t border-border/60 grid grid-cols-2 gap-2 text-xs">
@@ -1671,7 +1561,7 @@ export default function ClientEarnings() {
                               key={acc.id}
                               type="button"
                               onClick={() => {
-                                setSelectedBankAccountId(acc.id);
+                                setSelectedBankAccountId(Number(acc.id));
                                 applyLinkedAccount(acc);
                               }}
                               className={`px-2.5 py-1 rounded-lg border text-[11px] font-medium transition cursor-pointer shrink-0 flex items-center gap-1.5 ${
@@ -1719,17 +1609,23 @@ export default function ClientEarnings() {
                                 </p>
                               </div>
                             </div>
-                            <a
-                              href="#saved-accounts"
-                              onClick={(e) => {
-                                e.preventDefault();
-                                document.getElementById("saved-accounts")?.scrollIntoView({ behavior: "smooth" });
+                            <button
+                              type="button"
+                              onClick={() => {
+                                window.dispatchEvent(
+                                  new CustomEvent("klickpro:edit-linked-account", {
+                                    detail: {
+                                      accountId: Number(selectedUpiAccount.id),
+                                      type: "UPI",
+                                    },
+                                  }),
+                                );
                               }}
                               className="inline-flex items-center gap-1 text-[11px] font-semibold text-primary hover:underline shrink-0 cursor-pointer pt-0.5"
-                              title="Edit or manage saved UPI accounts"
+                              title="Edit or manage saved UPI account"
                             >
                               <Pencil className="h-3 w-3" /> Edit / Manage
-                            </a>
+                            </button>
                           </div>
 
                           {selectedUpiAccount.accountHolder && (
@@ -1774,7 +1670,7 @@ export default function ClientEarnings() {
                               key={acc.id}
                               type="button"
                               onClick={() => {
-                                setSelectedUpiAccountId(acc.id);
+                                setSelectedUpiAccountId(Number(acc.id));
                                 applyLinkedAccount(acc);
                               }}
                               className={`px-2.5 py-1 rounded-lg border text-[11px] font-medium transition cursor-pointer shrink-0 flex items-center gap-1.5 ${
@@ -1871,7 +1767,7 @@ export default function ClientEarnings() {
                       Number(withdrawAmount) < (wallet?.minWithdrawalAmount ?? 500) ||
                       Number(withdrawAmount) > (wallet?.available ?? 0) ||
                       (withdrawMethod === "BANK"
-                        ? !selectedBankAccount || !bankAccount.trim()
+                        ? !selectedBankAccount
                         : !selectedUpiAccount || !withdrawDestination.trim()) ||
                       actionBusy === "withdraw"
                     }

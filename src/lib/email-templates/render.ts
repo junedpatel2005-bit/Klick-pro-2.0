@@ -132,10 +132,6 @@ export function renderEmailHtml(input: {
         ${escapeHtml(input.actionText)}
       </a>
     </div>
-    <p style="margin: 16px 0 0; color: #829ab1; font-size: 12px; line-height: 1.5; text-align: center;">
-      If the button above does not work, copy and paste this URL into your browser:<br>
-      <span style="color: #486581; word-break: break-all;">${escapeHtml(safeActionUrl)}</span>
-    </p>
   `
       : "";
 

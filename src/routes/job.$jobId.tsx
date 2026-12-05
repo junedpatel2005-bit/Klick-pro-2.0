@@ -864,15 +864,13 @@ export default function JobDetails({
         setHireMessageStatus("error");
         return;
       }
-      setHireMessage(`Hire request sent to ${hireTarget.name}.`);
-      setHireMessageStatus("success");
-      await refresh();
-      setTimeout(() => {
-        setHireTarget(null);
-        setFinderOpen(false);
-        setHireMessage(null);
-        setHireMessageStatus("idle");
-      }, 1200);
+      const targetName = hireTarget.name;
+      setHireTarget(null);
+      setFinderOpen(false);
+      setHireMessage(null);
+      setHireMessageStatus("idle");
+      toast.success(`Hire request sent to ${targetName}.`);
+      void refresh();
     } catch {
       setHireMessage("Unable to send the hire request right now.");
       setHireMessageStatus("error");
@@ -950,35 +948,44 @@ export default function JobDetails({
       : `/api/v1/client/project-requests/${id}`;
   }
   async function respondToRequest(kind: NegotiationKind, id: number, action: "accept" | "reject") {
-    const response = await fetch(negotiationEndpoint(kind, id), {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action }),
-    });
-    const payload = await response.json().catch(() => null);
-    if (!response.ok) {
-      // A double-click or a stale page can retry an already accepted request.
-      // Treat it as success when the project now exists instead of showing an error.
-      if (action === "accept" && response.status === 409) {
-        const projectResponse = await fetch(
-          `/api/v1/portal/project?jobId=${encodeURIComponent(jobId)}`,
-        );
-        const projectPayload = await projectResponse.json().catch(() => null);
-        if (projectResponse.ok && projectPayload?.project?.id) {
-          setAcceptedProjectId(projectPayload.project.id);
-          setAcceptedProjectToken(projectPayload.project.projectToken ?? null);
-          return;
+    if (action === "accept") setHireBusy(true);
+    else setStatusBusy(true);
+    try {
+      const response = await fetch(negotiationEndpoint(kind, id), {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action }),
+      });
+      const payload = await response.json().catch(() => null);
+      if (!response.ok) {
+        // A double-click or a stale page can retry an already accepted request.
+        // Treat it as success when the project now exists instead of showing an error.
+        if (action === "accept" && response.status === 409) {
+          const projectResponse = await fetch(
+            `/api/v1/portal/project?jobId=${encodeURIComponent(jobId)}`,
+          );
+          const projectPayload = await projectResponse.json().catch(() => null);
+          if (projectResponse.ok && projectPayload?.project?.id) {
+            setAcceptedProjectId(projectPayload.project.id);
+            setAcceptedProjectToken(projectPayload.project.projectToken ?? null);
+            return;
+          }
         }
+        toast.error(payload?.error || "Unable to update this request.");
+        return;
       }
-      toast.error(payload?.error || "Unable to update this request.");
-      return;
+      if (action === "accept" && payload.project?.id) {
+        setAcceptedProjectId(payload.project.id);
+        setAcceptedProjectToken(payload.project.projectToken ?? null);
+        return;
+      }
+      await refresh();
+    } catch {
+      toast.error("Unable to update this request.");
+    } finally {
+      if (action === "accept") setHireBusy(false);
+      else setStatusBusy(false);
     }
-    if (action === "accept" && payload.project?.id) {
-      setAcceptedProjectId(payload.project.id);
-      setAcceptedProjectToken(payload.project.projectToken ?? null);
-      return;
-    }
-    await refresh();
   }
   function openNegotiate(
     kind: NegotiationKind,
@@ -1064,7 +1071,8 @@ export default function JobDetails({
       const payload = await response.json().catch(() => null);
       if (!response.ok) throw new Error(payload?.error || "Unable to send your counter-offer.");
       setNegotiateTarget(null);
-      await refresh();
+      toast.success("Counter-offer sent successfully.");
+      void refresh();
     } catch (error) {
       setNegotiateError(
         error instanceof Error ? error.message : "Unable to send your counter-offer.",
@@ -2769,7 +2777,12 @@ export default function JobDetails({
               </div>
             {proposalError && <p className="text-sm text-destructive">{proposalError}</p>}
             <div className="flex justify-end gap-2 pt-1">
-              <Button type="button" variant="outline" onClick={() => setShowProposalForm(false)}>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={proposalBusy}
+                onClick={() => setShowProposalForm(false)}
+              >
                 Cancel
               </Button>
               <Button
@@ -2777,7 +2790,14 @@ export default function JobDetails({
                 className="bg-cta text-cta-foreground hover:bg-cta/90"
                 disabled={proposalBusy}
               >
-                {proposalBusy ? "Sending…" : "Send Proposal"}
+                {proposalBusy ? (
+                  <>
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    Sending…
+                  </>
+                ) : (
+                  "Send Proposal"
+                )}
               </Button>
             </div>
           </form>
@@ -2990,7 +3010,7 @@ export default function JobDetails({
       <Dialog
         open={negotiateTarget !== null}
         onOpenChange={(open) => {
-          if (!open) setNegotiateTarget(null);
+          if (!open && !negotiateBusy) setNegotiateTarget(null);
         }}
       >
         <DialogContent className="max-w-md">
@@ -3120,7 +3140,11 @@ export default function JobDetails({
           </div>
           {negotiateError && <p className="mt-2 text-sm text-destructive">{negotiateError}</p>}
           <div className="mt-4 flex justify-end gap-2">
-            <Button variant="outline" onClick={() => setNegotiateTarget(null)}>
+            <Button
+              variant="outline"
+              disabled={negotiateBusy}
+              onClick={() => setNegotiateTarget(null)}
+            >
               Cancel
             </Button>
             <Button
@@ -3135,7 +3159,14 @@ export default function JobDetails({
               }
               onClick={() => void submitNegotiation()}
             >
-              {negotiateBusy ? "Sending…" : "Send Counter-Offer"}
+              {negotiateBusy ? (
+                <>
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  Sending…
+                </>
+              ) : (
+                "Send Counter-Offer"
+              )}
             </Button>
           </div>
         </DialogContent>
@@ -3395,7 +3426,14 @@ export default function JobDetails({
               disabled={hireBusy}
               onClick={() => void submitHire()}
             >
-              {hireBusy ? "Sending…" : "Send Hire Request"}
+              {hireBusy ? (
+                <>
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  Sending…
+                </>
+              ) : (
+                "Send Hire Request"
+              )}
             </Button>
           </div>
         </DialogContent>

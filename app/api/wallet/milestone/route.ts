@@ -146,13 +146,17 @@ export async function POST(request: NextRequest) {
           // If no dispute is opened within validityDays, funds are auto-released to the professional.
           const clientWallet = await tx.wallet.findUnique({
             where: { userId: project.clientId },
-            select: { balance: true },
+            select: { balance: true, pendingBalance: true },
           });
-          if (!clientWallet || clientWallet.balance < money.clientChargeAmount) {
+          const availableBalance = Math.max(
+            0,
+            (clientWallet?.balance ?? 0) - (clientWallet?.pendingBalance ?? 0),
+          );
+          if (!clientWallet || availableBalance < money.clientChargeAmount) {
             throw new InsufficientBalanceError(
               money.clientChargeAmount,
-              clientWallet?.balance ?? 0,
-              `Insufficient wallet balance. You need ₹${money.clientChargeAmount.toLocaleString("en-IN")} to fund escrow for this milestone.`,
+              availableBalance,
+              `Insufficient available wallet balance (₹${availableBalance.toLocaleString("en-IN")} available). You need ₹${money.clientChargeAmount.toLocaleString("en-IN")} to fund escrow for this milestone.`,
             );
           }
 
@@ -234,13 +238,17 @@ export async function POST(request: NextRequest) {
           // Verify balance first, debit into escrow, and release to professional immediately
           const clientWallet = await tx.wallet.findUnique({
             where: { userId: project.clientId },
-            select: { balance: true },
+            select: { balance: true, pendingBalance: true },
           });
-          if (!clientWallet || clientWallet.balance < money.clientChargeAmount) {
+          const availableBalance = Math.max(
+            0,
+            (clientWallet?.balance ?? 0) - (clientWallet?.pendingBalance ?? 0),
+          );
+          if (!clientWallet || availableBalance < money.clientChargeAmount) {
             throw new InsufficientBalanceError(
               money.clientChargeAmount,
-              clientWallet?.balance ?? 0,
-              `Insufficient wallet balance. You need ₹${money.clientChargeAmount.toLocaleString("en-IN")} to approve this milestone.`,
+              availableBalance,
+              `Insufficient available wallet balance (₹${availableBalance.toLocaleString("en-IN")} available). You need ₹${money.clientChargeAmount.toLocaleString("en-IN")} to approve this milestone.`,
             );
           }
 
@@ -322,12 +330,16 @@ export async function POST(request: NextRequest) {
           // When admin clicks "Approve" at the earning/finance page, it will cut from client and add to professional!
           const clientWallet = await tx.wallet.findUnique({
             where: { userId: project.clientId },
-            select: { balance: true },
+            select: { balance: true, pendingBalance: true },
           });
-          if (!clientWallet || clientWallet.balance < money.clientChargeAmount) {
+          const availableBalance = Math.max(
+            0,
+            (clientWallet?.balance ?? 0) - (clientWallet?.pendingBalance ?? 0),
+          );
+          if (!clientWallet || availableBalance < money.clientChargeAmount) {
             throw new InsufficientBalanceError(
               money.clientChargeAmount,
-              clientWallet?.balance ?? 0,
+              availableBalance,
             );
           }
           await tx.payment.update({
@@ -421,11 +433,14 @@ export async function POST(request: NextRequest) {
 
         const clientWallet = await tx.wallet.findUnique({
           where: { userId: project.clientId },
-          select: { balance: true },
+          select: { balance: true, pendingBalance: true },
         });
         return {
           paymentId: payment.id,
-          remainingBalance: clientWallet?.balance ?? 0,
+          remainingBalance: Math.max(
+            0,
+            (clientWallet?.balance ?? 0) - (clientWallet?.pendingBalance ?? 0),
+          ),
           openDisputes,
           autopay,
           hasValidityHold,

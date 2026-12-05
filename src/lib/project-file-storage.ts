@@ -114,6 +114,7 @@ function createS3Provider(): FileStorageProvider {
       return new Uint8Array(await result.Body.transformToByteArray());
     },
     async remove(storageKey) {
+      assertSafeStorageKey(storageKey);
       await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: storageKey }));
     },
   };
@@ -192,8 +193,23 @@ export async function readProjectFile(storageKey: string) {
 
 export function isProjectFileNotFound(error: unknown) {
   if (!error || typeof error !== "object") return false;
-  const candidate = error as { code?: string; name?: string };
-  return candidate.code === "ENOENT" || candidate.name === "NoSuchKey";
+  const candidate = error as {
+    code?: string;
+    Code?: string;
+    name?: string;
+    message?: string;
+    $metadata?: { httpStatusCode?: number };
+  };
+  return (
+    candidate.code === "ENOENT" ||
+    candidate.name === "NoSuchKey" ||
+    candidate.Code === "NoSuchKey" ||
+    candidate.$metadata?.httpStatusCode === 404 ||
+    // AWS S3 returns AccessDenied mentioning s3:ListBucket when GetObject targets a missing key without ListBucket permission.
+    ((candidate.name === "AccessDenied" || candidate.Code === "AccessDenied") &&
+      typeof candidate.message === "string" &&
+      candidate.message.includes("s3:ListBucket"))
+  );
 }
 
 export async function removeProjectFile(storageKey: string) {

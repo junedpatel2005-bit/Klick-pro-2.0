@@ -7,6 +7,8 @@ import GuestHome from "@/routes/guest-home";
 import { readHomeContent } from "@/lib/home-cms-file";
 import { readPageTexts } from "@/lib/cms-page-texts";
 
+export const dynamic = "force-dynamic";
+
 export const metadata: Metadata = {
   title: "Klick-Pro — Trusted Marketplace for Clients & Professionals",
   description:

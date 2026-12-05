@@ -2,7 +2,7 @@ import path from "node:path";
 import { NextRequest, NextResponse } from "next/server";
 import { recordAudit } from "@/lib/audit-log";
 import { sessionCookie, verifySession } from "@/lib/auth";
-import { readProjectFile } from "@/lib/project-file-storage";
+import { isProjectFileNotFound, readProjectFile } from "@/lib/project-file-storage";
 import { logServerError } from "@/lib/server-logger";
 
 export const runtime = "nodejs";
@@ -68,6 +68,9 @@ export async function GET(
       },
     });
   } catch (error) {
+    if (isProjectFileNotFound(error)) {
+      return NextResponse.json({ error: "Document not found." }, { status: 404 });
+    }
     logServerError("professional.verification.document.read.failed", error, {
       requestId: request.headers.get("x-request-id"),
     });

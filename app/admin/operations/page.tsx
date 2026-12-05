@@ -40,6 +40,7 @@ import {
   Wallet,
   X,
 } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { AdminPagination } from "@/components/admin/AdminPagination";
 
@@ -2520,17 +2521,17 @@ function DisputeDetailsPanel({
 
     if (selectedDecision === "PARTIAL_SETTLEMENT") {
       if (!isMilestoneFunded) {
-        alert("Cannot execute partial settlement on an unfunded milestone.");
+        toast.error("Cannot execute partial settlement on an unfunded milestone.");
         return;
       }
       if (refNum + payNum > refundableAmount) {
-        alert(
+        toast.error(
           `Sum of refund (₹${refNum}) and payout (₹${payNum}) exceeds available escrow (₹${refundableAmount}).`,
         );
         return;
       }
       if (refNum + payNum <= 0) {
-        alert("Please enter a valid refund or payout amount for partial settlement.");
+        toast.error("Please enter a valid refund or payout amount for partial settlement.");
         return;
       }
     }

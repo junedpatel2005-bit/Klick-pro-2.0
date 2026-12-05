@@ -7,6 +7,7 @@ import {
   isCommissionEnabled,
   getPlatformCommissionRate,
 } from "@/lib/platform-settings";
+import { isRazorpayXConfigured } from "@/lib/razorpayx";
 import { maskAccountNumber, maskDestinationString } from "@/lib/account-formatting";
 import { encryptRouteToken } from "@/lib/secure-link";
 
@@ -1021,6 +1022,7 @@ export async function GET(
         names,
         usersById,
         autoWithdrawalEnabled,
+        razorpayXConfigured: isRazorpayXConfigured(),
         commissionEnabled,
         commissionRate,
       });

@@ -1,7 +1,6 @@
 import "server-only";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
-import path from "node:path";
 
+import { getCmsPageRecord, saveCmsPageRecord } from "@/lib/cms-db";
 import {
   defaultHomeContent,
   defaultProfessionalHomeContent,
@@ -18,11 +17,6 @@ export type {
   HomeConfidenceMetric,
   HomeCategoryItem,
 };
-
-const file = path.resolve(process.cwd(), "data", "cms-home.json");
-const proFile = path.resolve(process.cwd(), "data", "cms-professional-home.json");
-let cachedHomeContent: HomeContent | null = null;
-let cachedProHomeContent: HomeContent | null = null;
 
 function mergeHomeContent(parsed: Partial<HomeContent>, defaults: HomeContent): HomeContent {
   return {
@@ -46,47 +40,64 @@ function mergeHomeContent(parsed: Partial<HomeContent>, defaults: HomeContent): 
 }
 
 export async function readHomeContent(): Promise<HomeContent> {
-  if (cachedHomeContent) return cachedHomeContent;
-
-  try {
-    const raw = await readFile(file, "utf8");
-    const parsed = JSON.parse(raw) as Partial<HomeContent>;
-    cachedHomeContent = mergeHomeContent(parsed, defaultHomeContent);
-    return cachedHomeContent;
-  } catch {
-    await mkdir(path.dirname(file), { recursive: true });
-    await writeFile(file, JSON.stringify(defaultHomeContent, null, 2) + "\n", "utf8");
-    cachedHomeContent = defaultHomeContent;
-    return cachedHomeContent;
-  }
+  const record = await getCmsPageRecord("home");
+  if (!record?.payload) return defaultHomeContent;
+  return mergeHomeContent(record.payload as Partial<HomeContent>, defaultHomeContent);
 }
 
-export async function writeHomeContent(value: HomeContent): Promise<HomeContent> {
-  await mkdir(path.dirname(file), { recursive: true });
-  await writeFile(file, JSON.stringify(value, null, 2) + "\n", "utf8");
-  cachedHomeContent = value;
+export async function writeHomeContent(
+  value: HomeContent,
+  options?: { updatedBy?: number | null; metaTitle?: string; metaDescription?: string; keywords?: string },
+): Promise<HomeContent> {
+  await saveCmsPageRecord({
+    slug: "home",
+    title: "Home",
+    content: value.hero.description,
+    metaTitle: options?.metaTitle || "Klick-Pro | Verified Professional Marketplace & Milestone Escrow",
+    metaDescription:
+      options?.metaDescription ||
+      "Connect with verified service professionals for residential, commercial, and industrial projects with milestone escrow protection.",
+    keywords:
+      options?.keywords ||
+      "local services, verified professionals, escrow, home repair, commercial contractors",
+    pageKey: "home",
+    isCustom: false,
+    payload: value as unknown as Record<string, unknown>,
+    updatedBy: options?.updatedBy ?? null,
+  });
   return value;
 }
 
 export async function readProfessionalHomeContent(): Promise<HomeContent> {
-  if (cachedProHomeContent) return cachedProHomeContent;
-
-  try {
-    const raw = await readFile(proFile, "utf8");
-    const parsed = JSON.parse(raw) as Partial<HomeContent>;
-    cachedProHomeContent = mergeHomeContent(parsed, defaultProfessionalHomeContent);
-    return cachedProHomeContent;
-  } catch {
-    await mkdir(path.dirname(proFile), { recursive: true });
-    await writeFile(proFile, JSON.stringify(defaultProfessionalHomeContent, null, 2) + "\n", "utf8");
-    cachedProHomeContent = defaultProfessionalHomeContent;
-    return cachedProHomeContent;
-  }
+  const record = await getCmsPageRecord("professional-home");
+  if (!record?.payload) return defaultProfessionalHomeContent;
+  return mergeHomeContent(record.payload as Partial<HomeContent>, defaultProfessionalHomeContent);
 }
 
-export async function writeProfessionalHomeContent(value: HomeContent): Promise<HomeContent> {
-  await mkdir(path.dirname(proFile), { recursive: true });
-  await writeFile(proFile, JSON.stringify(value, null, 2) + "\n", "utf8");
-  cachedProHomeContent = value;
+export async function writeProfessionalHomeContent(
+  value: HomeContent,
+  options?: {
+    updatedBy?: number | null;
+    metaTitle?: string;
+    metaDescription?: string;
+    keywords?: string;
+    pageTextsSnapshot?: Record<string, string>;
+  },
+): Promise<HomeContent> {
+  await saveCmsPageRecord({
+    slug: "professional-home",
+    title: "Professional Home",
+    content: value.hero.description,
+    metaTitle: options?.metaTitle || "Professional Workspace Home | Klick-Pro",
+    metaDescription:
+      options?.metaDescription ||
+      "Discover open client requirements, submit quotes, track ongoing projects, and manage your earnings with zero platform deductions.",
+    keywords: options?.keywords || "klick-pro, professional home, find jobs, milestone escrow",
+    pageKey: "professional-home",
+    isCustom: false,
+    payload: value as unknown as Record<string, unknown>,
+    pageTextsSnapshot: options?.pageTextsSnapshot,
+    updatedBy: options?.updatedBy ?? null,
+  });
   return value;
 }

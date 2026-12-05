@@ -3,7 +3,8 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { sessionCookie, verifySession } from "@/lib/auth";
 import { validateBankSpecificAccountNumber } from "@/lib/indian-banks";
-import { encryptAccountNumber, maskAccountNumber } from "@/lib/encryption";
+import { validateIfsc } from "@/lib/razorpayx";
+import { encryptAccountNumber, decryptAccountNumber, maskAccountNumber } from "@/lib/encryption";
 import { capitalizeWords } from "@/lib/utils";
 
 async function sessionFrom(request: NextRequest) {
@@ -27,6 +28,51 @@ const updateLinkedAccountSchema = z.object({
   razorpayAccountId: z.string().trim().optional().nullable(),
   isDefault: z.boolean().optional(),
 });
+
+export async function GET(
+  request: NextRequest,
+  { params }: { params: Promise<{ id: string }> },
+) {
+  try {
+    const session = await sessionFrom(request);
+    if (!session) return NextResponse.json({ error: "Sign-in required." }, { status: 401 });
+
+    const { id } = await params;
+    const accountId = Number(id);
+    if (!accountId || isNaN(accountId)) {
+      return NextResponse.json({ error: "Invalid account ID." }, { status: 400 });
+    }
+
+    const existing = await db.userLinkedAccount.findFirst({
+      where: { id: accountId, userId: session.userId },
+    });
+    if (!existing) {
+      return NextResponse.json({ error: "Account not found." }, { status: 404 });
+    }
+
+    const decrypted = existing.accountNumber
+      ? decryptAccountNumber(existing.accountNumber, { silent: true })
+      : "";
+    const requiresReentry =
+      existing.accountType === "BANK" && (!existing.accountNumber || !decrypted);
+
+    return NextResponse.json(
+      {
+        account: {
+          ...existing,
+          accountHolder: existing.accountHolder ? capitalizeWords(existing.accountHolder) : null,
+          bankName: existing.bankName ? capitalizeWords(existing.bankName) : null,
+          accountNumber: decrypted || null,
+          requiresReentry,
+        },
+      },
+      { headers: { "Cache-Control": "no-store" } },
+    );
+  } catch (error) {
+    console.error("GET /api/v1/linked-accounts/[id] error:", error);
+    return NextResponse.json({ error: "Failed to load account details." }, { status: 500 });
+  }
+}
 
 export async function DELETE(
   request: NextRequest,
@@ -177,9 +223,22 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
         last4 = enc.last4;
       }
       const ifsc = ifscCode || existing.ifscCode;
-      if (!ifsc || ifsc.length !== 11) {
+      const ifscValidation = validateIfsc(ifsc || "");
+      if (!ifscValidation.valid) {
         return NextResponse.json(
-          { error: "Please enter a valid 11-character IFSC code." },
+          { error: ifscValidation.message ?? "Please enter a valid 11-character IFSC code." },
+          { status: 400 },
+        );
+      }
+      if (
+        (!accountNumber || !accountNumber.trim()) &&
+        (!existing.accountNumber || !decryptAccountNumber(existing.accountNumber, { silent: true }))
+      ) {
+        return NextResponse.json(
+          {
+            error:
+              "Saved bank account number requires re-verification. Please enter your account number and confirm it.",
+          },
           { status: 400 },
         );
       }
@@ -223,13 +282,6 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
         );
       }
       last4 = rzpId.slice(-4);
-    }
-
-    if (isDefault) {
-      await db.userLinkedAccount.updateMany({
-        where: { userId: session.userId, isDefault: true },
-        data: { isDefault: false },
-      });
     }
 
     let razorpayFundAccountId: string | null = existing.razorpayFundAccountId;
@@ -278,21 +330,30 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
       console.warn("Auto-update RazorpayX fund account error:", err);
     }
 
-    const updated = await db.userLinkedAccount.update({
-      where: { id: accountId },
-      data: {
-        accountType,
-        accountHolder: accountHolder !== undefined ? (accountHolder ? capitalizeWords(accountHolder) : null) : existing.accountHolder,
-        accountNumber: storedAccountNumber,
-        last4,
-        ifscCode: ifscCode !== undefined ? ifscCode : existing.ifscCode,
-        bankName: bankName !== undefined ? (bankName ? capitalizeWords(bankName) : null) : existing.bankName,
-        upiId: upiId !== undefined ? upiId : existing.upiId,
-        cardBank: cardBank !== undefined ? (cardBank ? capitalizeWords(cardBank) : null) : existing.cardBank,
-        razorpayAccountId: razorpayAccountId !== undefined ? razorpayAccountId : existing.razorpayAccountId,
-        razorpayFundAccountId,
-        isDefault: isDefault !== undefined ? isDefault : existing.isDefault,
-      },
+    const updated = await db.$transaction(async (tx) => {
+      if (isDefault) {
+        await tx.userLinkedAccount.updateMany({
+          where: { userId: session.userId, isDefault: true, id: { not: accountId } },
+          data: { isDefault: false },
+        });
+      }
+
+      return tx.userLinkedAccount.update({
+        where: { id: accountId },
+        data: {
+          accountType,
+          accountHolder: accountHolder !== undefined ? (accountHolder ? capitalizeWords(accountHolder) : null) : existing.accountHolder,
+          accountNumber: storedAccountNumber,
+          last4,
+          ifscCode: ifscCode !== undefined ? ifscCode : existing.ifscCode,
+          bankName: bankName !== undefined ? (bankName ? capitalizeWords(bankName) : null) : existing.bankName,
+          upiId: upiId !== undefined ? upiId : existing.upiId,
+          cardBank: cardBank !== undefined ? (cardBank ? capitalizeWords(cardBank) : null) : existing.cardBank,
+          razorpayAccountId: razorpayAccountId !== undefined ? razorpayAccountId : existing.razorpayAccountId,
+          razorpayFundAccountId,
+          isDefault: isDefault !== undefined ? isDefault : existing.isDefault,
+        },
+      });
     });
 
     return NextResponse.json({
@@ -301,6 +362,9 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
         accountHolder: updated.accountHolder ? capitalizeWords(updated.accountHolder) : null,
         bankName: updated.bankName ? capitalizeWords(updated.bankName) : null,
         accountNumber: maskAccountNumber(last4),
+        requiresReentry:
+          updated.accountType === "BANK" &&
+          (!updated.accountNumber || !decryptAccountNumber(updated.accountNumber, { silent: true })),
       },
       success: true,
     });

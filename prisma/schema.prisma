@@ -9,25 +9,30 @@ datasource db {
 }
 
 model CmsPage {
-  id              Int           @id @default(autoincrement())
+  id              Int              @id @default(autoincrement())
   title           String
-  slug            String        @unique
-  content         String        @default("")
-  metaTitle       String        @default("") @map("meta_title")
-  metaDescription String        @default("") @map("meta_description")
-  status          CmsPageStatus @default(DRAFT)
-  pageKey         String        @default("") @map("page_key")
-  sections        String        @default("{}")
-  keywords        String        @default("")
-  ogTitle         String        @default("") @map("og_title")
-  ogDescription   String        @default("") @map("og_description")
-  ogImage         String        @default("") @map("og_image")
-  canonicalUrl    String        @default("") @map("canonical_url")
-  createdAt       DateTime      @map("created_at")
-  updatedAt       DateTime      @map("updated_at")
+  slug            String           @unique
+  content         String           @default("")
+  metaTitle       String           @default("") @map("meta_title")
+  metaDescription String           @default("") @map("meta_description")
+  status          CmsPageStatus    @default(PUBLISHED)
+  pageKey         String           @default("") @map("page_key")
+  sections        String           @default("{}")
+  payload         Json?            @map("payload")
+  isCustom        Boolean          @default(false) @map("is_custom")
+  keywords        String           @default("")
+  ogTitle         String           @default("") @map("og_title")
+  ogDescription   String           @default("") @map("og_description")
+  ogImage         String           @default("") @map("og_image")
+  canonicalUrl    String           @default("") @map("canonical_url")
+  updatedBy       Int?             @map("updated_by")
+  createdAt       DateTime         @default(now()) @map("created_at")
+  updatedAt       DateTime         @updatedAt @map("updated_at")
+  versions        CmsPageVersion[]
 
   @@index([slug])
   @@index([status])
+  @@index([isCustom])
   @@map("cms_pages")
 }
 
@@ -36,8 +41,10 @@ model CmsPageVersion {
   pageId    Int      @map("page_id")
   versionNo Int      @map("version_no")
   content   String
+  payload   Json?    @map("payload")
   createdBy Int?     @map("created_by")
-  createdAt DateTime @map("created_at")
+  createdAt DateTime @default(now()) @map("created_at")
+  page      CmsPage  @relation(fields: [pageId], references: [id], onDelete: Cascade)
 
   @@unique([pageId, versionNo])
   @@index([pageId])

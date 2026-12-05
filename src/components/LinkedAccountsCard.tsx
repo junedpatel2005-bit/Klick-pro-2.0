@@ -1,8 +1,9 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
   Dialog,
@@ -62,6 +63,7 @@ export type LinkedAccount = {
   razorpayAccountId: string | null;
   razorpayFundAccountId?: string | null;
   isDefault: boolean;
+  requiresReentry?: boolean;
   createdAt: string;
 };
 
@@ -75,11 +77,23 @@ export function LinkedAccountsCard({
   className?: string;
 }) {
   const [accounts, setAccounts] = useState<LinkedAccount[]>([]);
+  const accountsRef = useRef<LinkedAccount[]>([]);
+  useEffect(() => {
+    accountsRef.current = accounts;
+  }, [accounts]);
   const [loading, setLoading] = useState(true);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [actionBusyId, setActionBusyId] = useState<number | null>(null);
+  const [pendingDeleteId, setPendingDeleteId] = useState<number | null>(null);
   const [editingId, setEditingId] = useState<number | null>(null);
+  const editingIdRef = useRef<number | null>(null);
+  useEffect(() => {
+    editingIdRef.current = editingId;
+  }, [editingId]);
+  const [editingRequiresReentry, setEditingRequiresReentry] = useState(false);
+  const [loadingAccountNumber, setLoadingAccountNumber] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
 
   // Form State
   const [accountType, setAccountType] = useState<"BANK" | "UPI" | "RAZORPAY">("BANK");
@@ -124,7 +138,7 @@ export function LinkedAccountsCard({
 
   const fetchAccounts = async () => {
     try {
-      const res = await fetch("/api/v1/linked-accounts");
+      const res = await fetch("/api/v1/linked-accounts", { cache: "no-store" });
       const data = await res.json().catch(() => null);
       if (res.ok && data) {
         setAccounts(data.accounts || []);
@@ -135,6 +149,8 @@ export function LinkedAccountsCard({
       setLoading(false);
     }
   };
+
+  const handleEditRef = useRef<(acc: LinkedAccount) => void>(() => {});
 
   useEffect(() => {
     void fetchAccounts();
@@ -148,14 +164,41 @@ export function LinkedAccountsCard({
       setDialogOpen(true);
     };
 
+    const handleEditEvent = (e: Event) => {
+      const customEvent = e as CustomEvent<{
+        accountId?: number;
+        type?: "BANK" | "UPI" | "RAZORPAY";
+      }>;
+      const targetId = customEvent.detail?.accountId;
+      const match =
+        targetId != null
+          ? accountsRef.current.find((a) => Number(a.id) === Number(targetId))
+          : undefined;
+      if (match) {
+        handleEditRef.current(match);
+        return;
+      }
+      resetForm();
+      if (customEvent.detail?.type) {
+        setAccountType(customEvent.detail.type);
+      }
+      setDialogOpen(true);
+    };
+
     window.addEventListener("klickpro:open-link-account", handleOpenEvent);
+    window.addEventListener("klickpro:edit-linked-account", handleEditEvent);
     return () => {
       window.removeEventListener("klickpro:open-link-account", handleOpenEvent);
+      window.removeEventListener("klickpro:edit-linked-account", handleEditEvent);
     };
   }, []);
 
   const resetForm = () => {
     setEditingId(null);
+    editingIdRef.current = null;
+    setEditingRequiresReentry(false);
+    setLoadingAccountNumber(false);
+    setFormError(null);
     setAccountHolder("");
     setAccountNumber("");
     setConfirmAccountNumber("");
@@ -263,6 +306,10 @@ export function LinkedAccountsCard({
 
   const handleEdit = (acc: LinkedAccount) => {
     setEditingId(acc.id);
+    editingIdRef.current = acc.id;
+    setEditingRequiresReentry(Boolean(acc.requiresReentry));
+    setLoadingAccountNumber(false);
+    setFormError(null);
     const targetType = acc.accountType === "CARD" ? "BANK" : acc.accountType;
     setAccountType(targetType);
     setAccountHolder(acc.accountHolder || "");
@@ -302,7 +349,32 @@ export function LinkedAccountsCard({
       void handleLookupIfsc(acc.ifscCode, true);
     }
     setDialogOpen(true);
+
+    if (targetType === "BANK") {
+      setLoadingAccountNumber(true);
+      void fetch(`/api/v1/linked-accounts/${acc.id}`, { cache: "no-store" })
+        .then((res) => (res.ok ? res.json().catch(() => null) : null))
+        .then((data: { account?: { accountNumber?: string | null; requiresReentry?: boolean } } | null) => {
+          if (editingIdRef.current !== acc.id) return;
+          if (data?.account) {
+            setEditingRequiresReentry(Boolean(data.account.requiresReentry));
+            const rawDigits = (data.account.accountNumber || "").replace(/\D/g, "");
+            if (rawDigits) {
+              setAccountNumber(rawDigits);
+              setConfirmAccountNumber(rawDigits);
+              validateAccountNumberLive(rawDigits, acc.bankName || "", acc.ifscCode || "");
+            }
+          }
+        })
+        .catch(() => undefined)
+        .finally(() => {
+          if (editingIdRef.current === acc.id) {
+            setLoadingAccountNumber(false);
+          }
+        });
+    }
   };
+  handleEditRef.current = handleEdit;
 
   const handleLookupIfsc = async (code: string, silent = false) => {
     const clean = normalizeIfsc(code);
@@ -383,6 +455,7 @@ export function LinkedAccountsCard({
     setEditingId(null);
     setDialogOpen(true);
   };
+  handleEditRef.current = handleEdit;
 
   const handleSaveAccount = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -390,6 +463,7 @@ export function LinkedAccountsCard({
     let hasErrors = false;
 
     // Reset inline errors prior to check
+    setFormError(null);
     setBankNameError(null);
     setAccountNumberError(null);
     setConfirmAccountNumberError(null);
@@ -405,13 +479,20 @@ export function LinkedAccountsCard({
         hasErrors = true;
       }
 
-      if (!ifscCode || ifscCode.trim().length !== 11) {
-        setIfscErrorInline("IFSC Code must be exactly 11 characters (e.g. SBIN0000488).");
+      const cleanIfsc = ifscCode.trim().toUpperCase();
+      if (!cleanIfsc || !/^[A-Z]{4}0[A-Z0-9]{6}$/.test(cleanIfsc)) {
+        setIfscErrorInline(
+          "Please enter a valid 11-character IFSC code (4 letters, 0, then 6 characters — e.g. BARB0IKHARX).",
+        );
         hasErrors = true;
       }
 
-      if (!editingId && !accountNumber) {
-        setAccountNumberError("Account number is required.");
+      if ((!editingId || editingRequiresReentry) && !accountNumber) {
+        setAccountNumberError(
+          editingRequiresReentry
+            ? "Please re-enter your bank account number to verify this saved account."
+            : "Account number is required.",
+        );
         hasErrors = true;
       } else if (accountNumber) {
         const accValidation = validateBankSpecificAccountNumber(accountNumber, bankName, ifscCode);
@@ -421,7 +502,7 @@ export function LinkedAccountsCard({
         }
       }
 
-      if (!editingId && !confirmAccountNumber) {
+      if ((!editingId || editingRequiresReentry) && !confirmAccountNumber) {
         setConfirmAccountNumberError("Please confirm your account number.");
         hasErrors = true;
       } else if (accountNumber && accountNumber !== confirmAccountNumber) {
@@ -488,15 +569,21 @@ export function LinkedAccountsCard({
         window.dispatchEvent(new CustomEvent("servio:linked-accounts-updated"));
       }
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Error saving account.");
+      const msg = err instanceof Error ? err.message : "Error saving account.";
+      setFormError(msg);
+      toast.error(msg);
     } finally {
       setSaving(false);
     }
   };
 
-  const handleDelete = async (id: number) => {
-    if (!confirm("Are you sure you want to remove this linked account?")) return;
+  const handleDelete = (id: number) => {
+    setPendingDeleteId(id);
+  };
 
+  const confirmDeleteAccount = async () => {
+    if (pendingDeleteId === null) return;
+    const id = pendingDeleteId;
     setActionBusyId(id);
     try {
       const res = await fetch(`/api/v1/linked-accounts/${id}`, {
@@ -652,6 +739,12 @@ export function LinkedAccountsCard({
                             Default
                           </span>
                         )}
+                        {acc.requiresReentry && (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/10 px-2 py-0.5 text-[10px] font-bold text-amber-700 dark:text-amber-400 border border-amber-500/25">
+                            <AlertCircle className="h-2.5 w-2.5" />
+                            Re-enter A/C
+                          </span>
+                        )}
                       </div>
                       {subText && (
                         <p className="text-[11px] text-muted-foreground truncate">{subText}</p>
@@ -724,27 +817,30 @@ export function LinkedAccountsCard({
           if (!open) resetForm();
         }}
       >
-        <DialogContent className="max-w-md">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2">
-              {editingId ? (
-                <Pencil className="h-5 w-5 text-primary" />
-              ) : (
-                <Plus className="h-5 w-5 text-primary" />
-              )}
-              {editingId
-                ? `Edit ${accountType === "BANK" ? "Bank Account" : accountType === "UPI" ? "UPI ID" : "Razorpay Account"}`
-                : "Link Payout & Settlement Account"}
-            </DialogTitle>
-            <DialogDescription className="text-xs">
-              {editingId
-                ? "Modify your account details below. Payouts will immediately use the updated details."
-                : "Save your account details once. You can use it across the platform with 1-click on the Earnings page."}
-            </DialogDescription>
-          </DialogHeader>
+        <DialogContent className="max-w-md flex flex-col max-h-[calc(100dvh-2rem)] overflow-hidden p-0 gap-0">
+          <div className="px-5 pt-5 pb-3 pr-12 border-b border-border/60 shrink-0">
+            <DialogHeader>
+              <DialogTitle className="flex items-center gap-2">
+                {editingId ? (
+                  <Pencil className="h-5 w-5 text-primary" />
+                ) : (
+                  <Plus className="h-5 w-5 text-primary" />
+                )}
+                {editingId
+                  ? `Edit ${accountType === "BANK" ? "Bank Account" : accountType === "UPI" ? "UPI ID" : "Razorpay Account"}`
+                  : "Link Payout & Settlement Account"}
+              </DialogTitle>
+              <DialogDescription className="text-xs">
+                {editingId
+                  ? "Modify your account details below. Payouts will immediately use the updated details."
+                  : "Save your account details once. You can use it across the platform with 1-click on the Earnings page."}
+              </DialogDescription>
+            </DialogHeader>
+          </div>
 
+          <div className="overflow-y-auto flex-1 min-h-0 px-5 py-4 space-y-3">
           {/* Account Type Selector */}
-          <div className="grid grid-cols-3 gap-1.5 pt-1">
+          <div className="grid grid-cols-3 gap-1.5">
             <button
               type="button"
               onClick={() => setAccountType("BANK")}
@@ -783,7 +879,21 @@ export function LinkedAccountsCard({
             </button>
           </div>
 
-          <form onSubmit={handleSaveAccount} noValidate className="space-y-3.5 pt-2">
+          <form onSubmit={handleSaveAccount} noValidate className="space-y-3.5 pt-1">
+            {formError && (
+              <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-2.5 text-xs font-medium text-rose-700 dark:text-rose-300 flex items-start gap-2">
+                <AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-rose-600" />
+                <span>{formError}</span>
+              </div>
+            )}
+            {editingRequiresReentry && accountType === "BANK" && (
+              <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-2.5 text-[11px] font-medium text-amber-800 dark:text-amber-300 flex items-start gap-2">
+                <AlertCircle className="h-4 w-4 shrink-0 mt-0.5 text-amber-600" />
+                <span>
+                  This saved bank account requires re-verification. Please enter and confirm your full account number before saving.
+                </span>
+              </div>
+            )}
             {/* BANK FORM */}
             {accountType === "BANK" && (
               <>
@@ -907,7 +1017,11 @@ export function LinkedAccountsCard({
                         }
                       }}
                       onBlur={handleAccountNumberBlur}
-                      placeholder={editingId ? "Leave empty to keep existing, or enter new" : "e.g. 1029 3847 5612"}
+                      placeholder={
+                        loadingAccountNumber
+                          ? "Loading saved A/C…"
+                          : "e.g. 1029 3847 5612"
+                      }
                       className={`text-xs font-mono transition-colors ${
                         accountNumberError
                           ? "border-rose-500 focus-visible:ring-rose-500/20 text-rose-600"
@@ -938,7 +1052,11 @@ export function LinkedAccountsCard({
                         handleConfirmChange(val);
                       }}
                       onBlur={handleConfirmBlur}
-                      placeholder={editingId ? "Leave empty or re-enter new" : "Re-enter number"}
+                      placeholder={
+                        loadingAccountNumber
+                          ? "Loading…"
+                          : "Re-enter number"
+                      }
                       className={`text-xs font-mono transition-colors ${
                         confirmAccountNumberError
                           ? "border-rose-500 focus-visible:ring-rose-500/20 text-rose-600"
@@ -1171,6 +1289,7 @@ export function LinkedAccountsCard({
               </Button>
             </div>
           </form>
+          </div>
 
           {/* IfscFinderDialog rendered outside form to prevent event bubbling */}
           <IfscFinderDialog
@@ -1193,6 +1312,17 @@ export function LinkedAccountsCard({
           />
         </DialogContent>
       </Dialog>
+
+      <ConfirmDialog
+        open={pendingDeleteId !== null}
+        onOpenChange={(open) => !open && setPendingDeleteId(null)}
+        title="Remove Linked Account?"
+        description="Are you sure you want to remove this linked account?"
+        confirmLabel="Remove Account"
+        variant="destructive"
+        loading={actionBusyId !== null}
+        onConfirm={confirmDeleteAccount}
+      />
     </Card>
   );
 }

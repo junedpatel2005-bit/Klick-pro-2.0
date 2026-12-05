@@ -1,34 +1,11 @@
 import "server-only";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
-import path from "node:path";
 import { db } from "@/lib/db";
 
-const textsFile = path.resolve(process.cwd(), "data", "cms-page-texts.json");
-
-type AllPageTextsFile = Record<string, Record<string, string>>;
-
-async function readTextsFile(): Promise<AllPageTextsFile> {
-  try {
-    const raw = await readFile(textsFile, "utf8");
-    const parsed = JSON.parse(raw);
-    return parsed && typeof parsed === "object" ? (parsed as AllPageTextsFile) : {};
-  } catch {
-    return {};
-  }
-}
-
-async function writeTextsFile(data: AllPageTextsFile): Promise<void> {
-  await mkdir(path.dirname(textsFile), { recursive: true });
-  await writeFile(textsFile, JSON.stringify(data, null, 2) + "\n", "utf8");
-}
-
 /**
- * Loads saved full-page text overrides for a given CMS page slug.
- * Reads from PostgreSQL page_text_overrides and merges with JSON fallback.
+ * Loads saved full-page text overrides for a given CMS page slug from PostgreSQL.
  */
 export async function readPageTexts(pagePath: string): Promise<Record<string, string>> {
-  const fileData = await readTextsFile();
-  const base: Record<string, string> = { ...(fileData[pagePath] ?? {}) };
+  const base: Record<string, string> = {};
 
   try {
     const rows = await db.pageTextOverride.findMany({
@@ -38,16 +15,16 @@ export async function readPageTexts(pagePath: string): Promise<Record<string, st
     for (const row of rows) {
       base[row.elementKey] = row.text;
     }
-  } catch {
-    // Fall back gracefully to JSON file if DB is temporarily unavailable
+  } catch (err) {
+    console.warn(`[CMS] Failed to read page_text_overrides for "${pagePath}":`, err);
   }
 
   return base;
 }
 
 /**
- * Persists full-page text overrides for a given CMS page slug
- * to both PostgreSQL (page_text_overrides) and JSON backup.
+ * Atomically syncs full-page text overrides for a given CMS page slug in PostgreSQL
+ * (deletes removed keys and upserts all current entries).
  */
 export async function writePageTexts(
   pagePath: string,
@@ -60,26 +37,26 @@ export async function writePageTexts(
     }
   }
 
-  const fileData = await readTextsFile();
-  fileData[pagePath] = cleanTexts;
-  await writeTextsFile(fileData);
+  const entries = Object.entries(cleanTexts);
+  const keys = entries.map(([elementKey]) => elementKey);
+  const now = new Date();
 
-  try {
-    const entries = Object.entries(cleanTexts);
-    if (entries.length === 0) return;
+  await db.$transaction(async (tx) => {
+    await tx.pageTextOverride.deleteMany({
+      where:
+        keys.length > 0
+          ? { pagePath, elementKey: { notIn: keys } }
+          : { pagePath },
+    });
 
-    await db.$transaction(
-      entries.map(([elementKey, text]) =>
-        db.pageTextOverride.upsert({
-          where: {
-            pagePath_elementKey: { pagePath, elementKey },
-          },
-          create: { pagePath, elementKey, text, updatedAt: new Date() },
-          update: { text, updatedAt: new Date() },
-        }),
-      ),
-    );
-  } catch (err) {
-    console.warn(`[CMS] Failed to sync page_text_overrides for "${pagePath}" to DB:`, err);
-  }
+    for (const [elementKey, text] of entries) {
+      await tx.pageTextOverride.upsert({
+        where: {
+          pagePath_elementKey: { pagePath, elementKey },
+        },
+        create: { pagePath, elementKey, text, updatedAt: now },
+        update: { text, updatedAt: now },
+      });
+    }
+  });
 }

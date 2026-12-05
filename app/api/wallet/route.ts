@@ -300,6 +300,7 @@ export async function POST(request: NextRequest) {
       destinationType: z.enum(["BANK", "UPI"]).default("BANK"),
       destinationLabel: z.string().trim().min(2).max(1000),
       saveDetails: z.boolean().optional().default(false),
+      linkedAccountId: z.number().int().positive().optional(),
       accountHolder: z.string().trim().optional(),
       accountNumber: z.string().trim().optional(),
       ifscCode: z.string().trim().optional(),
@@ -369,16 +370,41 @@ export async function POST(request: NextRequest) {
 
   // If bank account is masked or already encrypted from saved details, resolve from user's linked accounts
   if (destinationType === "BANK" && (accountNumber.includes("•") || !accountNumber || accountNumber.startsWith("enc:v1:"))) {
-    const linked = await db.userLinkedAccount.findFirst({
-      where: {
-        userId: session.userId,
-        accountType: "BANK",
-        ...(ifsc ? { ifscCode: ifsc } : {}),
-      },
-      orderBy: { isDefault: "desc" },
-    });
-    if (linked && linked.accountNumber) {
-      accountNumber = decryptAccountNumber(linked.accountNumber);
+    const trailingDigitsMatch = accountNumber.replace(/\s+/g, "").match(/(\d{4})$/);
+    const extractedLast4 = trailingDigitsMatch ? trailingDigitsMatch[1] : undefined;
+
+    const linked = parsed.data.linkedAccountId
+      ? await db.userLinkedAccount.findFirst({
+          where: {
+            id: parsed.data.linkedAccountId,
+            userId: session.userId,
+            accountType: "BANK",
+          },
+        })
+      : await db.userLinkedAccount.findFirst({
+          where: {
+            userId: session.userId,
+            accountType: "BANK",
+            ...(ifsc ? { ifscCode: ifsc } : {}),
+            ...(extractedLast4 ? { last4: extractedLast4 } : {}),
+          },
+          orderBy: { isDefault: "desc" },
+        });
+
+    if (linked) {
+      const decrypted = linked.accountNumber
+        ? decryptAccountNumber(linked.accountNumber, { silent: true })
+        : "";
+      if (!decrypted) {
+        return NextResponse.json(
+          {
+            error:
+              "Your saved bank account details need to be re-verified. Please open Saved Bank & UPI Accounts, edit this account, and re-enter your account number.",
+          },
+          { status: 400 },
+        );
+      }
+      accountNumber = decrypted;
     }
   }
 

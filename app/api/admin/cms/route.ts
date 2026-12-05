@@ -2,25 +2,37 @@ import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { NextResponse } from "next/server";
 import { sessionCookie, verifySession } from "@/lib/auth";
+import { listCmsPageVersions, restoreCmsPageVersion } from "@/lib/cms-db";
 import {
   getAllCmsPages,
   getCmsPage,
   saveCmsPage,
   createCustomCmsPage,
   deleteCustomCmsPage,
+  normalizeSlug,
   type CmsPageData,
 } from "@/lib/cms-unified";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-async function requireAdmin() {
+async function requireAdmin(): Promise<{ userId: number } | null> {
   const token = (await cookies()).get(sessionCookie)?.value;
-  if (!token) return false;
+  if (!token) return null;
   try {
-    return (await verifySession(token)).role === "ADMIN";
+    const session = await verifySession(token);
+    return session.role === "ADMIN" ? { userId: session.userId } : null;
   } catch {
-    return false;
+    return null;
+  }
+}
+
+function revalidateCmsPaths(slug: string) {
+  try {
+    revalidatePath(slug === "home" || slug === "guest-home" ? "/" : `/${slug}`);
+    revalidatePath(`/p/${slug}`);
+  } catch {
+    // ignore revalidation errors in non-Next contexts
   }
 }
 
@@ -39,6 +51,12 @@ export async function GET(request: Request) {
       return NextResponse.json({ pages });
     }
 
+    if (action === "versions") {
+      const slug = normalizeSlug(page || "home");
+      const versions = await listCmsPageVersions(slug);
+      return NextResponse.json({ slug, versions });
+    }
+
     const pageData = await getCmsPage(page || "home");
     return NextResponse.json(pageData);
   } catch (err) {
@@ -48,7 +66,8 @@ export async function GET(request: Request) {
 }
 
 export async function PUT(request: Request) {
-  if (!(await requireAdmin())) {
+  const admin = await requireAdmin();
+  if (!admin) {
     return NextResponse.json({ error: "Administrator access required." }, { status: 401 });
   }
 
@@ -78,7 +97,10 @@ export async function PUT(request: Request) {
         slug: rawPage,
         title: rawPage.charAt(0).toUpperCase() + rawPage.slice(1).replace(/-/g, " "),
         hero: {
-          eyebrow: (content.hero as Record<string, string>)?.eyebrow || (content.hero as Record<string, string>)?.label || "",
+          eyebrow:
+            (content.hero as Record<string, string>)?.eyebrow ||
+            (content.hero as Record<string, string>)?.label ||
+            "",
           title: (content.hero as Record<string, string>)?.title || "",
           description: (content.hero as Record<string, string>)?.description || "",
           primaryCta: (content.hero as Record<string, string>)?.primaryCta,
@@ -96,15 +118,8 @@ export async function PUT(request: Request) {
       return NextResponse.json({ error: "Unrecognized CMS payload structure." }, { status: 400 });
     }
 
-    await saveCmsPage(pageData);
-    try {
-      revalidatePath(
-        pageData.slug === "home" || pageData.slug === "guest-home" ? "/" : `/${pageData.slug}`,
-      );
-      revalidatePath(`/p/${pageData.slug}`);
-    } catch {
-      // ignore revalidation errors in non-Next contexts
-    }
+    await saveCmsPage(pageData, admin.userId);
+    revalidateCmsPaths(normalizeSlug(pageData.slug));
     return NextResponse.json({ success: true, page: pageData.slug });
   } catch (err) {
     console.error("Failed to save CMS content:", err);
@@ -113,26 +128,48 @@ export async function PUT(request: Request) {
 }
 
 export async function POST(request: Request) {
-  if (!(await requireAdmin())) {
+  const admin = await requireAdmin();
+  if (!admin) {
     return NextResponse.json({ error: "Administrator access required." }, { status: 401 });
   }
 
   try {
-    const body = (await request.json().catch(() => null)) as { title?: string; slug?: string } | null;
+    const body = (await request.json().catch(() => null)) as {
+      action?: string;
+      title?: string;
+      slug?: string;
+      versionNo?: number;
+    } | null;
+
+    if (body?.action === "restore") {
+      if (!body.slug || !Number.isInteger(body.versionNo) || Number(body.versionNo) < 1) {
+        return NextResponse.json(
+          { error: "Valid page slug and versionNo are required." },
+          { status: 400 },
+        );
+      }
+      const cleanSlug = normalizeSlug(body.slug);
+      await restoreCmsPageVersion(cleanSlug, Number(body.versionNo), admin.userId);
+      revalidateCmsPaths(cleanSlug);
+      return NextResponse.json({ success: true, slug: cleanSlug, restoredVersion: body.versionNo });
+    }
+
     if (!body?.title || !body?.slug) {
       return NextResponse.json({ error: "Title and slug are required." }, { status: 400 });
     }
 
-    const created = await createCustomCmsPage(body.title, body.slug);
+    const created = await createCustomCmsPage(body.title, body.slug, admin.userId);
+    revalidateCmsPaths(created.slug);
     return NextResponse.json({ success: true, page: created });
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : "Unable to create custom page.";
+    const message = err instanceof Error ? err.message : "Unable to process CMS request.";
     return NextResponse.json({ error: message }, { status: 400 });
   }
 }
 
 export async function DELETE(request: Request) {
-  if (!(await requireAdmin())) {
+  const admin = await requireAdmin();
+  if (!admin) {
     return NextResponse.json({ error: "Administrator access required." }, { status: 401 });
   }
 
@@ -143,7 +180,8 @@ export async function DELETE(request: Request) {
       return NextResponse.json({ error: "Slug is required." }, { status: 400 });
     }
 
-    await deleteCustomCmsPage(slug);
+    await deleteCustomCmsPage(slug, admin.userId);
+    revalidateCmsPaths(normalizeSlug(slug));
     return NextResponse.json({ success: true, slug });
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : "Unable to delete page.";

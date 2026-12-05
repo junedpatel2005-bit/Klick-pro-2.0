@@ -136,11 +136,6 @@ export function ClientAccountMenu({ initialUser }: { initialUser?: AccountUser |
         {isClient ? (
           <>
             <DropdownMenuItem asChild>
-              <Link href="/" prefetch={false}>
-                Website Home
-              </Link>
-            </DropdownMenuItem>
-            <DropdownMenuItem asChild>
               <Link href="/dashboard" prefetch={false}>
                 Dashboard
               </Link>
@@ -163,11 +158,6 @@ export function ClientAccountMenu({ initialUser }: { initialUser?: AccountUser |
           </>
         ) : isProfessional ? (
           <>
-            <DropdownMenuItem asChild>
-              <Link href="/professional-home" prefetch={false}>
-                Website Home
-              </Link>
-            </DropdownMenuItem>
             <DropdownMenuItem asChild>
               <Link href="/professional-profile?from=dashboard" prefetch={false}>
                 Professional Profile

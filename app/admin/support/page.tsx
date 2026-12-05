@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { AdminPagination } from "@/components/admin/AdminPagination";
 import { capitalizeFirst, capitalizeWords } from "@/lib/utils";
 
@@ -53,6 +54,13 @@ export default function AdminSupportPage() {
   const [saving, setSaving] = useState(false);
   const [loading, setLoading] = useState(true);
   const [seeding, setSeeding] = useState(false);
+  const [confirmAction, setConfirmAction] = useState<{
+    title: string;
+    description: string;
+    confirmLabel: string;
+    variant: "default" | "destructive";
+    onConfirm: () => Promise<void>;
+  } | null>(null);
   const [editingId, setEditingId] = useState<number | null>(null);
 
   // Filters & Search
@@ -211,29 +219,46 @@ export default function AdminSupportPage() {
     setStatus("PUBLISHED");
   }
 
-  async function removeFaq(id: number) {
-    if (!confirm("Are you sure you want to delete this FAQ item?")) return;
-    const response = await fetch(`/api/admin/support?id=${id}`, { method: "DELETE" });
-    if (!response.ok) return setMessage("Unable to delete FAQ item.");
-    setFaqs((current) => current.filter((item) => item.id !== id));
-    if (editingId === id) cancelEdit();
-    setMessage("FAQ item deleted.");
+  function removeFaq(id: number) {
+    setConfirmAction({
+      title: "Delete FAQ Item?",
+      description: "Are you sure you want to permanently delete this FAQ item?",
+      confirmLabel: "Delete FAQ",
+      variant: "destructive",
+      onConfirm: async () => {
+        const response = await fetch(`/api/admin/support?id=${id}`, { method: "DELETE" });
+        if (!response.ok) {
+          setMessage("Unable to delete FAQ item.");
+          return;
+        }
+        setFaqs((current) => current.filter((item) => item.id !== id));
+        if (editingId === id) cancelEdit();
+        setMessage("FAQ item deleted.");
+      },
+    });
   }
 
-  async function handleSeedDefaults() {
-    if (!confirm("Do you want to seed the official standard FAQs into the database?")) return;
-    setSeeding(true);
-    try {
-      const res = await fetch("/api/admin/support?action=seed", { method: "POST" });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Failed to seed default FAQs");
-      setMessage(`Seeded ${data.count ?? 19} standard FAQs into the database.`);
-      load();
-    } catch (err: unknown) {
-      setMessage(err instanceof Error ? err.message : "Error seeding FAQs.");
-    } finally {
-      setSeeding(false);
-    }
+  function handleSeedDefaults() {
+    setConfirmAction({
+      title: "Seed Standard FAQs?",
+      description: "Do you want to seed the official standard FAQs into the database?",
+      confirmLabel: "Seed FAQs",
+      variant: "default",
+      onConfirm: async () => {
+        setSeeding(true);
+        try {
+          const res = await fetch("/api/admin/support?action=seed", { method: "POST" });
+          const data = await res.json();
+          if (!res.ok) throw new Error(data.error || "Failed to seed default FAQs");
+          setMessage(`Seeded ${data.count ?? 19} standard FAQs into the database.`);
+          load();
+        } catch (err: unknown) {
+          setMessage(err instanceof Error ? err.message : "Error seeding FAQs.");
+        } finally {
+          setSeeding(false);
+        }
+      },
+    });
   }
 
   async function updateContactStatus(contactId: number, newStatus: "OPEN" | "IN_PROGRESS" | "RESOLVED") {
@@ -252,15 +277,24 @@ export default function AdminSupportPage() {
     }
   }
 
-  async function removeContactRequest(contactId: number) {
-    if (!confirm("Delete this contact message permanently?")) return;
-    try {
-      const res = await fetch(`/api/admin/support?contactId=${contactId}`, { method: "DELETE" });
-      if (!res.ok) throw new Error("Failed to delete contact message");
-      setContactRequests((current) => current.filter((item) => item.id !== contactId));
-    } catch {
-      setMessage("Failed to delete contact message.");
-    }
+  function removeContactRequest(contactId: number) {
+    setConfirmAction({
+      title: "Delete Contact Message?",
+      description: "Delete this contact message permanently? This cannot be undone.",
+      confirmLabel: "Delete Message",
+      variant: "destructive",
+      onConfirm: async () => {
+        try {
+          const res = await fetch(`/api/admin/support?contactId=${contactId}`, {
+            method: "DELETE",
+          });
+          if (!res.ok) throw new Error("Failed to delete contact message");
+          setContactRequests((current) => current.filter((item) => item.id !== contactId));
+        } catch {
+          setMessage("Failed to delete contact message.");
+        }
+      },
+    });
   }
 
   return (
@@ -745,6 +779,20 @@ export default function AdminSupportPage() {
           />
         )}
       </section>
+
+      <ConfirmDialog
+        open={confirmAction !== null}
+        onOpenChange={(open) => !open && setConfirmAction(null)}
+        title={confirmAction?.title ?? ""}
+        description={confirmAction?.description}
+        confirmLabel={confirmAction?.confirmLabel}
+        variant={confirmAction?.variant}
+        onConfirm={async () => {
+          if (confirmAction) {
+            await confirmAction.onConfirm();
+          }
+        }}
+      />
     </div>
   );
 }

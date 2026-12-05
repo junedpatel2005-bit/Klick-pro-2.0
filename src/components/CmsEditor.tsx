@@ -10,6 +10,7 @@ import {
   ExternalLink,
   Eye,
   Globe,
+  History,
   Italic,
   Laptop,
   Layers,
@@ -18,6 +19,7 @@ import {
   ListOrdered,
   Plus,
   RemoveFormatting,
+  RotateCcw,
   Save,
   ShieldCheck,
   Smartphone,
@@ -30,8 +32,10 @@ import {
   Clock,
   Award,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { PromptDialog } from "@/components/ui/prompt-dialog";
 import Landing from "@/routes/index";
 import GuestHome from "@/routes/guest-home";
 import About from "@/routes/about";
@@ -168,6 +172,20 @@ export default function CmsEditor({
   const [addBoxOpen, setAddBoxOpen] = useState(false);
   const [newPageOpen, setNewPageOpen] = useState(false);
   const [seoOpen, setSeoOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [confirmAction, setConfirmAction] = useState<{
+    title: string;
+    description: string;
+    confirmLabel: string;
+    variant: "default" | "destructive";
+    onConfirm: () => Promise<void> | void;
+  } | null>(null);
+  const [versionsLoading, setVersionsLoading] = useState(false);
+  const [restoringVersion, setRestoringVersion] = useState<number | null>(null);
+  const [versions, setVersions] = useState<
+    Array<{ id: number; versionNo: number; createdBy: number | null; createdAt: string; title: string | null }>
+  >([]);
+  const [reloadNonce, setReloadNonce] = useState(0);
 
   // New Page form
   const [newPageTitle, setNewPageTitle] = useState("");
@@ -264,7 +282,7 @@ export default function CmsEditor({
       .catch(() => {
         setStatus("ready");
       });
-  }, [selectedSlug, pagesList]);
+  }, [selectedSlug, pagesList, reloadNonce]);
 
   // Save content to API
   const handleSave = async () => {
@@ -400,22 +418,28 @@ export default function CmsEditor({
   };
 
   // Delete custom dynamic page
-  const handleDeletePage = async () => {
+  const handleDeletePage = () => {
     const activePage = pagesList.find((p) => p.slug === selectedSlug);
     if (!activePage?.isCustom) return;
-    if (!window.confirm(`Are you sure you want to permanently delete "${activePage.title}"?`)) return;
-
-    try {
-      const res = await fetch(`/api/admin/cms?slug=${encodeURIComponent(selectedSlug)}`, {
-        method: "DELETE",
-      });
-      if (!res.ok) throw new Error("Delete failed");
-      toast.success(`Deleted page "${activePage.title}"`);
-      setPagesList((prev) => prev.filter((p) => p.slug !== selectedSlug));
-      setSelectedSlug("home");
-    } catch {
-      toast.error("Failed to delete page.");
-    }
+    setConfirmAction({
+      title: `Delete "${activePage.title}"?`,
+      description: `Are you sure you want to permanently delete "${activePage.title}"? This action cannot be undone.`,
+      confirmLabel: "Delete Page",
+      variant: "destructive",
+      onConfirm: async () => {
+        try {
+          const res = await fetch(`/api/admin/cms?slug=${encodeURIComponent(selectedSlug)}`, {
+            method: "DELETE",
+          });
+          if (!res.ok) throw new Error("Delete failed");
+          toast.success(`Deleted page "${activePage.title}"`);
+          setPagesList((prev) => prev.filter((p) => p.slug !== selectedSlug));
+          setSelectedSlug("home");
+        } catch {
+          toast.error("Failed to delete page.");
+        }
+      },
+    });
   };
 
   const activePage = pagesList.find((p) => p.slug === selectedSlug);
@@ -426,6 +450,59 @@ export default function CmsEditor({
   const handlePageTextChange = (key: string, value: string) => {
     setPageTexts((prev) => ({ ...prev, [key]: value }));
     setDirty(true);
+  };
+
+  const handleOpenHistory = async () => {
+    setHistoryOpen(true);
+    setVersionsLoading(true);
+    try {
+      const res = await fetch(`/api/admin/cms?action=versions&page=${encodeURIComponent(selectedSlug)}`, {
+        cache: "no-store",
+      });
+      if (!res.ok) throw new Error("Failed to load history");
+      const data = (await res.json()) as {
+        versions?: Array<{
+          id: number;
+          versionNo: number;
+          createdBy: number | null;
+          createdAt: string;
+          title: string | null;
+        }>;
+      };
+      setVersions(Array.isArray(data.versions) ? data.versions : []);
+    } catch {
+      toast.error("Unable to load page revision history.");
+    } finally {
+      setVersionsLoading(false);
+    }
+  };
+
+  const handleRestoreVersion = (versionNo: number) => {
+    setConfirmAction({
+      title: `Restore Version #${versionNo}?`,
+      description: `Restore "${activePage?.title || selectedSlug}" to Version #${versionNo}? This will publish that version live.`,
+      confirmLabel: `Restore Version #${versionNo}`,
+      variant: "default",
+      onConfirm: async () => {
+        setRestoringVersion(versionNo);
+        try {
+          const res = await fetch("/api/admin/cms", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ action: "restore", slug: selectedSlug, versionNo }),
+          });
+          if (!res.ok) throw new Error("Restore failed");
+          toast.success(`Restored to Version #${versionNo} and published live.`);
+          setHistoryOpen(false);
+          setDirty(false);
+          setReloadNonce((n) => n + 1);
+        } catch {
+          toast.error("Unable to restore version. Please try again.");
+        } finally {
+          setRestoringVersion(null);
+        }
+      },
+    });
   };
 
   return (
@@ -458,8 +535,20 @@ export default function CmsEditor({
             <select
               value={selectedSlug}
               onChange={(e) => {
-                if (dirty && !window.confirm("You have unsaved changes. Discard and switch page?")) return;
-                setSelectedSlug(e.target.value);
+                const nextSlug = e.target.value;
+                if (dirty) {
+                  setConfirmAction({
+                    title: "Discard Unsaved Changes?",
+                    description: "You have unsaved changes on this page. Discard them and switch pages?",
+                    confirmLabel: "Discard & Switch",
+                    variant: "destructive",
+                    onConfirm: () => {
+                      setSelectedSlug(nextSlug);
+                    },
+                  });
+                  return;
+                }
+                setSelectedSlug(nextSlug);
               }}
               className="h-10 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-bold text-slate-800 shadow-2xs outline-none focus:border-blue-500 focus:bg-white focus:ring-2 focus:ring-blue-100 transition"
             >
@@ -502,6 +591,17 @@ export default function CmsEditor({
           >
             <Globe className="h-4 w-4 text-blue-600" />
             <span>SEO &amp; Meta</span>
+          </button>
+
+          {/* Revision History Modal Trigger */}
+          <button
+            type="button"
+            onClick={() => void handleOpenHistory()}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50 transition shadow-2xs"
+            title="View and restore past database revisions"
+          >
+            <History className="h-4 w-4 text-slate-600" />
+            <span>History</span>
           </button>
 
           {/* View Live on Website */}
@@ -1082,23 +1182,123 @@ export default function CmsEditor({
           </div>
         </DialogContent>
       </Dialog>
+
+      {/* ================= MODAL: REVISION HISTORY ================= */}
+      <Dialog open={historyOpen} onOpenChange={setHistoryOpen}>
+        <DialogContent className="max-w-lg rounded-3xl bg-white p-6 sm:p-8 border-slate-200">
+          <DialogHeader>
+            <DialogTitle className="font-display font-extrabold text-xl text-slate-900">
+              Revision History
+            </DialogTitle>
+            <DialogDescription className="text-xs text-slate-500">
+              Database snapshots saved for {activePage?.title || selectedSlug}. Restore any prior version instantly.
+            </DialogDescription>
+          </DialogHeader>
+
+          <div className="mt-4 max-h-80 space-y-2.5 overflow-y-auto pr-1">
+            {versionsLoading ? (
+              <p className="py-6 text-center text-xs font-medium text-slate-500">
+                Loading saved revisions…
+              </p>
+            ) : versions.length === 0 ? (
+              <p className="py-6 text-center text-xs font-medium text-slate-500">
+                No saved versions recorded for this page yet. Click &quot;Save &amp; Publish&quot; to create the first snapshot.
+              </p>
+            ) : (
+              versions.map((v, idx) => (
+                <div
+                  key={v.id}
+                  className="flex items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-slate-50/70 px-4 py-3"
+                >
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs font-bold text-slate-900">
+                        Version #{v.versionNo}
+                      </span>
+                      {idx === 0 && (
+                        <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
+                          Current
+                        </span>
+                      )}
+                    </div>
+                    <p className="mt-0.5 text-[11px] text-slate-500">
+                      {new Date(v.createdAt).toLocaleString()}
+                      {v.title ? ` · ${v.title}` : ""}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={idx === 0 || restoringVersion !== null}
+                    onClick={() => void handleRestoreVersion(v.versionNo)}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 hover:border-blue-300 hover:text-blue-700 disabled:opacity-40 transition"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" />
+                    <span>{restoringVersion === v.versionNo ? "Restoring…" : "Restore"}</span>
+                  </button>
+                </div>
+              ))
+            )}
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      <ConfirmDialog
+        open={confirmAction !== null}
+        onOpenChange={(open) => !open && setConfirmAction(null)}
+        title={confirmAction?.title ?? ""}
+        description={confirmAction?.description}
+        confirmLabel={confirmAction?.confirmLabel}
+        variant={confirmAction?.variant}
+        onConfirm={async () => {
+          if (confirmAction) {
+            await confirmAction.onConfirm();
+          }
+        }}
+      />
     </div>
   );
 }
 
 {/* ================= RICH FORMATTING TOOLBAR ================= */}
 function RichFormattingToolbar() {
+  const [linkDialogOpen, setLinkDialogOpen] = useState(false);
+  const savedRangeRef = useRef<Range | null>(null);
+
   const exec = (command: string, value: string | undefined = undefined) => {
     document.execCommand(command, false, value);
   };
 
   const insertLink = () => {
-    const url = window.prompt("Enter destination URL (e.g. https://... or /services):");
-    if (url) exec("createLink", url);
+    const selection = window.getSelection();
+    if (selection && selection.rangeCount > 0) {
+      savedRangeRef.current = selection.getRangeAt(0).cloneRange();
+    } else {
+      savedRangeRef.current = null;
+    }
+    setLinkDialogOpen(true);
   };
 
   return (
-    <div className="flex flex-wrap items-center gap-1 text-slate-600">
+    <>
+      <PromptDialog
+        open={linkDialogOpen}
+        onOpenChange={setLinkDialogOpen}
+        title="Insert Hyperlink"
+        description="Enter the destination URL for the selected text."
+        label="Destination URL"
+        placeholder="e.g. https://... or /services"
+        confirmLabel="Insert Link"
+        validate={(val) => (!val ? "Please enter a destination URL." : null)}
+        onSubmit={(url) => {
+          if (savedRangeRef.current) {
+            const selection = window.getSelection();
+            selection?.removeAllRanges();
+            selection?.addRange(savedRangeRef.current);
+          }
+          exec("createLink", url);
+        }}
+      />
+      <div className="flex flex-wrap items-center gap-1 text-slate-600">
       <button
         type="button"
         title="Bold (Ctrl+B)"
@@ -1194,5 +1394,6 @@ function RichFormattingToolbar() {
         <RemoveFormatting className="h-4 w-4 text-rose-500" />
       </button>
     </div>
+    </>
   );
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { toast } from "sonner";
 import { useCallback, useEffect, useMemo, useState, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
@@ -507,7 +508,7 @@ function AdminReportsContent() {
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
     } catch (err: unknown) {
-      alert(err instanceof Error ? err.message : "PDF generation failed. Please try again.");
+      toast.error(err instanceof Error ? err.message : "PDF generation failed. Please try again.");
     } finally {
       setExportingPdf(false);
     }
@@ -557,7 +558,9 @@ function AdminReportsContent() {
       document.body.removeChild(a);
       URL.revokeObjectURL(url);
     } catch (err: unknown) {
-      alert(err instanceof Error ? err.message : "Failed to export dossier in PDF. Please try again.");
+      toast.error(
+        err instanceof Error ? err.message : "Failed to export dossier in PDF. Please try again.",
+      );
     } finally {
       setDownloadingRecordId(null);
     }

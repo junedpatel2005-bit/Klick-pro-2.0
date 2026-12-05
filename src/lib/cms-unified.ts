@@ -1,7 +1,11 @@
 import "server-only";
-import { mkdir, readFile, writeFile } from "node:fs/promises";
-import path from "node:path";
-import { db } from "@/lib/db";
+
+import {
+  deleteCustomCmsPageRecord,
+  getCmsPageRecord,
+  listCustomCmsPages,
+  saveCmsPageRecord,
+} from "@/lib/cms-db";
 import { readCmsContent, writeCmsContent, defaultContent as defaultAbout } from "@/lib/cms-file";
 import {
   readHomeContent,
@@ -97,24 +101,6 @@ export const STANDARD_CMS_PAGES: Array<{ slug: string; title: string; href: stri
   { slug: "professional-home", title: "Professional Home", href: "/professional-home" },
 ];
 
-const customPagesFile = path.resolve(process.cwd(), "data", "cms-custom-pages.json");
-
-async function ensureCustomPagesFile(): Promise<Record<string, CmsPageData>> {
-  await mkdir(path.dirname(customPagesFile), { recursive: true });
-  try {
-    const raw = await readFile(customPagesFile, "utf8");
-    return JSON.parse(raw) as Record<string, CmsPageData>;
-  } catch {
-    await writeFile(customPagesFile, "{}\n", "utf8");
-    return {};
-  }
-}
-
-async function writeCustomPagesFile(pages: Record<string, CmsPageData>) {
-  await mkdir(path.dirname(customPagesFile), { recursive: true });
-  await writeFile(customPagesFile, JSON.stringify(pages, null, 2) + "\n", "utf8");
-}
-
 export function normalizeSlug(rawSlug: string): string {
   let s = rawSlug.trim().toLowerCase();
   s = s.replace(/^\/+/, "").replace(/\/+$/, "");
@@ -129,35 +115,22 @@ export async function getAllCmsPages(): Promise<CmsPageSummary[]> {
     isCustom: false,
   }));
 
-  const customPages = await ensureCustomPagesFile();
-  const customList: CmsPageSummary[] = Object.values(customPages).map((cp) => ({
-    slug: cp.slug,
-    title: cp.title,
-    href: `/p/${cp.slug}`,
-    isCustom: true,
-  }));
+  const dbCustomPages = await listCustomCmsPages();
+  const customList: CmsPageSummary[] = [];
 
-  // Also check database if custom pages exist there
-  try {
-    const dbPages = await db.cmsPage.findMany({
-      select: { slug: true, title: true },
-    });
-    for (const dbp of dbPages) {
-      const cleanSlug = normalizeSlug(dbp.slug);
-      if (
-        !standard.some((s) => s.slug === cleanSlug) &&
-        !customList.some((c) => c.slug === cleanSlug)
-      ) {
-        customList.push({
-          slug: cleanSlug,
-          title: dbp.title || cleanSlug,
-          href: `/p/${cleanSlug}`,
-          isCustom: true,
-        });
-      }
+  for (const dbp of dbCustomPages) {
+    const cleanSlug = normalizeSlug(dbp.slug);
+    if (
+      !standard.some((s) => s.slug === cleanSlug) &&
+      !customList.some((c) => c.slug === cleanSlug)
+    ) {
+      customList.push({
+        slug: cleanSlug,
+        title: dbp.title || cleanSlug,
+        href: `/p/${cleanSlug}`,
+        isCustom: true,
+      });
     }
-  } catch {
-    // Database fallback to JSON
   }
 
   return [...standard, ...customList];
@@ -168,7 +141,7 @@ export async function getCmsPage(slugInput: string): Promise<CmsPageData> {
 
   // 1. HOME PAGE
   if (slug === "home") {
-    const home = await readHomeContent();
+    const [home, dbRecord] = await Promise.all([readHomeContent(), getCmsPageRecord("home")]);
     return {
       slug: "home",
       title: "Home",
@@ -185,7 +158,9 @@ export async function getCmsPage(slugInput: string): Promise<CmsPageData> {
       homeContent: home,
       boxesSection: {
         title: home.whyChooseUsSection?.title || "Platform Capabilities & Features",
-        subtitle: home.whyChooseUsSection?.description || "Everything you need to find, hire, and manage verified professionals.",
+        subtitle:
+          home.whyChooseUsSection?.description ||
+          "Everything you need to find, hire, and manage verified professionals.",
       },
       boxes: (home.features || []).map((f: HomeFeature) => ({
         id: f.id,
@@ -194,20 +169,25 @@ export async function getCmsPage(slugInput: string): Promise<CmsPageData> {
         icon: f.icon,
       })),
       seo: {
-        metaTitle: "Klick-Pro | Verified Professional Marketplace & Milestone Escrow",
+        metaTitle:
+          dbRecord?.metaTitle || "Klick-Pro | Verified Professional Marketplace & Milestone Escrow",
         metaDescription:
+          dbRecord?.metaDescription ||
           "Connect with verified service professionals for residential, commercial, and industrial projects with milestone escrow protection.",
-        keywords: "local services, verified professionals, escrow, home repair, commercial contractors",
+        keywords:
+          dbRecord?.keywords ||
+          "local services, verified professionals, escrow, home repair, commercial contractors",
       },
-      updatedAt: new Date().toISOString(),
+      updatedAt: dbRecord?.updatedAt.toISOString() || new Date().toISOString(),
     };
   }
 
-  // 1B. PROFESSIONAL HOME PAGE (mirrors Client Home UI with Professional data & buttons)
+  // 1B. PROFESSIONAL HOME PAGE
   if (slug === "professional-home") {
-    const [profHome, pageTexts] = await Promise.all([
+    const [profHome, pageTexts, dbRecord] = await Promise.all([
       readProfessionalHomeContent(),
       readPageTexts("professional-home"),
+      getCmsPageRecord("professional-home"),
     ]);
     return {
       slug: "professional-home",
@@ -237,18 +217,23 @@ export async function getCmsPage(slugInput: string): Promise<CmsPageData> {
         icon: f.icon,
       })),
       seo: {
-        metaTitle: "Professional Workspace Home | Klick-Pro",
+        metaTitle: dbRecord?.metaTitle || "Professional Workspace Home | Klick-Pro",
         metaDescription:
+          dbRecord?.metaDescription ||
           "Discover open client requirements, submit quotes, track ongoing projects, and manage your earnings with zero platform deductions.",
-        keywords: "klick-pro, professional home, find jobs, milestone escrow",
+        keywords:
+          dbRecord?.keywords || "klick-pro, professional home, find jobs, milestone escrow",
       },
-      updatedAt: new Date().toISOString(),
+      updatedAt: dbRecord?.updatedAt.toISOString() || new Date().toISOString(),
     };
   }
 
-  // 1C. PRE-LOGIN HOME PAGE (shared overview for Clients & Professionals before login)
+  // 1C. PRE-LOGIN HOME PAGE
   if (slug === "guest-home") {
-    const pageTexts = await readPageTexts("guest-home");
+    const [pageTexts, dbRecord] = await Promise.all([
+      readPageTexts("guest-home"),
+      getCmsPageRecord("guest-home"),
+    ]);
     const heroLabel =
       pageTexts["hero.label"] || "Verified Marketplace · Clients & Professionals";
     const heroTitle =
@@ -282,20 +267,26 @@ export async function getCmsPage(slugInput: string): Promise<CmsPageData> {
       seo: {
         metaTitle:
           pageTexts["__seo.metaTitle"] ||
+          dbRecord?.metaTitle ||
           "Klick-Pro — Trusted Marketplace for Clients & Professionals",
-        metaDescription: pageTexts["__seo.metaDescription"] || heroDescription,
+        metaDescription:
+          pageTexts["__seo.metaDescription"] || dbRecord?.metaDescription || heroDescription,
         keywords:
           pageTexts["__seo.keywords"] ||
+          dbRecord?.keywords ||
           "klick-pro, hire professionals, offer services, milestone escrow, zero commission",
       },
-      updatedAt: new Date().toISOString(),
+      updatedAt: dbRecord?.updatedAt.toISOString() || new Date().toISOString(),
     };
   }
 
   // 2. ABOUT US PAGE
   if (slug === "about") {
-    const about = await readCmsContent().catch(() => defaultAbout);
-    const pageTexts = await readPageTexts("about");
+    const [about, pageTexts, dbRecord] = await Promise.all([
+      readCmsContent().catch(() => defaultAbout),
+      readPageTexts("about"),
+      getCmsPageRecord("about"),
+    ]);
     return {
       slug: "about",
       title: "About Us",
@@ -311,7 +302,8 @@ export async function getCmsPage(slugInput: string): Promise<CmsPageData> {
       },
       boxesSection: {
         title: "Why Clients & Professionals Trust Klick-Pro",
-        subtitle: "Built from the ground up for safety, transparent pricing, and guaranteed milestones.",
+        subtitle:
+          "Built from the ground up for safety, transparent pricing, and guaranteed milestones.",
       },
       boxes: (about.cards || []).map((c) => ({
         id: c.id,
@@ -321,20 +313,27 @@ export async function getCmsPage(slugInput: string): Promise<CmsPageData> {
       })),
       pageTexts,
       seo: {
-        metaTitle: "About Klick-Pro | Mission, Values & Platform Verification",
+        metaTitle:
+          dbRecord?.metaTitle || "About Klick-Pro | Mission, Values & Platform Verification",
         metaDescription:
+          dbRecord?.metaDescription ||
           "Learn how Klick-Pro protects clients and professionals with verified identities and escrow safeguards.",
-        keywords: "about klick-pro, trust, escrow, service guarantee, verified contractors",
+        keywords:
+          dbRecord?.keywords ||
+          "about klick-pro, trust, escrow, service guarantee, verified contractors",
       },
-      updatedAt: about.updatedAt || new Date().toISOString(),
+      updatedAt: about.updatedAt || dbRecord?.updatedAt.toISOString() || new Date().toISOString(),
     };
   }
 
   // 3. MARKETING PAGES
   if (marketingPageIds.includes(slug as MarketingPageId)) {
     const pageId = slug as MarketingPageId;
-    const m = await readMarketingContent(pageId).catch(() => marketingDefaults[pageId]);
-    const pageTexts = await readPageTexts(slug);
+    const [m, pageTexts, dbRecord] = await Promise.all([
+      readMarketingContent(pageId).catch(() => marketingDefaults[pageId]),
+      readPageTexts(slug),
+      getCmsPageRecord(slug),
+    ]);
     const def = STANDARD_CMS_PAGES.find((p) => p.slug === slug);
     return {
       slug,
@@ -364,74 +363,68 @@ export async function getCmsPage(slugInput: string): Promise<CmsPageData> {
       pageTexts,
       cta: m.cta,
       seo: {
-        metaTitle: `${def?.title || slug} | Klick-Pro Verified Marketplace`,
-        metaDescription: m.hero.description,
-        keywords: `klick-pro, ${slug}, verified professionals, escrow`,
+        metaTitle: dbRecord?.metaTitle || `${def?.title || slug} | Klick-Pro Verified Marketplace`,
+        metaDescription: dbRecord?.metaDescription || m.hero.description,
+        keywords: dbRecord?.keywords || `klick-pro, ${slug}, verified professionals, escrow`,
       },
-      updatedAt: new Date().toISOString(),
+      updatedAt: dbRecord?.updatedAt.toISOString() || new Date().toISOString(),
     };
   }
 
-  // 4. CHECK DATABASE CMS PAGES
-  try {
-    const dbPage = await db.cmsPage.findUnique({
-      where: { slug },
-    });
-    if (dbPage) {
-      let parsedSections: Record<string, unknown> = {};
-      try {
-        parsedSections = JSON.parse(dbPage.sections || "{}");
-      } catch {
-        parsedSections = {};
-      }
+  // 4. DATABASE CUSTOM PAGES
+  const dbPage = await getCmsPageRecord(slug);
+  if (dbPage) {
+    const parsedSections = dbPage.payload ?? {};
+    const hero = (parsedSections.hero as Record<string, string>) || {
+      eyebrow: "PAGE HIGHLIGHT",
+      title: dbPage.title,
+      description: dbPage.content || "Welcome to this page.",
+    };
+    const boxesSection = parsedSections.boxesSection as
+      | { title?: string; subtitle?: string }
+      | undefined;
+    const boxes = Array.isArray(parsedSections.boxes)
+      ? (parsedSections.boxes as CmsBox[])
+      : [];
+    const sections = Array.isArray(parsedSections.sections)
+      ? (parsedSections.sections as CmsSection[])
+      : undefined;
 
-      const hero = (parsedSections.hero as Record<string, string>) || {
-        eyebrow: "PAGE HIGHLIGHT",
-        title: dbPage.title,
-        description: dbPage.content || "Welcome to this page.",
-      };
-
-      const boxes = Array.isArray(parsedSections.boxes)
-        ? (parsedSections.boxes as CmsBox[])
-        : [];
-
-      return {
-        slug: dbPage.slug,
-        title: dbPage.title,
-        isCustom: true,
-        hero: {
-          eyebrow: hero.eyebrow || "KLICK-PRO",
-          title: hero.title || dbPage.title,
-          description: hero.description || dbPage.content || "",
-          primaryCta: hero.primaryCta || "Contact Us",
-          primaryCtaLink: hero.primaryCtaLink || "/contact",
-          secondaryCta: hero.secondaryCta || "Home",
-          secondaryCtaLink: hero.secondaryCtaLink || "/",
-        },
-        boxesSection: {
-          title: (parsedSections.boxesTitle as string) || "Highlighted Features",
-          subtitle: (parsedSections.boxesSubtitle as string) || "Key information and benefits.",
-        },
-        boxes,
-        seo: {
-          metaTitle: dbPage.metaTitle || `${dbPage.title} | Klick-Pro`,
-          metaDescription: dbPage.metaDescription || dbPage.content,
-          keywords: dbPage.keywords || "",
-        },
-        updatedAt: dbPage.updatedAt?.toISOString() || new Date().toISOString(),
-      };
-    }
-  } catch {
-    // Database query failed, check JSON custom pages
+    return {
+      slug: dbPage.slug,
+      title: dbPage.title,
+      isCustom: true,
+      hero: {
+        eyebrow: hero.eyebrow || "KLICK-PRO",
+        title: hero.title || dbPage.title,
+        description: hero.description || dbPage.content || "",
+        primaryCta: hero.primaryCta || "Contact Us",
+        primaryCtaLink: hero.primaryCtaLink || "/contact",
+        secondaryCta: hero.secondaryCta || "Home",
+        secondaryCtaLink: hero.secondaryCtaLink || "/",
+      },
+      boxesSection: {
+        title:
+          boxesSection?.title ||
+          (parsedSections.boxesTitle as string) ||
+          "Highlighted Features",
+        subtitle:
+          boxesSection?.subtitle ||
+          (parsedSections.boxesSubtitle as string) ||
+          "Key information and benefits.",
+      },
+      boxes,
+      sections,
+      seo: {
+        metaTitle: dbPage.metaTitle || `${dbPage.title} | Klick-Pro`,
+        metaDescription: dbPage.metaDescription || dbPage.content,
+        keywords: dbPage.keywords || "",
+      },
+      updatedAt: dbPage.updatedAt.toISOString(),
+    };
   }
 
-  // 5. CHECK JSON CUSTOM PAGES
-  const customPages = await ensureCustomPagesFile();
-  if (customPages[slug]) {
-    return customPages[slug];
-  }
-
-  // Fallback default page template
+  // Fallback default template if page doesn't exist yet
   return {
     slug,
     title: slug.charAt(0).toUpperCase() + slug.slice(1).replace(/-/g, " "),
@@ -478,38 +471,54 @@ export async function getCmsPage(slugInput: string): Promise<CmsPageData> {
   };
 }
 
-export async function saveCmsPage(data: CmsPageData): Promise<boolean> {
+export async function saveCmsPage(
+  data: CmsPageData,
+  adminUserId?: number | null,
+): Promise<boolean> {
   const slug = normalizeSlug(data.slug);
-  const now = new Date();
 
   // 1. HOME PAGE
   if (slug === "home") {
     const existing = await readHomeContent();
     const homePayload = data.homeContent;
-    await writeHomeContent({
-      hero: {
-        eyebrow: homePayload?.hero?.eyebrow || data.hero.eyebrow || existing.hero.eyebrow,
-        title: homePayload?.hero?.title || data.hero.title || existing.hero.title,
-        description: homePayload?.hero?.description || data.hero.description || existing.hero.description,
-        primaryCta: homePayload?.hero?.primaryCta || data.hero.primaryCta || existing.hero.primaryCta,
-        secondaryCta: homePayload?.hero?.secondaryCta || data.hero.secondaryCta || existing.hero.secondaryCta,
+    await writeHomeContent(
+      {
+        hero: {
+          eyebrow: homePayload?.hero?.eyebrow || data.hero.eyebrow || existing.hero.eyebrow,
+          title: homePayload?.hero?.title || data.hero.title || existing.hero.title,
+          description:
+            homePayload?.hero?.description || data.hero.description || existing.hero.description,
+          primaryCta:
+            homePayload?.hero?.primaryCta || data.hero.primaryCta || existing.hero.primaryCta,
+          secondaryCta:
+            homePayload?.hero?.secondaryCta ||
+            data.hero.secondaryCta ||
+            existing.hero.secondaryCta,
+        },
+        heroShowcase: homePayload?.heroShowcase ?? existing.heroShowcase,
+        categoriesSection: homePayload?.categoriesSection ?? existing.categoriesSection,
+        whyChooseUsSection: homePayload?.whyChooseUsSection ?? existing.whyChooseUsSection,
+        features:
+          homePayload?.features && homePayload.features.length > 0
+            ? homePayload.features
+            : data.boxes && data.boxes.length > 0
+              ? data.boxes.map((b) => ({
+                  id: b.id,
+                  title: b.title,
+                  description: b.description,
+                  icon: b.icon,
+                }))
+              : existing.features,
+        featuredProsSection: homePayload?.featuredProsSection ?? existing.featuredProsSection,
+        ctaDualBanner: homePayload?.ctaDualBanner ?? existing.ctaDualBanner,
       },
-      heroShowcase: homePayload?.heroShowcase ?? existing.heroShowcase,
-      categoriesSection: homePayload?.categoriesSection ?? existing.categoriesSection,
-      whyChooseUsSection: homePayload?.whyChooseUsSection ?? existing.whyChooseUsSection,
-      features: (homePayload?.features && homePayload.features.length > 0)
-        ? homePayload.features
-        : (data.boxes && data.boxes.length > 0)
-          ? data.boxes.map((b) => ({
-              id: b.id,
-              title: b.title,
-              description: b.description,
-              icon: b.icon,
-            }))
-          : existing.features,
-      featuredProsSection: homePayload?.featuredProsSection ?? existing.featuredProsSection,
-      ctaDualBanner: homePayload?.ctaDualBanner ?? existing.ctaDualBanner,
-    });
+      {
+        updatedBy: adminUserId ?? null,
+        metaTitle: data.seo?.metaTitle,
+        metaDescription: data.seo?.metaDescription,
+        keywords: data.seo?.keywords,
+      },
+    );
     return true;
   }
 
@@ -520,34 +529,45 @@ export async function saveCmsPage(data: CmsPageData): Promise<boolean> {
     }
     const existing = await readProfessionalHomeContent();
     const homePayload = data.homeContent;
-    await writeProfessionalHomeContent({
-      hero: {
-        eyebrow: homePayload?.hero?.eyebrow || data.hero.eyebrow || existing.hero.eyebrow,
-        title: homePayload?.hero?.title || data.hero.title || existing.hero.title,
-        description:
-          homePayload?.hero?.description || data.hero.description || existing.hero.description,
-        primaryCta:
-          homePayload?.hero?.primaryCta || data.hero.primaryCta || existing.hero.primaryCta,
-        secondaryCta:
-          homePayload?.hero?.secondaryCta || data.hero.secondaryCta || existing.hero.secondaryCta,
+    await writeProfessionalHomeContent(
+      {
+        hero: {
+          eyebrow: homePayload?.hero?.eyebrow || data.hero.eyebrow || existing.hero.eyebrow,
+          title: homePayload?.hero?.title || data.hero.title || existing.hero.title,
+          description:
+            homePayload?.hero?.description || data.hero.description || existing.hero.description,
+          primaryCta:
+            homePayload?.hero?.primaryCta || data.hero.primaryCta || existing.hero.primaryCta,
+          secondaryCta:
+            homePayload?.hero?.secondaryCta ||
+            data.hero.secondaryCta ||
+            existing.hero.secondaryCta,
+        },
+        heroShowcase: homePayload?.heroShowcase ?? existing.heroShowcase,
+        categoriesSection: homePayload?.categoriesSection ?? existing.categoriesSection,
+        whyChooseUsSection: homePayload?.whyChooseUsSection ?? existing.whyChooseUsSection,
+        features:
+          homePayload?.features && homePayload.features.length > 0
+            ? homePayload.features
+            : data.boxes && data.boxes.length > 0
+              ? data.boxes.map((b) => ({
+                  id: b.id,
+                  title: b.title,
+                  description: b.description,
+                  icon: b.icon,
+                }))
+              : existing.features,
+        featuredProsSection: homePayload?.featuredProsSection ?? existing.featuredProsSection,
+        ctaDualBanner: homePayload?.ctaDualBanner ?? existing.ctaDualBanner,
       },
-      heroShowcase: homePayload?.heroShowcase ?? existing.heroShowcase,
-      categoriesSection: homePayload?.categoriesSection ?? existing.categoriesSection,
-      whyChooseUsSection: homePayload?.whyChooseUsSection ?? existing.whyChooseUsSection,
-      features:
-        homePayload?.features && homePayload.features.length > 0
-          ? homePayload.features
-          : data.boxes && data.boxes.length > 0
-            ? data.boxes.map((b) => ({
-                id: b.id,
-                title: b.title,
-                description: b.description,
-                icon: b.icon,
-              }))
-            : existing.features,
-      featuredProsSection: homePayload?.featuredProsSection ?? existing.featuredProsSection,
-      ctaDualBanner: homePayload?.ctaDualBanner ?? existing.ctaDualBanner,
-    });
+      {
+        updatedBy: adminUserId ?? null,
+        metaTitle: data.seo?.metaTitle,
+        metaDescription: data.seo?.metaDescription,
+        keywords: data.seo?.keywords,
+        pageTextsSnapshot: data.pageTexts,
+      },
+    );
     return true;
   }
 
@@ -560,6 +580,22 @@ export async function saveCmsPage(data: CmsPageData): Promise<boolean> {
     if (data.seo?.metaDescription) mergedTexts["__seo.metaDescription"] = data.seo.metaDescription;
     if (data.seo?.keywords) mergedTexts["__seo.keywords"] = data.seo.keywords;
     await writePageTexts("guest-home", mergedTexts);
+    await saveCmsPageRecord({
+      slug: "guest-home",
+      title: "Pre-Login Home",
+      content: mergedTexts["hero.description"] || data.hero.description || "",
+      metaTitle:
+        data.seo?.metaTitle || "Klick-Pro — Trusted Marketplace for Clients & Professionals",
+      metaDescription: data.seo?.metaDescription || data.hero.description || "",
+      keywords:
+        data.seo?.keywords ||
+        "klick-pro, hire professionals, offer services, milestone escrow, zero commission",
+      pageKey: "guest-home",
+      isCustom: false,
+      payload: { hero: data.hero, pageTexts: mergedTexts },
+      pageTextsSnapshot: mergedTexts,
+      updatedBy: adminUserId ?? null,
+    });
     return true;
   }
 
@@ -568,106 +604,105 @@ export async function saveCmsPage(data: CmsPageData): Promise<boolean> {
     if (data.pageTexts && typeof data.pageTexts === "object") {
       await writePageTexts("about", data.pageTexts);
     }
-    await writeCmsContent({
-      hero: {
-        label: data.hero.eyebrow,
-        title: data.hero.title,
-        description: data.hero.description,
+    await writeCmsContent(
+      {
+        hero: {
+          label: data.hero.eyebrow,
+          title: data.hero.title,
+          description: data.hero.description,
+        },
+        cards: data.boxes.map((b) => ({
+          id: b.id,
+          title: b.title,
+          description: b.description,
+          icon: (b.icon as "shield" | "handshake" | "award" | "briefcase" | "users") || "shield",
+        })),
+        sectionOrder: ["hero", "features"],
       },
-      cards: data.boxes.map((b) => ({
-        id: b.id,
-        title: b.title,
-        description: b.description,
-        icon: (b.icon as "shield" | "handshake" | "award" | "briefcase" | "users") || "shield",
-      })),
-      sectionOrder: ["hero", "features"],
-    });
+      {
+        updatedBy: adminUserId ?? null,
+        metaTitle: data.seo?.metaTitle,
+        metaDescription: data.seo?.metaDescription,
+        keywords: data.seo?.keywords,
+        pageTextsSnapshot: data.pageTexts,
+      },
+    );
     return true;
   }
 
   // 3. MARKETING PAGES
   if (marketingPageIds.includes(slug as MarketingPageId)) {
     const pageId = slug as MarketingPageId;
+    const def = STANDARD_CMS_PAGES.find((p) => p.slug === slug);
     if (data.pageTexts && typeof data.pageTexts === "object") {
       await writePageTexts(slug, data.pageTexts);
     }
-    await writeMarketingContent(pageId, {
-      hero: {
-        label: data.hero.eyebrow,
-        title: data.hero.title,
-        description: data.hero.description,
+    await writeMarketingContent(
+      pageId,
+      {
+        hero: {
+          label: data.hero.eyebrow,
+          title: data.hero.title,
+          description: data.hero.description,
+        },
+        features: data.boxesSection
+          ? {
+              label: "Features",
+              title: data.boxesSection.title || "",
+              description: data.boxesSection.subtitle || "",
+            }
+          : undefined,
+        items: data.boxes.map((b) => ({
+          id: b.id,
+          title: b.title,
+          description: b.description,
+          icon: b.icon,
+          buttonText: b.buttonText,
+          buttonLink: b.buttonLink,
+        })),
+        cta: data.cta,
       },
-      features: data.boxesSection
-        ? {
-            label: "Features",
-            title: data.boxesSection.title || "",
-            description: data.boxesSection.subtitle || "",
-          }
-        : undefined,
-      items: data.boxes.map((b) => ({
-        id: b.id,
-        title: b.title,
-        description: b.description,
-        icon: b.icon,
-        buttonText: b.buttonText,
-        buttonLink: b.buttonLink,
-      })),
-      cta: data.cta,
-    });
+      {
+        title: def?.title || data.title,
+        updatedBy: adminUserId ?? null,
+        metaTitle: data.seo?.metaTitle,
+        metaDescription: data.seo?.metaDescription,
+        keywords: data.seo?.keywords,
+        pageTextsSnapshot: data.pageTexts,
+      },
+    );
     return true;
   }
 
-  // 4. CUSTOM PAGES - Persist to JSON file and Database
-  const customPages = await ensureCustomPagesFile();
-  customPages[slug] = {
-    ...data,
-    slug,
-    isCustom: true,
-    updatedAt: now.toISOString(),
+  // 4. CUSTOM PAGES - Persist to PostgreSQL
+  const sectionsPayload = {
+    hero: data.hero,
+    boxesSection: data.boxesSection,
+    boxes: data.boxes,
+    sections: data.sections || [],
   };
-  await writeCustomPagesFile(customPages);
 
-  try {
-    const sectionsPayload = JSON.stringify({
-      hero: data.hero,
-      boxesSection: data.boxesSection,
-      boxes: data.boxes,
-      sections: data.sections || [],
-    });
-
-    await db.cmsPage.upsert({
-      where: { slug },
-      update: {
-        title: data.title,
-        content: data.hero.description,
-        metaTitle: data.seo?.metaTitle || `${data.title} | Klick-Pro`,
-        metaDescription: data.seo?.metaDescription || data.hero.description,
-        keywords: data.seo?.keywords || "",
-        sections: sectionsPayload,
-        status: "PUBLISHED",
-        updatedAt: now,
-      },
-      create: {
-        title: data.title,
-        slug,
-        content: data.hero.description,
-        metaTitle: data.seo?.metaTitle || `${data.title} | Klick-Pro`,
-        metaDescription: data.seo?.metaDescription || data.hero.description,
-        keywords: data.seo?.keywords || "",
-        sections: sectionsPayload,
-        status: "PUBLISHED",
-        createdAt: now,
-        updatedAt: now,
-      },
-    });
-  } catch (error) {
-    console.error("Database upsert for cmsPage failed, persisted to JSON:", error);
-  }
+  await saveCmsPageRecord({
+    slug,
+    title: data.title,
+    content: data.hero.description,
+    metaTitle: data.seo?.metaTitle || `${data.title} | Klick-Pro`,
+    metaDescription: data.seo?.metaDescription || data.hero.description,
+    keywords: data.seo?.keywords || "",
+    pageKey: slug,
+    isCustom: true,
+    payload: sectionsPayload,
+    updatedBy: adminUserId ?? null,
+  });
 
   return true;
 }
 
-export async function createCustomCmsPage(title: string, rawSlug: string): Promise<CmsPageData> {
+export async function createCustomCmsPage(
+  title: string,
+  rawSlug: string,
+  adminUserId?: number | null,
+): Promise<CmsPageData> {
   const cleanSlug = rawSlug
     .toLowerCase()
     .trim()
@@ -675,6 +710,9 @@ export async function createCustomCmsPage(title: string, rawSlug: string): Promi
     .replace(/^-+|-+$/g, "");
 
   if (!cleanSlug) throw new Error("Invalid page slug");
+  if (STANDARD_CMS_PAGES.some((p) => p.slug === cleanSlug)) {
+    throw new Error("That slug is reserved by a built-in page.");
+  }
 
   const newPage: CmsPageData = {
     slug: cleanSlug,
@@ -721,25 +759,19 @@ export async function createCustomCmsPage(title: string, rawSlug: string): Promi
     updatedAt: new Date().toISOString(),
   };
 
-  await saveCmsPage(newPage);
+  await saveCmsPage(newPage, adminUserId);
   return newPage;
 }
 
-export async function deleteCustomCmsPage(slugInput: string): Promise<boolean> {
+export async function deleteCustomCmsPage(
+  slugInput: string,
+  adminUserId?: number | null,
+): Promise<boolean> {
   const slug = normalizeSlug(slugInput);
   if (STANDARD_CMS_PAGES.some((p) => p.slug === slug)) {
     throw new Error("Cannot delete built-in marketplace page.");
   }
 
-  const customPages = await ensureCustomPagesFile();
-  delete customPages[slug];
-  await writeCustomPagesFile(customPages);
-
-  try {
-    await db.cmsPage.delete({ where: { slug } });
-  } catch {
-    // Ignore if not in db
-  }
-
+  await deleteCustomCmsPageRecord(slug, adminUserId);
   return true;
 }

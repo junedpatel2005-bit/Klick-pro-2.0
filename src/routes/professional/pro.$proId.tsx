@@ -4,9 +4,10 @@ import { useParams, useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import { Suspense, useEffect, useMemo, useState } from "react";
-import { BadgeCheck, MapPin, Star, Sparkles, Heart } from "lucide-react";
+import { BadgeCheck, MapPin, Star, Sparkles, Heart, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { AppShell } from "@/components/AppShell";
+import { PageActionLoading } from "@/components/PageActionLoading";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -235,18 +236,15 @@ function ProProfileContent() {
         setRequestMessage(data.error || "Unable to send the hire request.");
         return;
       }
-      setRequestStatus("success");
-      setRequestMessage("Your hire request was sent successfully.");
-      setTimeout(() => {
-        setDialogOpen(false);
-        setHireStep(1);
-        setSelectedJobId(null);
-        setBidAmount("");
-        setDuration("1 week");
-        setCoverLetter("");
-        setRequestStatus("idle");
-        setRequestMessage(null);
-      }, 1500);
+      setDialogOpen(false);
+      setHireStep(1);
+      setSelectedJobId(null);
+      setBidAmount("");
+      setDuration("1 week");
+      setCoverLetter("");
+      setRequestStatus("idle");
+      setRequestMessage(null);
+      toast.success("Your hire request was sent successfully.");
     } catch {
       setRequestStatus("error");
       setRequestMessage("Unable to send the hire request right now.");
@@ -358,7 +356,17 @@ function ProProfileContent() {
 
             {/* Action Buttons */}
             <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-              <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+              <Dialog
+                open={dialogOpen}
+                onOpenChange={(open) => {
+                  if (!open && requestStatus === "loading") return;
+                  setDialogOpen(open);
+                  if (!open) {
+                    setRequestMessage(null);
+                    setRequestStatus("idle");
+                  }
+                }}
+              >
                 <DialogTrigger asChild>
                   <Button className="w-full sm:w-auto gap-2 font-semibold">
                     <Sparkles className="h-4 w-4" />
@@ -546,11 +554,14 @@ function ProProfileContent() {
                   </div>
                   <DialogFooter className="mt-6 flex flex-col gap-2 sm:flex-row sm:justify-end">
                     <DialogClose asChild>
-                      <Button variant="outline">Cancel</Button>
+                      <Button variant="outline" disabled={requestStatus === "loading"}>
+                        Cancel
+                      </Button>
                     </DialogClose>
                     {hireStep > 1 && (
                       <Button
                         variant="outline"
+                        disabled={requestStatus === "loading"}
                         onClick={() => setHireStep((step) => (step - 1) as 1 | 2)}
                       >
                         Back
@@ -578,7 +589,14 @@ function ProProfileContent() {
                         disabled={!canSubmitRequest}
                         className="w-full sm:w-auto"
                       >
-                        {requestStatus === "loading" ? "Sending..." : "Send hire request"}
+                        {requestStatus === "loading" ? (
+                          <>
+                            <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                            Sending…
+                          </>
+                        ) : (
+                          "Send hire request"
+                        )}
                       </Button>
                     )}
                   </DialogFooter>
@@ -823,6 +841,11 @@ function ProProfileContent() {
         </aside>
       </div>
       </div>
+      <PageActionLoading
+        active={requestStatus === "loading"}
+        title="Sending hire request…"
+        description="Delivering your job offer and terms to the professional."
+      />
     </AppShell>
   );
 }

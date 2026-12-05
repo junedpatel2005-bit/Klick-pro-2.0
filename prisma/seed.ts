@@ -2,7 +2,10 @@ import "dotenv/config";
 import { faker, fakerEN_IN } from "@faker-js/faker";
 import bcrypt from "bcryptjs";
 import { PrismaPg } from "@prisma/adapter-pg";
-import { PrismaClient } from "../generated/prisma/client";
+import { Prisma, PrismaClient } from "../generated/prisma/client";
+import { defaultContent } from "../src/lib/cms-content-shared";
+import { defaultHomeContent, defaultProfessionalHomeContent } from "../src/lib/home-cms-shared";
+import { marketingDefaults, marketingPageIds } from "../src/lib/marketing-cms-shared";
 
 const SEED_PASSWORD = "ServioSeed#2026";
 const SEED_CLIENT_EMAIL = "seed.client@servio.example";
@@ -2108,6 +2111,114 @@ async function refreshDemoProfessionalRatings(professionals: DemoProfessional[])
   }
 }
 
+/** Seeds default CMS pages idempotently without overwriting existing admin edits. */
+async function seedCmsDefaults() {
+  const now = new Date();
+  const entries: Array<{
+    slug: string;
+    title: string;
+    description: string;
+    metaTitle: string;
+    keywords: string;
+    payload: Record<string, unknown>;
+  }> = [
+    {
+      slug: "home",
+      title: "Home",
+      description: defaultHomeContent.hero.description,
+      metaTitle: "Klick-Pro | Verified Professional Marketplace & Milestone Escrow",
+      keywords: "local services, verified professionals, escrow, home repair, commercial contractors",
+      payload: defaultHomeContent as unknown as Record<string, unknown>,
+    },
+    {
+      slug: "professional-home",
+      title: "Professional Home",
+      description: defaultProfessionalHomeContent.hero.description,
+      metaTitle: "Professional Workspace Home | Klick-Pro",
+      keywords: "klick-pro, professional home, find jobs, milestone escrow",
+      payload: defaultProfessionalHomeContent as unknown as Record<string, unknown>,
+    },
+    {
+      slug: "guest-home",
+      title: "Pre-Login Home",
+      description:
+        "Hire vetted specialists for home, commercial, or industrial work — or grow your service business with serious client projects, milestone escrow safety, and zero platform commission.",
+      metaTitle: "Klick-Pro — Trusted Marketplace for Clients & Professionals",
+      keywords: "klick-pro, hire professionals, offer services, milestone escrow, zero commission",
+      payload: { pageTexts: {} },
+    },
+    {
+      slug: "about",
+      title: "About Us",
+      description: defaultContent.hero.description,
+      metaTitle: "About Klick-Pro | Mission, Values & Platform Verification",
+      keywords: "about klick-pro, trust, escrow, service guarantee, verified contractors",
+      payload: defaultContent as unknown as Record<string, unknown>,
+    },
+  ];
+
+  for (const slug of marketingPageIds) {
+    if (slug === "about" || slug === "professional-home") continue;
+    const def = marketingDefaults[slug];
+    const title = slug
+      .split("-")
+      .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+      .join(" ");
+    entries.push({
+      slug,
+      title,
+      description: def.hero.description,
+      metaTitle: `${title} | Klick-Pro Verified Marketplace`,
+      keywords: `klick-pro, ${slug}, verified professionals, escrow`,
+      payload: def as unknown as Record<string, unknown>,
+    });
+  }
+
+  for (const entry of entries) {
+    const existing = await db.cmsPage.findUnique({
+      where: { slug: entry.slug },
+      select: { id: true },
+    });
+    if (existing) continue;
+
+    const created = await db.cmsPage.create({
+      data: {
+        slug: entry.slug,
+        title: entry.title,
+        content: entry.description,
+        metaTitle: entry.metaTitle,
+        metaDescription: entry.description,
+        keywords: entry.keywords,
+        pageKey: entry.slug,
+        isCustom: false,
+        sections: JSON.stringify(entry.payload),
+        payload: entry.payload as Prisma.InputJsonValue,
+        status: "PUBLISHED",
+        createdAt: now,
+        updatedAt: now,
+      },
+      select: { id: true },
+    });
+
+    const snap = {
+      title: entry.title,
+      metaTitle: entry.metaTitle,
+      metaDescription: entry.description,
+      keywords: entry.keywords,
+      data: entry.payload,
+    };
+    await db.cmsPageVersion.create({
+      data: {
+        pageId: created.id,
+        versionNo: 1,
+        content: JSON.stringify(snap),
+        payload: snap as Prisma.InputJsonValue,
+        createdAt: now,
+      },
+    });
+  }
+}
+
 async function main() {
   faker.seed(20260810);
   // Separate stream so the Indian demo block stays stable when the older
@@ -2115,6 +2226,7 @@ async function main() {
   fakerEN_IN.seed(20260919);
   const passwordHash = await bcrypt.hash(SEED_PASSWORD, 12);
   await upsertCategories();
+  await seedCmsDefaults();
   const client = await db.user.upsert({
     where: { email: SEED_CLIENT_EMAIL },
     update: {},

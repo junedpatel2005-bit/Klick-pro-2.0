@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
 import { AdminPagination } from "@/components/admin/AdminPagination";
 import { capitalizeWords } from "@/lib/utils";
@@ -67,6 +68,7 @@ export default function ReviewModerationPage() {
   const [editingReview, setEditingReview] = useState<ReviewItem | null>(null);
   const [editComment, setEditComment] = useState("");
   const [savingEdit, setSavingEdit] = useState(false);
+  const [pendingDeleteReviewId, setPendingDeleteReviewId] = useState<number | null>(null);
 
   const [page, setPage] = useState(1);
   const PAGE_SIZE = 10;
@@ -117,8 +119,13 @@ export default function ReviewModerationPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ratingFilter, search]);
 
-  async function handleDelete(id: number) {
-    if (!confirm("Are you sure you want to permanently delete this review?")) return;
+  function handleDelete(id: number) {
+    setPendingDeleteReviewId(id);
+  }
+
+  async function confirmDeleteReview() {
+    if (pendingDeleteReviewId === null) return;
+    const id = pendingDeleteReviewId;
     try {
       const res = await fetch(`/api/admin/extra/reviews?id=${id}`, {
         method: "DELETE",
@@ -487,6 +494,16 @@ export default function ReviewModerationPage() {
           </div>
         </div>
       )}
+
+      <ConfirmDialog
+        open={pendingDeleteReviewId !== null}
+        onOpenChange={(open) => !open && setPendingDeleteReviewId(null)}
+        title="Delete Review Permanently?"
+        description="Are you sure you want to permanently delete this review? The user's rating will be recalculated."
+        confirmLabel="Delete Review"
+        variant="destructive"
+        onConfirm={confirmDeleteReview}
+      />
     </div>
   );
 }

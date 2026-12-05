@@ -32,7 +32,9 @@ import {
   ExternalLink,
   ChevronDown,
   ChevronUp,
+  Loader2,
 } from "lucide-react";
+import { PageActionLoading } from "@/components/PageActionLoading";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { useRealtimeRefresh } from "@/lib/use-realtime-refresh";
@@ -287,7 +289,8 @@ function ProfessionalJobsContent() {
       const payload = await response.json().catch(() => null);
       if (!response.ok) throw new Error(payload?.error || "Unable to send your counter-offer.");
       setNegotiateTarget(null);
-      await loadJobs();
+      toast.success("Counter-offer sent successfully.");
+      void loadJobs();
     } catch (error) {
       setNegotiateError(
         error instanceof Error ? error.message : "Unable to send your counter-offer.",
@@ -1681,7 +1684,7 @@ function ProfessionalJobsContent() {
       <Dialog
         open={negotiateTarget !== null}
         onOpenChange={(open) => {
-          if (!open) setNegotiateTarget(null);
+          if (!open && !negotiateBusy) setNegotiateTarget(null);
         }}
       >
         <DialogContent className="max-w-md">
@@ -1762,7 +1765,11 @@ function ProfessionalJobsContent() {
           </div>
           {negotiateError && <p className="mt-2 text-sm text-destructive">{negotiateError}</p>}
           <div className="mt-4 flex justify-end gap-2">
-            <Button variant="outline" onClick={() => setNegotiateTarget(null)}>
+            <Button
+              variant="outline"
+              disabled={negotiateBusy}
+              onClick={() => setNegotiateTarget(null)}
+            >
               Cancel
             </Button>
             <Button
@@ -1777,11 +1784,23 @@ function ProfessionalJobsContent() {
               }
               onClick={() => void submitNegotiation()}
             >
-              {negotiateBusy ? "Sending…" : "Send Counter-Offer"}
+              {negotiateBusy ? (
+                <>
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  Sending…
+                </>
+              ) : (
+                "Send Counter-Offer"
+              )}
             </Button>
           </div>
         </DialogContent>
       </Dialog>
+      <PageActionLoading
+        active={negotiateBusy}
+        title="Sending counter-offer…"
+        description="Delivering your updated terms to the client."
+      />
     </>
   );
 }

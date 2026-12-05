@@ -3,7 +3,8 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { sessionCookie, verifySession } from "@/lib/auth";
 import { validateBankSpecificAccountNumber } from "@/lib/indian-banks";
-import { encryptAccountNumber, maskAccountNumber } from "@/lib/encryption";
+import { validateIfsc } from "@/lib/razorpayx";
+import { encryptAccountNumber, decryptAccountNumber, maskAccountNumber } from "@/lib/encryption";
 import { capitalizeWords } from "@/lib/utils";
 
 async function sessionFrom(request: NextRequest) {
@@ -45,6 +46,9 @@ export async function GET(request: NextRequest) {
       accountNumber: acc.accountNumber
         ? maskAccountNumber(acc.last4 || acc.accountNumber)
         : null,
+      requiresReentry:
+        acc.accountType === "BANK" &&
+        (!acc.accountNumber || !decryptAccountNumber(acc.accountNumber, { silent: true })),
     }));
 
     return NextResponse.json({ accounts });
@@ -101,9 +105,10 @@ export async function POST(request: NextRequest) {
           { status: 400 },
         );
       }
-      if (!ifscCode || ifscCode.length !== 11) {
+      const ifscValidation = validateIfsc(ifscCode || "");
+      if (!ifscValidation.valid) {
         return NextResponse.json(
-          { error: "Please enter a valid 11-character IFSC code." },
+          { error: ifscValidation.message ?? "Please enter a valid 11-character IFSC code." },
           { status: 400 },
         );
       }

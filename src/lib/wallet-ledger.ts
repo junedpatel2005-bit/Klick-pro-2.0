@@ -78,12 +78,16 @@ async function recordTransaction(
         data: { balance: { decrement: Math.abs(input.amount) } },
       });
     } else {
-      const result = await tx.wallet.updateMany({
-        where: { id: wallet.id, balance: { gte: Math.abs(input.amount) } },
-        data: { balance: { decrement: Math.abs(input.amount) } },
-      });
-      if (result.count !== 1) {
-        throw new InsufficientBalanceError(Math.abs(input.amount), wallet.balance);
+      const absAmount = Math.abs(input.amount);
+      const updated = await tx.$executeRaw(
+        Prisma.sql`UPDATE wallets
+          SET balance = balance - ${absAmount}
+          WHERE id = ${wallet.id}
+            AND balance - pending_balance >= ${absAmount}`,
+      );
+      if (updated !== 1) {
+        const availableBalance = Math.max(0, wallet.balance - wallet.pendingBalance);
+        throw new InsufficientBalanceError(absAmount, availableBalance);
       }
     }
   } else if (input.amount > 0) {

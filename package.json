@@ -18,6 +18,7 @@
     "db:backup": "node --conditions=react-server --import tsx scripts/backup-database.ts",
     "db:restore": "node --conditions=react-server --import tsx scripts/backup-database.ts --restore",
     "check:razorpay": "tsx scripts/check-razorpay-sandbox.ts",
+    "check:s3": "node --conditions=react-server --import tsx scripts/check-s3-storage.ts",
     "db:seed": "tsx prisma/seed.ts",
     "db:seed-categories": "tsx scripts/seed-category-hierarchy.ts",
     "db:add-subcategory-jobs": "tsx scripts/add-faker-subcategory-jobs.ts",

@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -53,6 +54,7 @@ export function AdminTemplateEditorStudio({ templateKey }: Props) {
   // Action states
   const [saving, setSaving] = useState(false);
   const [resetting, setResetting] = useState(false);
+  const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
   const [sendingTest, setSendingTest] = useState(false);
   const [testEmailRecipient, setTestEmailRecipient] = useState("");
   const [showTestModal, setShowTestModal] = useState(false);
@@ -154,13 +156,13 @@ export function AdminTemplateEditorStudio({ templateKey }: Props) {
   };
 
   // Reset to default
-  const handleReset = async () => {
+  const handleReset = () => {
     if (!template) return;
-    const confirmed = window.confirm(
-      `Revert "${template.name}" back to system default? Any customized changes will be removed.`,
-    );
-    if (!confirmed) return;
+    setResetConfirmOpen(true);
+  };
 
+  const confirmReset = async () => {
+    if (!template) return;
     setResetting(true);
     try {
       const res = await fetch(`/api/admin/email-templates/${template.key}/reset`, {
@@ -641,6 +643,21 @@ export function AdminTemplateEditorStudio({ templateKey }: Props) {
           </div>
         </div>
       )}
+
+      <ConfirmDialog
+        open={resetConfirmOpen}
+        onOpenChange={setResetConfirmOpen}
+        title="Revert Email Template?"
+        description={
+          template
+            ? `Revert "${template.name}" back to system default? Any customized changes will be removed.`
+            : undefined
+        }
+        confirmLabel="Revert to Default"
+        variant="destructive"
+        loading={resetting}
+        onConfirm={confirmReset}
+      />
     </div>
   );
 }

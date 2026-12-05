@@ -6,6 +6,7 @@ import { sessionCookie, verifySession } from "@/lib/auth";
 import {
   isProjectFileNotFound,
   readProjectFile,
+  removeProjectFile,
   storeProjectFile,
 } from "@/lib/project-file-storage";
 
@@ -47,6 +48,26 @@ function hasValidImageMagicBytes(mime: string, bytes: Uint8Array): boolean {
     );
   }
   return false;
+}
+
+/**
+ * Extracts the stored avatar key when an existing avatarUrl points to this user's proxy endpoint.
+ */
+function extractAvatarStorageKey(
+  avatarUrl: string | null | undefined,
+  userId: number,
+): string | null {
+  if (!avatarUrl) return null;
+  try {
+    const key = new URL(avatarUrl, "http://localhost").searchParams.get("key");
+    if (!key) return null;
+    const expectedPrefix = `avatars/${userId}/`;
+    if (!key.startsWith(expectedPrefix) || key.includes("..")) return null;
+    const parts = key.split("/");
+    return parts.length === 3 && parts[2] ? key : null;
+  } catch {
+    return null;
+  }
 }
 
 async function getSession(request: NextRequest) {
@@ -99,15 +120,30 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Invalid or corrupted image file." }, { status: 400 });
   }
 
+  const existingUser = await db.user.findUnique({
+    where: { id: session.userId },
+    select: { avatarUrl: true },
+  });
+  const previousStorageKey = extractAvatarStorageKey(existingUser?.avatarUrl, session.userId);
+
   const storageKey = `avatars/${session.userId}/${randomUUID()}${extension}`;
   await storeProjectFile(storageKey, new Uint8Array(sanitizedBuffer), file.type);
   const avatarUrl = `/api/profile/avatar?key=${encodeURIComponent(storageKey)}`;
-  await db.user.update({ where: { id: session.userId }, data: { avatarUrl } });
-  if (session.role === "CLIENT") {
-    await db.clientProfile.updateMany({
-      where: { userId: session.userId },
-      data: { profilePhotoUrl: avatarUrl },
-    });
+  try {
+    await db.user.update({ where: { id: session.userId }, data: { avatarUrl } });
+    if (session.role === "CLIENT") {
+      await db.clientProfile.updateMany({
+        where: { userId: session.userId },
+        data: { profilePhotoUrl: avatarUrl },
+      });
+    }
+  } catch (error) {
+    await removeProjectFile(storageKey).catch(() => undefined);
+    throw error;
+  }
+
+  if (previousStorageKey && previousStorageKey !== storageKey) {
+    await removeProjectFile(previousStorageKey).catch(() => undefined);
   }
   return NextResponse.json({ avatarUrl });
 }

@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -53,6 +54,7 @@ export function AdminSmsTemplateStudio({ templateKey }: Props) {
   // Action states
   const [saving, setSaving] = useState(false);
   const [resetting, setResetting] = useState(false);
+  const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
   const [sendingTest, setSendingTest] = useState(false);
   const [testPhoneRecipient, setTestPhoneRecipient] = useState("");
   const [showTestModal, setShowTestModal] = useState(false);
@@ -159,11 +161,11 @@ export function AdminSmsTemplateStudio({ templateKey }: Props) {
   };
 
   // Reset to default
-  const handleReset = async () => {
-    if (!confirm("Are you sure you want to reset this SMS template to its default code copy?")) {
-      return;
-    }
+  const handleReset = () => {
+    setResetConfirmOpen(true);
+  };
 
+  const confirmReset = async () => {
     try {
       setResetting(true);
       const res = await fetch(`/api/admin/sms-templates/${templateKey}/reset`, {
@@ -745,6 +747,17 @@ export function AdminSmsTemplateStudio({ templateKey }: Props) {
           </div>
         </div>
       )}
+
+      <ConfirmDialog
+        open={resetConfirmOpen}
+        onOpenChange={setResetConfirmOpen}
+        title="Reset SMS Template?"
+        description="Are you sure you want to reset this SMS template to its default code copy?"
+        confirmLabel="Reset Template"
+        variant="destructive"
+        loading={resetting}
+        onConfirm={confirmReset}
+      />
     </div>
   );
 }

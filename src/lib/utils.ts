@@ -64,6 +64,20 @@ export function capitalizeWords(value: string | null | undefined): string {
     .split(/(\s+|-|\/)/)
     .map((part) => {
       if (!part || /^\s+$/.test(part) || part === "-" || part === "/") return part;
+      const tokenMatch = part.match(/^([^A-Za-z0-9]*)([A-Za-z0-9]+)([^A-Za-z0-9]*)$/);
+      if (tokenMatch && tokenMatch[2]) {
+        const prefix = tokenMatch[1] ?? "";
+        const core = tokenMatch[2];
+        const suffix = tokenMatch[3] ?? "";
+        const upperCore = core.toUpperCase();
+        if (COMMON_PRESERVED_ACRONYMS.has(upperCore)) {
+          return `${prefix}${upperCore}${suffix}`;
+        }
+        if (/[A-Z]/.test(core) && /[a-z]/.test(core)) {
+          return `${prefix}${core.charAt(0).toUpperCase()}${core.slice(1)}${suffix}`;
+        }
+        return `${prefix}${core.charAt(0).toUpperCase()}${core.slice(1).toLowerCase()}${suffix}`;
+      }
       const upper = part.toUpperCase();
       if (COMMON_PRESERVED_ACRONYMS.has(upper)) return upper;
       // Preserve existing mixed-case tokens like McDonald, iPhone, etc. if intentional

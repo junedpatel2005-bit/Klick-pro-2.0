@@ -88,12 +88,16 @@ export async function POST(request: NextRequest) {
         if (payment.status === "AWAITING_ADMIN_APPROVAL") {
           const clientWallet = await tx.wallet.findUnique({
             where: { userId: payment.clientId },
-            select: { balance: true },
+            select: { balance: true, pendingBalance: true },
           });
           const neededMoney = calculateMilestoneMoney(milestone.amount, commissionRate);
-          if (!clientWallet || clientWallet.balance < neededMoney.clientChargeAmount) {
+          const availableBalance = Math.max(
+            0,
+            (clientWallet?.balance ?? 0) - (clientWallet?.pendingBalance ?? 0),
+          );
+          if (!clientWallet || availableBalance < neededMoney.clientChargeAmount) {
             throw new Error(
-              "Client has insufficient wallet balance to complete this milestone payout.",
+              "Client has insufficient available wallet balance to complete this milestone payout.",
             );
           }
           await fundMilestoneFromWallet(tx, {

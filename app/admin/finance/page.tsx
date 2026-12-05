@@ -6,6 +6,7 @@ import { formatReadableLabel, capitalizeWords } from "@/lib/utils";
 import { useRealtimeRefresh } from "@/lib/use-realtime-refresh";
 import { usePersistedTab } from "@/lib/use-persisted-tab";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { PromptDialog } from "@/components/ui/prompt-dialog";
 import { PageActionLoading } from "@/components/PageActionLoading";
 import { AdminPagination } from "@/components/admin/AdminPagination";
 import {
@@ -181,6 +182,7 @@ type FinanceData = {
   names: Record<string, string>;
   usersById?: Record<string, UserProfile>;
   autoWithdrawalEnabled?: boolean;
+  razorpayXConfigured?: boolean;
   commissionEnabled?: boolean;
   commissionRate?: number;
 };
@@ -320,6 +322,17 @@ export default function AdminFinancePage() {
     confirmLabel?: string;
     variant?: "default" | "destructive";
     action: () => Promise<void>;
+  } | null>(null);
+  const [promptAction, setPromptAction] = useState<{
+    title: string;
+    description?: string;
+    label: string;
+    placeholder?: string;
+    defaultValue?: string;
+    confirmLabel?: string;
+    variant?: "default" | "destructive";
+    validate?: (value: string) => string | null;
+    onSubmit: (value: string) => Promise<void>;
   } | null>(null);
   const [razorpayChoice, setRazorpayChoice] = useState<{
     withdrawal: Withdrawal;
@@ -764,6 +777,42 @@ export default function AdminFinancePage() {
     });
   }
 
+  async function submitWithdrawalStatus(
+    withdrawalId: number,
+    status: "PROCESSING" | "COMPLETED" | "FAILED",
+    failureReason?: string,
+    utr?: string,
+  ) {
+    const isCompleted = status === "COMPLETED";
+    const isProcessing = status === "PROCESSING";
+    setBusyId(withdrawalId);
+    try {
+      const res = await fetch(`/api/admin/finance/withdrawals/${withdrawalId}`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          status,
+          ...(failureReason ? { failureReason } : {}),
+          ...(utr ? { utr } : {}),
+        }),
+      });
+      const d = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(d?.error ?? "Failed to update withdrawal.");
+      toast.success(
+        `Withdrawal ${isCompleted ? "approved as paid" : isProcessing ? "approved (in progress)" : "rejected"}.`,
+      );
+      if (selectedWithdrawal?.id === withdrawalId) {
+        setSelectedWithdrawal(null);
+      }
+      await fetchFinance();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Error updating withdrawal.");
+      throw err;
+    } finally {
+      setBusyId(null);
+    }
+  }
+
   function handleWithdrawalStatus(
     withdrawalId: number,
     status: "PROCESSING" | "COMPLETED" | "FAILED",
@@ -790,56 +839,43 @@ export default function AdminFinancePage() {
           : "Reject Withdrawal",
       variant: status === "FAILED" ? "destructive" : "default",
       action: async () => {
-        setBusyId(withdrawalId);
-        try {
-          const res = await fetch(`/api/admin/finance/withdrawals/${withdrawalId}`, {
-            method: "PATCH",
-            headers: { "content-type": "application/json" },
-            body: JSON.stringify({
-              status,
-              ...(failureReason ? { failureReason } : {}),
-              ...(utr ? { utr } : {}),
-            }),
-          });
-          const d = await res.json().catch(() => null);
-          if (!res.ok) throw new Error(d?.error ?? "Failed to update withdrawal.");
-          toast.success(
-            `Withdrawal ${isCompleted ? "approved as paid" : isProcessing ? "approved (in progress)" : "rejected"}.`,
-          );
-          if (selectedWithdrawal?.id === withdrawalId) {
-            setSelectedWithdrawal(null);
-          }
-          await fetchFinance();
-        } catch (err) {
-          toast.error(err instanceof Error ? err.message : "Error updating withdrawal.");
-        } finally {
-          setBusyId(null);
-        }
+        await submitWithdrawalStatus(withdrawalId, status, failureReason, utr).catch(() => undefined);
       },
     });
   }
 
   function promptApproveWithUtr(withdrawalId: number) {
-    const enteredUtr = window.prompt(
-      `Enter the verified Bank / UPI UTR reference number for withdrawal #${withdrawalId}:`,
-    );
-    if (enteredUtr === null) return;
-    const trimmedUtr = enteredUtr.trim();
-    if (trimmedUtr.length < 4) {
-      toast.error("Please enter a valid verified Bank/UPI UTR reference number.");
-      return;
-    }
-    handleWithdrawalStatus(withdrawalId, "COMPLETED", undefined, trimmedUtr);
+    setPromptAction({
+      title: `Approve Withdrawal #${withdrawalId}`,
+      description:
+        "Enter the verified Bank or UPI UTR reference number confirming this payout has been sent.",
+      label: "Bank / UPI UTR Reference Number",
+      placeholder: "e.g. UTR1234567890",
+      confirmLabel: "Approve & Mark as Paid",
+      variant: "default",
+      validate: (value) =>
+        value.length < 4 ? "Please enter a valid verified Bank/UPI UTR (at least 4 characters)." : null,
+      onSubmit: async (trimmedUtr) => {
+        await submitWithdrawalStatus(withdrawalId, "COMPLETED", undefined, trimmedUtr);
+      },
+    });
   }
 
   function promptRejectWithdrawal(w: Withdrawal) {
-    const reason = window.prompt(
-      `Enter reason for rejecting withdrawal #${w.id} (funds will be restored to professional's balance):`,
-      "Invalid bank account or IFSC code provided.",
-    );
-    if (reason !== null) {
-      handleWithdrawalStatus(w.id, "FAILED", reason.trim() || "Rejected by admin.");
-    }
+    setPromptAction({
+      title: `Reject Withdrawal #${w.id}`,
+      description:
+        "Provide a rejection reason. Reserved funds will be immediately returned to the user's wallet.",
+      label: "Rejection Reason",
+      defaultValue: "Invalid bank account or IFSC code provided.",
+      placeholder: "Reason for rejecting withdrawal",
+      confirmLabel: "Reject Withdrawal",
+      variant: "destructive",
+      validate: (value) => (value.length < 3 ? "Please enter a brief rejection reason." : null),
+      onSubmit: async (reason) => {
+        await submitWithdrawalStatus(w.id, "FAILED", reason || "Rejected by admin.");
+      },
+    });
   }
 
   const [togglingAutoWithdraw, setTogglingAutoWithdraw] = useState(false);
@@ -918,24 +954,34 @@ export default function AdminFinancePage() {
             disabled={togglingAutoWithdraw || loading}
             title={
               data?.autoWithdrawalEnabled
-                ? "Auto-Withdrawal is ON: Professional bank/UPI payouts happen automatically without admin check. Click to switch to manual approval."
+                ? data?.razorpayXConfigured === false
+                  ? "Auto-Withdrawal is ON, but RAZORPAYX_ACCOUNT_NUMBER is missing in .env. Withdrawals stay PENDING for manual admin approval."
+                  : "Auto-Withdrawal is ON: Professional bank/UPI payouts happen automatically without admin check. Click to switch to manual approval."
                 : "Auto-Withdrawal is OFF: Admin must check and approve each withdrawal before money is sent. Click to turn ON auto-pay."
             }
             className={`inline-flex items-center gap-2 rounded-xl border px-3.5 py-2 text-xs sm:text-sm font-semibold shadow-2xs transition active:scale-95 disabled:opacity-50 cursor-pointer ${
               data?.autoWithdrawalEnabled
-                ? "border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
+                ? data?.razorpayXConfigured === false
+                  ? "border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100"
+                  : "border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
                 : "border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100"
             }`}
           >
             <Zap
               className={`h-4 w-4 ${
-                data?.autoWithdrawalEnabled ? "text-emerald-600 fill-emerald-600" : "text-amber-500"
+                data?.autoWithdrawalEnabled && data?.razorpayXConfigured !== false
+                  ? "text-emerald-600 fill-emerald-600"
+                  : "text-amber-500"
               } ${togglingAutoWithdraw ? "animate-spin" : ""}`}
             />
             <span>
               Auto-Withdrawal:{" "}
               <span className="font-bold underline underline-offset-2">
-                {data?.autoWithdrawalEnabled ? "ON (Auto-Pay)" : "OFF (Manual Approve)"}
+                {data?.autoWithdrawalEnabled
+                  ? data?.razorpayXConfigured === false
+                    ? "ON (Needs RazorpayX Account)"
+                    : "ON (Auto-Pay)"
+                  : "OFF (Manual Approve)"}
               </span>
             </span>
           </button>
@@ -1483,9 +1529,15 @@ export default function AdminFinancePage() {
                             {data?.autoWithdrawalEnabled && (
                               <span
                                 className="inline-flex items-center gap-1 rounded bg-amber-50 border border-amber-200 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700"
-                                title="Created while Auto-Pay was OFF. Requires Admin approval."
+                                title={
+                                  data?.razorpayXConfigured === false
+                                    ? "RAZORPAYX_ACCOUNT_NUMBER is not set in .env, so auto-payout is inactive. Requires manual Admin approval."
+                                    : "Created while Auto-Pay was OFF or deferred from RazorpayX. Requires Admin approval."
+                                }
                               >
-                                Manual Review
+                                {data?.razorpayXConfigured === false
+                                  ? "RazorpayX Missing"
+                                  : "Manual Review"}
                               </span>
                             )}
                             <button
@@ -1493,9 +1545,9 @@ export default function AdminFinancePage() {
                               disabled={busyId === item.refId}
                               onClick={(e) => {
                                 e.stopPropagation();
-                                handleWithdrawalStatus(item.refId, "COMPLETED");
+                                promptApproveWithUtr(item.refId);
                               }}
-                              title="Mark completed without sending money through Razorpay"
+                              title="Enter verified Bank/UPI UTR to mark withdrawal completed"
                               className="rounded-lg bg-emerald-600 px-2 py-1 text-[11px] font-bold text-white hover:bg-emerald-500 transition disabled:opacity-50"
                             >
                               Approve
@@ -1588,6 +1640,7 @@ export default function AdminFinancePage() {
           onCopy={copyToClipboard}
           copySuccess={copySuccess}
           autoWithdrawalEnabled={Boolean(data?.autoWithdrawalEnabled)}
+          razorpayXConfigured={data?.razorpayXConfigured !== false}
         />
       )}
 
@@ -1633,6 +1686,25 @@ export default function AdminFinancePage() {
         onConfirm={async () => {
           if (confirmAction) {
             await confirmAction.action();
+          }
+        }}
+      />
+
+      <PromptDialog
+        open={promptAction !== null}
+        onOpenChange={(open) => !open && setPromptAction(null)}
+        title={promptAction?.title ?? ""}
+        description={promptAction?.description}
+        label={promptAction?.label}
+        placeholder={promptAction?.placeholder}
+        defaultValue={promptAction?.defaultValue}
+        confirmLabel={promptAction?.confirmLabel}
+        variant={promptAction?.variant}
+        loading={busyId !== null}
+        validate={promptAction?.validate}
+        onSubmit={async (value) => {
+          if (promptAction) {
+            await promptAction.onSubmit(value);
           }
         }}
       />
@@ -1857,6 +1929,7 @@ function WithdrawalDrawer({
   onCopy,
   copySuccess,
   autoWithdrawalEnabled,
+  razorpayXConfigured,
 }: {
   withdrawal: Withdrawal;
   user?: UserProfile | null;
@@ -1868,6 +1941,7 @@ function WithdrawalDrawer({
   onCopy: (text: string, label: string) => void;
   copySuccess: string | null;
   autoWithdrawalEnabled?: boolean;
+  razorpayXConfigured?: boolean;
 }) {
   let parsedDest: {
     type?: string;
@@ -2239,7 +2313,9 @@ function WithdrawalDrawer({
                 <div className="flex items-center gap-2 rounded-xl bg-amber-50 border border-amber-200 p-2.5 text-xs text-amber-800">
                   <AlertCircle className="h-4 w-4 text-amber-600 shrink-0" />
                   <span>
-                    Pending from manual approval mode. Please approve or reject this payout.
+                    {razorpayXConfigured === false
+                      ? "Auto-Withdrawal is ON, but RAZORPAYX_ACCOUNT_NUMBER is not set in .env. Please enter a UTR to approve manually or reject."
+                      : "Pending from manual approval mode or deferred from RazorpayX. Please approve or reject this payout."}
                   </span>
                 </div>
               )}

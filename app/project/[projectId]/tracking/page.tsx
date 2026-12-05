@@ -59,6 +59,7 @@ import {
 } from "@/components/ui/dialog";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { calculateMilestoneMoney } from "@/lib/payment-fees";
+import { startRazorpayWalletTopUp } from "@/lib/razorpay-checkout";
 import {
   ProjectDisputeCenter,
   DisputeData,
@@ -472,6 +473,9 @@ export default function SharedProjectTrackingPage() {
   const [showMilestoneModal, setShowMilestoneModal] = useState(false);
   const [approvalMilestone, setApprovalMilestone] = useState<Milestone | null>(null);
   const [approvalWalletBalance, setApprovalWalletBalance] = useState<number | null>(null);
+  const [approvalPendingWithdrawal, setApprovalPendingWithdrawal] = useState<number>(0);
+  const [topUpBusy, setTopUpBusy] = useState(false);
+  const [topUpCheckoutOpen, setTopUpCheckoutOpen] = useState(false);
   const [approvalError, setApprovalError] = useState("");
   const [approvalSuccess, setApprovalSuccess] = useState<{
     charged: number;
@@ -663,17 +667,31 @@ export default function SharedProjectTrackingPage() {
     };
   }, [projectId, refresh]);
 
+  const refreshApprovalWalletBalance = useCallback(async () => {
+    try {
+      const response = await fetch("/api/v1/wallet", { cache: "no-store" });
+      if (!response.ok) throw new Error("Failed to load wallet");
+      const wallet = (await response.json()) as {
+        available?: number;
+        wallet?: { balance?: number; pendingBalance?: number };
+      };
+      const totalBal = wallet.wallet?.balance ?? 0;
+      const pendingBal = wallet.wallet?.pendingBalance ?? 0;
+      const spendable = wallet.available ?? Math.max(0, totalBal - pendingBal);
+      setApprovalWalletBalance(spendable);
+      setApprovalPendingWithdrawal(Math.max(0, pendingBal || totalBal - spendable));
+    } catch {
+      setApprovalWalletBalance(null);
+      setApprovalPendingWithdrawal(0);
+    }
+  }, []);
+
   useEffect(() => {
     if (!approvalMilestone) return;
     setApprovalError("");
     setApprovalSuccess(null);
-    void fetch("/api/v1/wallet", { cache: "no-store" })
-      .then((response) => (response.ok ? response.json() : Promise.reject()))
-      .then((wallet: { wallet?: { balance?: number } }) =>
-        setApprovalWalletBalance(wallet.wallet?.balance ?? 0),
-      )
-      .catch(() => setApprovalWalletBalance(null));
-  }, [approvalMilestone, data]);
+    void refreshApprovalWalletBalance();
+  }, [approvalMilestone, data, refreshApprovalWalletBalance]);
 
   useEffect(() => {
     if (typeof window !== "undefined" && window.location.hash) {
@@ -4428,9 +4446,9 @@ export default function SharedProjectTrackingPage() {
         </DialogContent>
       </Dialog>
       <Dialog
-        open={approvalMilestone !== null}
+        open={approvalMilestone !== null && !topUpCheckoutOpen}
         onOpenChange={(open) => {
-          if (!open) {
+          if (!open && !topUpCheckoutOpen) {
             setApprovalMilestone(null);
             setApprovalSuccess(null);
           }
@@ -4668,7 +4686,7 @@ export default function SharedProjectTrackingPage() {
                                 className={`h-4 w-4 ${isInsufficient ? "text-destructive" : "text-muted-foreground"}`}
                               />
                               <span className="text-xs font-semibold text-foreground">
-                                Current Wallet Balance
+                                Available Wallet Balance
                               </span>
                             </div>
                             <div className="flex items-center gap-1.5">
@@ -4687,12 +4705,7 @@ export default function SharedProjectTrackingPage() {
                                 type="button"
                                 title="Refresh wallet balance"
                                 onClick={() => {
-                                  void fetch("/api/v1/wallet", { cache: "no-store" })
-                                    .then((res) => (res.ok ? res.json() : Promise.reject()))
-                                    .then((w: { wallet?: { balance?: number } }) =>
-                                      setApprovalWalletBalance(w.wallet?.balance ?? 0),
-                                    )
-                                    .catch(() => undefined);
+                                  void refreshApprovalWalletBalance();
                                 }}
                                 className="text-muted-foreground hover:text-foreground p-1 rounded hover:bg-muted transition"
                               >
@@ -4700,6 +4713,14 @@ export default function SharedProjectTrackingPage() {
                               </button>
                             </div>
                           </div>
+
+                          {approvalPendingWithdrawal > 0 && (
+                            <p className="text-[11px] text-amber-700 dark:text-amber-400 font-medium">
+                              ₹{approvalPendingWithdrawal.toLocaleString("en-IN")} is currently
+                              reserved for a pending withdrawal and cannot be used for milestone
+                              payments.
+                            </p>
+                          )}
 
                           {isInsufficient ? (
                             <div className="space-y-2 border-t border-destructive/20 pt-2 text-xs">
@@ -4711,23 +4732,45 @@ export default function SharedProjectTrackingPage() {
                                 <span>Short by ₹{shortAmount.toLocaleString("en-IN")}</span>
                               </div>
                               <p className="text-[11px] text-muted-foreground leading-tight">
-                                You have ₹{approvalWalletBalance.toLocaleString("en-IN")}, but this
-                                settlement requires ₹{clientCharge.toLocaleString("en-IN")}. Please
-                                top up your wallet.
+                                You have ₹{approvalWalletBalance.toLocaleString("en-IN")} available,
+                                but this settlement requires ₹
+                                {clientCharge.toLocaleString("en-IN")}. Please top up your wallet.
                               </p>
                               <Button
                                 type="button"
                                 size="sm"
+                                disabled={topUpBusy || shortAmount <= 0}
                                 onClick={() => {
-                                  window.open(
-                                    `/wallet?tab=deposit&amount=${shortAmount}`,
-                                    "_blank",
-                                  );
+                                  setApprovalError("");
+                                  void startRazorpayWalletTopUp({
+                                    amount: shortAmount,
+                                    onBusyChange: setTopUpBusy,
+                                    onCheckoutOpenChange: setTopUpCheckoutOpen,
+                                    onStatusMessage: (msg) => toast.info(msg),
+                                    onSuccess: async (_credited, msg) => {
+                                      toast.success(msg);
+                                      setApprovalError("");
+                                      await refreshApprovalWalletBalance();
+                                    },
+                                    onError: (errMsg) => {
+                                      setApprovalError(errMsg);
+                                      toast.error(errMsg);
+                                    },
+                                  });
                                 }}
-                                className="w-full h-8 text-xs font-semibold bg-cta text-cta-foreground hover:bg-cta/90 shadow-sm gap-1.5"
+                                className="w-full h-8 text-xs font-semibold bg-cta text-cta-foreground hover:bg-cta/90 shadow-sm gap-1.5 cursor-pointer"
                               >
-                                <Wallet className="h-3.5 w-3.5" />
-                                Top Up Wallet (Deposit ₹{shortAmount.toLocaleString("en-IN")})
+                                {topUpBusy ? (
+                                  <>
+                                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                    Opening Razorpay…
+                                  </>
+                                ) : (
+                                  <>
+                                    <Wallet className="h-3.5 w-3.5" />
+                                    Top Up Wallet (Deposit ₹{shortAmount.toLocaleString("en-IN")})
+                                  </>
+                                )}
                               </Button>
                             </div>
                           ) : (

@@ -62,7 +62,10 @@ export function encryptAccountNumber(plaintext: string): {
  * Decrypts a bank account number encrypted with AES-256-GCM.
  * If the input is not encrypted (e.g. legacy plain text), returns it as-is for backward compatibility.
  */
-export function decryptAccountNumber(data: string | null | undefined): string {
+export function decryptAccountNumber(
+  data: string | null | undefined,
+  options?: { silent?: boolean },
+): string {
   if (!data) return "";
   const trimmed = data.trim();
 
@@ -87,7 +90,9 @@ export function decryptAccountNumber(data: string | null | undefined): string {
     decrypted += decipher.final("utf8");
     return decrypted;
   } catch (error) {
-    console.error("Failed to decrypt bank account number:", error);
+    if (!options?.silent) {
+      console.error("Failed to decrypt bank account number:", error);
+    }
     return "";
   }
 }

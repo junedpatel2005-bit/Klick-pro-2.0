@@ -47,6 +47,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { PageActionLoading } from "@/components/PageActionLoading";
+import { WalletContentSkeleton } from "@/components/LoadingSkeleton";
 import { formatReadableLabel, capitalizeWords, capitalizeFirst } from "@/lib/utils";
 import { LinkedAccountsCard } from "@/components/LinkedAccountsCard";
 import { BankCombobox } from "@/components/BankCombobox";
@@ -182,6 +183,7 @@ type LinkedAccount = {
   razorpayAccountId: string | null;
   razorpayFundAccountId?: string | null;
   isDefault: boolean;
+  requiresReentry?: boolean;
 };
 
 type StatKey = "available" | "total" | "month" | "reserved";
@@ -498,6 +500,24 @@ export default function Earnings() {
   function handleInitiateWithdraw() {
     if (!canSubmit) return;
     if (payoutMethod === "BANK" && selectedBankAccount) {
+      const hasRawInput =
+        Boolean(accountNumber.trim()) &&
+        !accountNumber.includes("•") &&
+        !accountNumber.startsWith("enc:v1:");
+      if (selectedBankAccount.requiresReentry && !hasRawInput) {
+        const msg =
+          "Your saved bank account needs to be re-verified. Please edit it in Saved Bank & UPI Accounts and re-enter your account number.";
+        setMessage(msg);
+        toast.error(msg);
+        return;
+      }
+      const activeIfsc = (ifscCode || selectedBankAccount.ifscCode || "").trim().toUpperCase();
+      if (!activeIfsc || !/^[A-Z]{4}0[A-Z0-9]{6}$/.test(activeIfsc)) {
+        const msg = `Invalid IFSC code (${activeIfsc || "missing"}). Please update it in Saved Bank & UPI Accounts (the 5th character must be 0, not O).`;
+        setMessage(msg);
+        toast.error(msg);
+        return;
+      }
       applyLinkedAccount(selectedBankAccount);
     } else if (payoutMethod === "UPI" && selectedUpiAccount) {
       applyLinkedAccount(selectedUpiAccount);
@@ -589,6 +609,14 @@ export default function Earnings() {
           destinationType: payoutMethod,
           destinationLabel,
           saveDetails: saveDetailsForFuture,
+          linkedAccountId:
+            payoutMethod === "BANK"
+              ? activeBank?.id
+                ? Number(activeBank.id)
+                : undefined
+              : activeUpi?.id
+                ? Number(activeUpi.id)
+                : undefined,
           accountHolder: payoutMethod === "BANK" ? finalAccountHolder : finalUpiHolder,
           accountNumber: payoutMethod === "BANK" ? finalAccountNumber : undefined,
           ifscCode: payoutMethod === "BANK" ? finalIfscCode : undefined,
@@ -613,6 +641,7 @@ export default function Earnings() {
         load();
       } else {
         toast.error(respMsg);
+        setRecheckModalOpen(false);
       }
     } catch {
       const errMsg = "Network connection lost. Please check your internet connection and try again.";
@@ -695,7 +724,7 @@ export default function Earnings() {
         </div>
       </section>
       {!wallet || !items || !completedJobs ? (
-        <div className="h-72 animate-pulse rounded-2xl bg-muted" />
+        <WalletContentSkeleton />
       ) : (
         <>
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -1041,17 +1070,23 @@ export default function Earnings() {
                                 </p>
                               </div>
                             </div>
-                            <a
-                              href="#saved-accounts"
-                              onClick={(e) => {
-                                e.preventDefault();
-                                document.getElementById("saved-accounts")?.scrollIntoView({ behavior: "smooth" });
+                            <button
+                              type="button"
+                              onClick={() => {
+                                window.dispatchEvent(
+                                  new CustomEvent("klickpro:edit-linked-account", {
+                                    detail: {
+                                      accountId: Number(selectedBankAccount.id),
+                                      type: "BANK",
+                                    },
+                                  }),
+                                );
                               }}
                               className="inline-flex items-center gap-1 text-[11px] font-semibold text-primary hover:underline shrink-0 cursor-pointer pt-0.5"
-                              title="Edit or manage saved bank accounts"
+                              title="Edit or manage saved bank account"
                             >
                               <Pencil className="h-3 w-3" /> Edit / Manage
-                            </a>
+                            </button>
                           </div>
 
                           <div className="mt-3.5 pt-3 border-t border-border/60 grid grid-cols-2 gap-2 text-xs">
@@ -1149,17 +1184,23 @@ export default function Earnings() {
                                 </p>
                               </div>
                             </div>
-                            <a
-                              href="#saved-accounts"
-                              onClick={(e) => {
-                                e.preventDefault();
-                                document.getElementById("saved-accounts")?.scrollIntoView({ behavior: "smooth" });
+                            <button
+                              type="button"
+                              onClick={() => {
+                                window.dispatchEvent(
+                                  new CustomEvent("klickpro:edit-linked-account", {
+                                    detail: {
+                                      accountId: Number(selectedUpiAccount.id),
+                                      type: "UPI",
+                                    },
+                                  }),
+                                );
                               }}
                               className="inline-flex items-center gap-1 text-[11px] font-semibold text-primary hover:underline shrink-0 cursor-pointer pt-0.5"
-                              title="Edit or manage saved UPI accounts"
+                              title="Edit or manage saved UPI account"
                             >
                               <Pencil className="h-3 w-3" /> Edit / Manage
-                            </a>
+                            </button>
                           </div>
 
                           {selectedUpiAccount.accountHolder && (

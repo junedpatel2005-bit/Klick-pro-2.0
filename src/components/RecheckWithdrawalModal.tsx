@@ -362,7 +362,12 @@ export function RecheckWithdrawalModal({
                       </div>
                       <button
                         type="button"
-                        onClick={() => startEdit("accountNumber", currentAccNo)}
+                        onClick={() =>
+                          startEdit(
+                            "accountNumber",
+                            currentAccNo.includes("•") ? "" : currentAccNo,
+                          )
+                        }
                         className="p-1 rounded hover:bg-primary/10 text-primary transition cursor-pointer"
                         title="Edit account number"
                       >

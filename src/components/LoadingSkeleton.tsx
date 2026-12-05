@@ -301,3 +301,113 @@ export function MessagesSkeleton({
     </AppSkeleton>
   );
 }
+
+export function WalletContentSkeleton() {
+  return (
+    <AppSkeleton>
+      <div className="space-y-6" aria-label="Loading wallet content" role="status">
+        {/* 4 Summary Metric Card Skeletons */}
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          {Array.from({ length: 4 }, (_, index) => (
+            <div
+              key={index}
+              className="rounded-2xl border border-border bg-card p-5 shadow-soft flex flex-col justify-between"
+            >
+              <div>
+                <Skeleton circle width={22} height={22} />
+                <div className="mt-4">
+                  <Skeleton width={110} height={34} borderRadius={8} />
+                </div>
+                <div className="mt-1.5">
+                  <Skeleton width={130} height={14} borderRadius={6} />
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>
+
+        {/* Top-up / Action Card Skeleton */}
+        <div className="rounded-2xl border border-border bg-card p-6 shadow-soft">
+          <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-center">
+            <div className="space-y-2.5 flex-1">
+              <Skeleton width={135} height={24} borderRadius={999} />
+              <Skeleton width={210} height={22} borderRadius={8} />
+              <Skeleton width="min(380px, 90%)" height={14} borderRadius={6} />
+            </div>
+            <div className="w-full max-w-md space-y-3">
+              <div className="flex flex-wrap gap-2">
+                {[64, 72, 72, 72, 78].map((w, idx) => (
+                  <Skeleton key={idx} width={w} height={30} borderRadius={999} />
+                ))}
+              </div>
+              <div className="flex gap-2">
+                <Skeleton containerClassName="flex-1" height={48} borderRadius={12} />
+                <Skeleton width={128} height={48} borderRadius={12} />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Saved Bank & UPI Accounts Skeleton */}
+        <div className="rounded-2xl border border-border bg-card p-5 sm:p-6 shadow-soft space-y-3">
+          <div className="flex items-center justify-between gap-3">
+            <div className="space-y-1.5">
+              <Skeleton width={210} height={20} borderRadius={6} />
+              <Skeleton width={290} height={13} borderRadius={6} />
+            </div>
+            <Skeleton width={116} height={32} borderRadius={8} />
+          </div>
+          <div className="space-y-2.5 pt-1">
+            {[1, 2].map((i) => (
+              <Skeleton key={i} height={64} borderRadius={12} />
+            ))}
+          </div>
+        </div>
+
+        {/* Two-column History & Withdraw Skeleton */}
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+          <div className="rounded-2xl border border-border bg-card p-5 sm:p-6 shadow-soft space-y-3">
+            <Skeleton width={180} height={22} borderRadius={6} />
+            <Skeleton width={220} height={13} borderRadius={6} />
+            <div className="space-y-3 pt-2">
+              {[1, 2, 3].map((i) => (
+                <Skeleton key={i} height={82} borderRadius={14} />
+              ))}
+            </div>
+          </div>
+          <div className="rounded-2xl border border-border bg-card p-5 sm:p-6 shadow-soft space-y-4">
+            <Skeleton width={130} height={26} borderRadius={999} />
+            <Skeleton width={190} height={22} borderRadius={8} />
+            <Skeleton height={68} borderRadius={12} />
+            <div className="grid grid-cols-2 gap-2">
+              <Skeleton height={42} borderRadius={12} />
+              <Skeleton height={42} borderRadius={12} />
+            </div>
+            <Skeleton height={116} borderRadius={16} />
+            <Skeleton height={44} borderRadius={12} />
+          </div>
+        </div>
+      </div>
+    </AppSkeleton>
+  );
+}
+
+export function WalletPageSkeleton() {
+  return (
+    <AppSkeleton>
+      <div className="space-y-6" aria-label="Loading wallet" role="status">
+        <div className="rounded-3xl border border-border bg-card p-7 shadow-card">
+          <div className="flex flex-col justify-between gap-8 lg:flex-row lg:items-end">
+            <div className="space-y-3 flex-1">
+              <Skeleton width={130} height={16} borderRadius={6} />
+              <Skeleton width="min(420px, 90%)" height={38} borderRadius={8} />
+              <Skeleton width="min(460px, 95%)" height={16} borderRadius={6} />
+            </div>
+            <Skeleton width={260} height={128} borderRadius={16} />
+          </div>
+        </div>
+        <WalletContentSkeleton />
+      </div>
+    </AppSkeleton>
+  );
+}
