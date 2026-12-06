@@ -11,10 +11,12 @@ export { ServicesCatalog };
 export default async function Services() {
   const token = (await cookies()).get(sessionCookie)?.value;
   let isAuthenticated = false;
+  let userRole: string | null = null;
   if (token) {
     try {
-      await verifySession(token);
+      const session = await verifySession(token);
       isAuthenticated = true;
+      userRole = session.role;
     } catch {
       // Invalid session — treat as guest.
     }
@@ -23,5 +25,12 @@ export default async function Services() {
     getCompleteCategoryHierarchy(),
     readPageTexts("services"),
   ]);
-  return <ServicesCatalog data={data} pageTexts={pageTexts} isAuthenticated={isAuthenticated} />;
+  return (
+    <ServicesCatalog
+      data={data}
+      pageTexts={pageTexts}
+      isAuthenticated={isAuthenticated}
+      userRole={userRole}
+    />
+  );
 }

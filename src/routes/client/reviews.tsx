@@ -32,7 +32,7 @@ import {
 } from "@/components/ui/dialog";
 import { toast } from "sonner";
 import { PaginationControl } from "@/components/ui/pagination-control";
-import { capitalizeWords } from "@/lib/utils";
+import { capitalizeFirst, capitalizeWords } from "@/lib/utils";
 
 export type ReviewItem = {
   id: number;
@@ -603,20 +603,22 @@ export default function ClientReviews() {
                       </span>
                       {pending.projectCategory && (
                         <span className="text-xs text-muted-foreground">
-                          · {pending.projectCategory}
+                          · {capitalizeWords(pending.projectCategory)}
                         </span>
                       )}
                     </div>
                     <h3 className="font-display text-lg font-bold text-foreground">
-                      {pending.projectTitle}
+                      {capitalizeWords(pending.projectTitle)}
                     </h3>
                     <p className="text-xs text-muted-foreground">
                       Professional:{" "}
                       <span className="font-semibold text-foreground">
-                        {pending.otherPartyName}
+                        {capitalizeWords(pending.otherPartyName)}
                       </span>{" "}
-                      {pending.otherPartyCategory ? `(${pending.otherPartyCategory})` : ""} ·
-                      Completed {new Date(pending.completedAt).toLocaleDateString()}
+                      {pending.otherPartyCategory
+                        ? `(${capitalizeWords(pending.otherPartyCategory)})`
+                        : ""}{" "}
+                      · Completed {new Date(pending.completedAt).toLocaleDateString()}
                     </p>
                   </div>
                   <div className="flex items-center gap-3">
@@ -746,7 +748,7 @@ export default function ClientReviews() {
                     <div className="flex items-center gap-2">
                       <Briefcase className="h-3.5 w-3.5 text-primary" />
                       <span className="font-medium text-foreground">
-                        {review.projectTitle?.trim() || "Completed Project"}
+                        {capitalizeWords(review.projectTitle?.trim() || "Completed Project")}
                       </span>
                     </div>
                     <Link
@@ -762,7 +764,7 @@ export default function ClientReviews() {
                   <div className="mt-4">
                     {review.comment ? (
                       <p className="text-sm leading-relaxed text-foreground/90 whitespace-pre-wrap">
-                        "{review.comment}"
+                        "{capitalizeFirst(review.comment)}"
                       </p>
                     ) : (
                       <p className="text-xs italic text-muted-foreground">
@@ -783,7 +785,7 @@ export default function ClientReviews() {
                         )}
                       </div>
                       <p className="mt-1.5 text-sm text-foreground/90 whitespace-pre-wrap">
-                        "{review.professionalResponse}"
+                        "{capitalizeFirst(review.professionalResponse)}"
                       </p>
                     </div>
                   )}
@@ -812,7 +814,13 @@ export default function ClientReviews() {
               Rate & Review Professional
             </DialogTitle>
             <DialogDescription className="text-xs text-muted-foreground">
-              {reviewingProject?.projectTitle} · Working with {reviewingProject?.otherPartyName}
+              {reviewingProject?.projectTitle
+                ? capitalizeWords(reviewingProject.projectTitle)
+                : ""}{" "}
+              · Working with{" "}
+              {reviewingProject?.otherPartyName
+                ? capitalizeWords(reviewingProject.otherPartyName)
+                : ""}
             </DialogDescription>
           </DialogHeader>
 

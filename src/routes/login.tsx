@@ -20,6 +20,7 @@ export default function Login() {
   const [oauthError, setOauthError] = useState<string | null>(null);
   const [oauthEmail, setOauthEmail] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
   const [googlePasswordNotice, setGooglePasswordNotice] = useState<{
     email: string;
     message: string;
@@ -143,7 +144,10 @@ export default function Login() {
         }
         setError(result?.error ?? result?.message ?? "Unable to sign in.");
         if (result?.redirect === "/verify")
-          window.setTimeout(() => window.location.assign("/verify"), 900);
+          window.setTimeout(
+            () => window.location.assign(`/verify?email=${encodeURIComponent(email)}`),
+            900,
+          );
         return;
       }
       try {
@@ -184,8 +188,10 @@ export default function Login() {
       }
       setPhoneCodeSent(true);
       setPhoneCode("");
-      setError("Verification code sent to your phone.");
+      setError(null);
+      setNotice("Verification code sent to your phone.");
     } catch {
+      setNotice(null);
       setError("Unable to send verification code. Please check your connection.");
     } finally {
       setPending(false);
@@ -196,6 +202,7 @@ export default function Login() {
     if (event) event.preventDefault();
     if (pending) return;
     setError(null);
+    setNotice(null);
     if (!isValidPhoneNumber(phone, countryCode)) {
       setError(phoneValidationMessage(countryCode));
       return;
@@ -222,7 +229,7 @@ export default function Login() {
       if (!response.ok) {
         setError(result.error ?? "Unable to sign in with your phone.");
         if (result.redirect === "/verify")
-          window.setTimeout(() => window.location.assign("/verify"), 900);
+          window.setTimeout(() => window.location.assign("/verify?reason=verify-first"), 900);
         return;
       }
       try {
@@ -299,6 +306,7 @@ export default function Login() {
             onClick={() => {
               setLoginMode("email");
               setError(null);
+              setNotice(null);
               setGooglePasswordNotice(null);
             }}
             className={cn(
@@ -562,22 +570,12 @@ export default function Login() {
                 />
               </div>
             )}
-            {error ? (
-              <p
-                className={cn(
-                  "text-sm",
-                  error.includes("sent") ||
-                    error.includes("Verification code") ||
-                    error.includes("code:") ||
-                    error.includes("OTP") ||
-                    error.includes("Trial")
-                    ? "text-emerald-600 dark:text-emerald-400 font-medium"
-                    : "text-destructive",
-                )}
-              >
-                {error}
+            {notice ? (
+              <p className="text-sm font-medium text-emerald-600 dark:text-emerald-400">
+                {notice}
               </p>
             ) : null}
+            {error ? <p className="text-sm font-medium text-destructive">{error}</p> : null}
             <Button
               type="submit"
               disabled={pending}

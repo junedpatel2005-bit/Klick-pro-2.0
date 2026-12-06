@@ -188,6 +188,10 @@ function SignupContent() {
     if (Object.keys(nextErrors).length) {
       return;
     }
+    if (draft.terms) {
+      void completeEmailRegistration();
+      return;
+    }
     setPendingConsentMode("email");
   }
 
@@ -212,14 +216,22 @@ function SignupContent() {
           terms: true,
         }),
       });
-      const result = (await response.json()) as {
+      const rawText = await response.text();
+      let result: {
         error?: string;
         redirect?: string;
         fields?: Record<string, string>;
-      };
+      } = {};
+      if (rawText) {
+        try {
+          result = JSON.parse(rawText) as typeof result;
+        } catch {
+          result = {};
+        }
+      }
       if (!response.ok) {
         setFieldErrors(result.fields ?? {});
-        setError(result.error ?? "Unable to create your account.");
+        setError(result.error ?? `Unable to create your account (${response.status}).`);
       } else {
         try {
           window.localStorage.removeItem("klick_skip_setup");
@@ -406,7 +418,14 @@ function SignupContent() {
               disabled={pending}
               error={fieldErrors.firstName}
               value={draft.firstName}
-              onValueChange={(value) => setDraft({ ...draft, firstName: value })}
+              onValueChange={(value) => {
+                setDraft({ ...draft, firstName: value });
+                setFieldErrors((current) => {
+                  const next = { ...current };
+                  delete next.firstName;
+                  return next;
+                });
+              }}
             />
             <Field
               id="last"
@@ -417,7 +436,14 @@ function SignupContent() {
               disabled={pending}
               error={fieldErrors.lastName}
               value={draft.lastName}
-              onValueChange={(value) => setDraft({ ...draft, lastName: value })}
+              onValueChange={(value) => {
+                setDraft({ ...draft, lastName: value });
+                setFieldErrors((current) => {
+                  const next = { ...current };
+                  delete next.lastName;
+                  return next;
+                });
+              }}
             />
           </div>
           <Field
@@ -464,7 +490,14 @@ function SignupContent() {
             disabled={pending}
             error={fieldErrors.password}
             value={draft.password}
-            onValueChange={(value) => setDraft({ ...draft, password: value })}
+            onValueChange={(value) => {
+              setDraft({ ...draft, password: value });
+              setFieldErrors((current) => {
+                const next = { ...current };
+                delete next.password;
+                return next;
+              });
+            }}
             trailingAction={{
               label: showPassword ? "Hide password" : "Show password",
               onClick: () => setShowPassword((current) => !current),
@@ -480,7 +513,14 @@ function SignupContent() {
             disabled={pending}
             error={fieldErrors.confirmPassword}
             value={draft.confirmPassword}
-            onValueChange={(value) => setDraft({ ...draft, confirmPassword: value })}
+            onValueChange={(value) => {
+              setDraft({ ...draft, confirmPassword: value });
+              setFieldErrors((current) => {
+                const next = { ...current };
+                delete next.confirmPassword;
+                return next;
+              });
+            }}
             trailingAction={{
               label: showConfirmPassword ? "Hide password" : "Show password",
               onClick: () => setShowConfirmPassword((current) => !current),

@@ -12,6 +12,7 @@ import { Label } from "@/components/ui/label";
 function ResetPasswordContent() {
   const router = useRouter();
   const params = useSearchParams();
+  const token = params.get("token")?.trim() ?? "";
   const [password, setPassword] = useState("");
   const [confirmation, setConfirmation] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -19,8 +20,16 @@ function ResetPasswordContent() {
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!token) {
+      setError("Reset token is missing or invalid. Please request a new password reset link.");
+      return;
+    }
     if (password.length < 8) {
       setError("Password must be at least 8 characters.");
+      return;
+    }
+    if (!/[A-Z]/.test(password) || !/[a-z]/.test(password) || !/\d/.test(password)) {
+      setError("Password must include an uppercase letter, a lowercase letter, and a number.");
       return;
     }
     if (password !== confirmation) {
@@ -33,7 +42,7 @@ function ResetPasswordContent() {
       const response = await fetch("/api/v1/auth/reset-password", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ token: params.get("token"), password }),
+        body: JSON.stringify({ token, password }),
       });
       const result = (await response.json().catch(() => null)) as { error?: string } | null;
       if (!response.ok) {
@@ -59,7 +68,17 @@ function ResetPasswordContent() {
         </Link>
       }
     >
-      <form onSubmit={submit} className="space-y-5">
+      {!token ? (
+        <div className="space-y-4">
+          <p className="rounded-xl border border-destructive/25 bg-destructive/10 p-4 text-sm text-destructive">
+            This password reset link is invalid or incomplete. Please request a new reset link.
+          </p>
+          <Button asChild className="h-11 w-full">
+            <Link href="/forgot-password">Request a new reset link</Link>
+          </Button>
+        </div>
+      ) : (
+        <form onSubmit={submit} className="space-y-5">
         <div className="space-y-1.5">
           <Label htmlFor="password">New password</Label>
           <Input
@@ -102,6 +121,7 @@ function ResetPasswordContent() {
           )}
         </Button>
       </form>
+      )}
     </AuthLayout>
   );
 }

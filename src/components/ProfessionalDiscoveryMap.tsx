@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { BadgeCheck, MapPin, Star } from "lucide-react";
 import type { ProfessionalDiscoveryResult } from "@/lib/types/professional-discovery";
 import { useGoogleMaps } from "@/components/GoogleMapsProvider";
+import { capitalizeWords } from "@/lib/utils";
 
 export default function ProfessionalDiscoveryMap({
   professionals,
@@ -136,7 +137,7 @@ export default function ProfessionalDiscoveryMap({
             <span className="text-muted-foreground block text-[10px] uppercase tracking-wider font-bold">
               Isolated Professional
             </span>
-            <span className="text-foreground text-sm font-bold">{selectedPro.name}</span>
+            <span className="text-foreground text-sm font-bold">{capitalizeWords(selectedPro.name)}</span>
           </div>
           {onClearSelected && (
             <button
@@ -250,10 +251,10 @@ function ProfessionalTooltipContent({
       className="w-56 cursor-pointer space-y-1.5 whitespace-normal break-words p-1 text-slate-900"
     >
       <div className="flex items-center gap-1.5">
-        <span className="font-semibold text-sm">{professional.name}</span>
+        <span className="font-semibold text-sm">{capitalizeWords(professional.name)}</span>
         {professional.verified && <BadgeCheck className="h-4 w-4 shrink-0 text-emerald-600" />}
       </div>
-      <p className="text-xs text-slate-600 font-medium">{professional.title}</p>
+      <p className="text-xs text-slate-600 font-medium">{capitalizeWords(professional.title)}</p>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-600">
         <span className="inline-flex items-center gap-1 font-semibold text-amber-600">
           <Star className="h-3 w-3 fill-amber-500 text-amber-500" />
@@ -262,7 +263,7 @@ function ProfessionalTooltipContent({
         </span>
         {professional.location && (
           <span className="inline-flex items-center gap-1">
-            <MapPin className="h-3 w-3 text-slate-400" /> {professional.location}
+            <MapPin className="h-3 w-3 text-slate-400" /> {capitalizeWords(professional.location)}
           </span>
         )}
       </div>

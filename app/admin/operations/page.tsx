@@ -43,6 +43,7 @@ import {
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { AdminPagination } from "@/components/admin/AdminPagination";
+import { capitalizeFirst, capitalizeWords } from "@/lib/utils";
 
 export type AdminTimelineItem = {
   id: string;
@@ -571,7 +572,9 @@ function OperationsContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const disputeQueryId = searchParams.get("dispute");
+  const jobQueryId = searchParams.get("job");
   const lastDisputeIdRef = useRef<number | null>(null);
+  const lastJobIdRef = useRef<number | null>(null);
   // Dispute System Active
   const SHOW_DISPUTE_OPERATIONS = true;
   const [data, setData] = useState<OperationsData | null>(null);
@@ -817,19 +820,45 @@ function OperationsContent() {
         ? ["ALL", "IN_PROGRESS", "AWAITING_CLIENT_REVIEW", "REVISION_REQUESTED", "HOLD_ACTIVE"]
         : ["ALL", "OPEN", "RESOLVED", "HIGH", "MEDIUM", "LOW"];
 
-  async function openJob(id: number) {
-    setDetailsStatus("loading");
+  const openJob = useCallback(
+    async (id: number) => {
+      setDetailsStatus("loading");
+      setSelectedJob(null);
+      lastJobIdRef.current = id;
+      router.replace(`/admin/operations?job=${id}`, { scroll: false });
+      try {
+        const response = await fetch(`/api/v1/admin/jobs/${id}`, { cache: "no-store" });
+        if (!response.ok) throw new Error("Unable to load job details");
+        const result = await response.json();
+        setSelectedJob(result.job);
+        setDetailsStatus("idle");
+      } catch {
+        setDetailsStatus("error");
+      }
+    },
+    [router],
+  );
+
+  function closeJob() {
+    lastJobIdRef.current = null;
     setSelectedJob(null);
-    try {
-      const response = await fetch(`/api/v1/admin/jobs/${id}`, { cache: "no-store" });
-      if (!response.ok) throw new Error("Unable to load job details");
-      const result = await response.json();
-      setSelectedJob(result.job);
-      setDetailsStatus("idle");
-    } catch {
-      setDetailsStatus("error");
-    }
+    setDetailsStatus("idle");
+    router.replace("/admin/operations", { scroll: false });
   }
+
+  useEffect(() => {
+    const id = jobQueryId ? Number(jobQueryId) : null;
+    if (id && !Number.isNaN(id)) {
+      if (lastJobIdRef.current !== id) {
+        lastJobIdRef.current = id;
+        void openJob(id);
+      }
+    } else if (lastJobIdRef.current !== null) {
+      lastJobIdRef.current = null;
+      setSelectedJob(null);
+      setDetailsStatus("idle");
+    }
+  }, [jobQueryId, openJob]);
 
   function closeDispute() {
     lastDisputeIdRef.current = null;
@@ -1260,6 +1289,16 @@ function OperationsContent() {
             )}
           </section>
         </>
+      )}
+
+      {(selectedJob || detailsStatus !== "idle") && (
+        <JobDetailsPanel
+          job={selectedJob}
+          status={detailsStatus}
+          onClose={closeJob}
+          onToggle={(job) => setConfirmJobAction({ kind: "toggle", job })}
+          onDelete={(job) => setConfirmJobAction({ kind: "delete", job })}
+        />
       )}
 
       {confirmJobAction && (
@@ -1743,8 +1782,11 @@ function RunningJobRow({
             {milestone ? (
               <>
                 <div className="flex items-start justify-between gap-1.5">
-                  <p className="text-xs font-bold text-slate-900 truncate max-w-48" title={milestone.title}>
-                    {milestone.title}
+                  <p
+                    className="text-xs font-bold text-slate-900 truncate max-w-48"
+                    title={capitalizeWords(milestone.title)}
+                  >
+                    {capitalizeWords(milestone.title)}
                   </p>
                   <span className="text-xs font-bold text-slate-900 shrink-0">
                     ₹{milestone.amount.toLocaleString()}
@@ -2242,7 +2284,7 @@ function JobDetailsPanel({
               <div>
                 <h3 className="text-sm font-semibold text-slate-900">Description</h3>
                 <p className="mt-2 whitespace-pre-wrap text-sm leading-6 text-slate-600 bg-slate-50/70 p-4 rounded-xl border border-slate-200">
-                  {job.description ?? "No description was provided."}
+                  {job.description ? capitalizeFirst(job.description) : "No description was provided."}
                 </p>
               </div>
               <JobTimelineSection timeline={job.timeline ?? []} />
@@ -2260,7 +2302,9 @@ function JobDetailsPanel({
                         <div>
                           <p className="font-semibold text-slate-900">
                             {proposal.professional
-                              ? `${proposal.professional.firstName} ${proposal.professional.lastName}`
+                              ? capitalizeWords(
+                                  `${proposal.professional.firstName} ${proposal.professional.lastName}`,
+                                )
                               : "Assigned Professional"}
                           </p>
                           <p className="text-xs text-slate-500 mt-0.5">
@@ -2790,7 +2834,7 @@ function DisputeDetailsPanel({
                             </span>
                           </div>
                           <p className="mt-3 whitespace-pre-wrap text-sm leading-6 text-slate-800 bg-white p-3 rounded-xl border border-slate-200">
-                            {dispute.message}
+                            {capitalizeFirst(dispute.message)}
                           </p>
                         </div>
 
@@ -2842,7 +2886,7 @@ function DisputeDetailsPanel({
 
                           {details.dispute.responseMessage ? (
                             <p className="mt-3 whitespace-pre-wrap text-sm leading-6 text-slate-800 bg-white p-3 rounded-xl border border-amber-200">
-                              {details.dispute.responseMessage}
+                              {capitalizeFirst(details.dispute.responseMessage)}
                             </p>
                           ) : (
                             <div className="mt-3 rounded-xl border border-dashed border-amber-300 bg-white/60 p-4 text-center">
@@ -3504,7 +3548,9 @@ function DisputeDetailsPanel({
                                     <span>
                                       Professional (
                                       {details.professional
-                                        ? `${details.professional.firstName} ${details.professional.lastName}`
+                                        ? capitalizeWords(
+                                            `${details.professional.firstName} ${details.professional.lastName}`,
+                                          )
                                         : "Professional"}
                                       )
                                     </span>
@@ -3512,7 +3558,9 @@ function DisputeDetailsPanel({
                                     <span>
                                       Client (
                                       {details.client
-                                        ? `${details.client.firstName} ${details.client.lastName}`
+                                        ? capitalizeWords(
+                                            `${details.client.firstName} ${details.client.lastName}`,
+                                          )
                                         : "Client"}
                                       )
                                     </span>
@@ -3521,7 +3569,7 @@ function DisputeDetailsPanel({
                                     · {formatMessageTime(item.createdAt)}
                                   </span>
                                 </div>
-                                <p className="whitespace-pre-wrap">{item.message}</p>
+                                <p className="whitespace-pre-wrap">{capitalizeFirst(item.message)}</p>
                               </div>
                             </div>
                           );
@@ -3564,14 +3612,14 @@ function DisputeDetailsPanel({
                   <div>
                     <h3 className="text-sm font-semibold text-slate-900">Job</h3>
                     <p className="mt-1 text-sm font-medium text-slate-700">
-                      {details.job?.title ?? "Untitled job"}
+                      {capitalizeWords(details.job?.title ?? "Untitled job")}
                     </p>
                   </div>
                   <div className="border-t border-slate-200 pt-4">
                     <h3 className="text-sm font-semibold text-slate-900">Client</h3>
                     <p className="mt-1 text-sm font-semibold text-slate-900">
                       {details.client
-                        ? `${details.client.firstName} ${details.client.lastName}`
+                        ? capitalizeWords(`${details.client.firstName} ${details.client.lastName}`)
                         : "Unknown"}
                     </p>
                     <p className="text-xs text-slate-500">{details.client?.email}</p>
@@ -3580,7 +3628,9 @@ function DisputeDetailsPanel({
                     <h3 className="text-sm font-semibold text-slate-900">Professional</h3>
                     <p className="mt-1 text-sm font-semibold text-slate-900">
                       {details.professional
-                        ? `${details.professional.firstName} ${details.professional.lastName}`
+                        ? capitalizeWords(
+                            `${details.professional.firstName} ${details.professional.lastName}`,
+                          )
                         : "Unknown"}
                     </p>
                     <p className="text-xs text-slate-500">{details.professional?.email}</p>

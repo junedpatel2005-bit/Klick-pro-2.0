@@ -158,7 +158,7 @@ const SYNONYM_MAP: Record<string, string[]> = {
   cleaners: ["cleaning", "housekeeping", "maid", "sofa", "kitchen cleaning", "deep cleaning"],
   cleaning: ["cleaner", "housekeeping", "maid", "sofa", "kitchen cleaning", "deep cleaning"],
   maid: ["cleaning", "housekeeping", "home services"],
-  ac: ["ac", "air conditioner", "hvac", "cooling", "gas refill", "duct cleaning"],
+  ac: ["air conditioner", "hvac", "cooling", "gas refill", "duct cleaning"],
   hvac: ["ac", "air conditioner", "cooling", "duct cleaning"],
   mechanic: ["machinery", "motor", "engine", "hydraulic", "compressor"],
   welder: ["welding", "fabrication", "structural steel", "pressure vessels"],
@@ -183,28 +183,33 @@ const SYNONYM_MAP: Record<string, string[]> = {
   pest: ["pest control", "termites", "cockroach", "fumigation", "rodent"],
 };
 
+function wordMatchesTarget(target: string, w: string): boolean {
+  // Word-boundary check for short abbreviations (like "ac") to avoid matching "academic" or "machinery"
+  if (w.length <= 2) {
+    const escaped = w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    if (new RegExp(`\\b${escaped}\\b`, "i").test(target)) return true;
+  } else if (target.includes(w)) {
+    return true;
+  }
+
+  const syns = SYNONYM_MAP[w];
+  if (syns && syns.some((syn) => target.includes(syn))) return true;
+
+  const stem = w.replace(/(ing|ers|er|ed|s)$/, "");
+  if (stem.length >= 4 && target.includes(stem)) return true;
+  return false;
+}
+
 function matchesQuery(text: string, q: string): boolean {
   if (!q) return true;
   const target = text.toLowerCase();
   const query = q.trim().toLowerCase();
 
-  // Direct substring check
   if (target.includes(query)) return true;
 
-  // Word-by-word with synonyms & stemming
   const words = query.split(/\s+/).filter(Boolean);
-  for (const w of words) {
-    if (target.includes(w)) return true;
-
-    // Check mapped synonyms
-    const syns = SYNONYM_MAP[w];
-    if (syns && syns.some((syn) => target.includes(syn))) return true;
-
-    // Stem check (remove common suffixes like ing, ers, er, ed, s)
-    const stem = w.replace(/(ing|ers|er|ed|s)$/, "");
-    if (stem.length >= 3 && target.includes(stem)) return true;
-  }
-  return false;
+  if (words.length === 0) return true;
+  return words.every((w) => wordMatchesTarget(target, w));
 }
 
 function getCategoryIcon(name: string) {
@@ -254,15 +259,19 @@ export function ServicesCatalog({
   data,
   cmsMode = false,
   isAuthenticated = false,
+  userRole = null,
   pageTexts,
   onTextChange,
 }: {
   data?: CompleteCategoryHierarchy;
   cmsMode?: boolean;
   isAuthenticated?: boolean;
+  userRole?: string | null;
   pageTexts?: PageTextsMap;
   onTextChange?: (id: string, value: string) => void;
 } = {}) {
+  const isProViewer = userRole === "PROFESSIONAL";
+  const canPostJob = (isAuthenticated && !isProViewer) || cmsMode;
   const [searchQuery, setSearchQuery] = useState("");
 
   // Map subcategories by categoryId for fast lookup
@@ -330,9 +339,8 @@ export function ServicesCatalog({
       for (const cat of secCategories) {
         const subs = subcategoriesByCat.get(cat.id) ?? cat.previewSubcategories ?? [];
         const matchCatName = matchesQuery(cat.name, q);
-        const matchCatDesc = matchesQuery(cat.description || "", q);
         const matchSecTitle = matchesQuery(sec.title, q);
-        const matchCat = !q || matchCatName || matchCatDesc || matchSecTitle;
+        const matchCat = !q || matchCatName || matchSecTitle;
 
         const matchedSubs = matchCat
           ? subs
@@ -550,10 +558,22 @@ export function ServicesCatalog({
 
                           <div className="mt-4 flex flex-wrap gap-2">
                             {cat.subs.map((s) =>
-                              isAuthenticated || cmsMode ? (
+                              canPostJob ? (
                                 <Link
                                   key={s.id}
                                   href={`/post-job?category=${encodeURIComponent(cat.name)}&sub=${encodeURIComponent(s.name)}`}
+                                  className={`rounded-full border px-3 py-1 text-xs font-medium transition duration-150 hover:-translate-y-0.5 ${
+                                    s.matched
+                                      ? "border-brand bg-blue-50 font-bold text-brand shadow-2xs ring-1 ring-brand/30"
+                                      : "border-slate-200 bg-white text-slate-600 hover:border-brand hover:bg-blue-50 hover:text-brand"
+                                  }`}
+                                >
+                                  {capitalizeWords(s.name)}
+                                </Link>
+                              ) : isProViewer ? (
+                                <Link
+                                  key={s.id}
+                                  href={`/professional/my-jobs?category=${encodeURIComponent(s.name)}`}
                                   className={`rounded-full border px-3 py-1 text-xs font-medium transition duration-150 hover:-translate-y-0.5 ${
                                     s.matched
                                       ? "border-brand bg-blue-50 font-bold text-brand shadow-2xs ring-1 ring-brand/30"
@@ -623,7 +643,7 @@ export function ServicesCatalog({
             }}
           />
 
-          {(isAuthenticated || cmsMode) && (
+          {canPostJob && (
             <div className="mt-10 text-center">
               <Link
                 href="/post-job"

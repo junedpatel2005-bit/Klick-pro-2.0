@@ -298,6 +298,7 @@ export function ProfessionalProfileSetup() {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
+        segment,
         category,
         categoryId: chosenCategory?.id,
         state,
@@ -529,7 +530,7 @@ export function ProfessionalProfileSetup() {
                 value={category}
                 onChange={(event) => setCategory(event.target.value)}
               >
-                <option value="">Select a category</option>
+                <option value="">Select Category</option>
                 {category && !availableCategories.some((item) => item.name === category) && (
                   <option value={category}>{category} (please reselect)</option>
                 )}

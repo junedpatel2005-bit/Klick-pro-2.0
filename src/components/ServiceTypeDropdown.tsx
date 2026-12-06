@@ -69,7 +69,7 @@ export const SERVICE_TYPES: ServiceTypeOption[] = [
   },
   {
     id: "PERSONAL_CARE",
-    title: "Personal Care",
+    title: "Personal Care & Home Services",
     tag: "Care",
     icon: Sparkles,
     iconBg: "bg-purple-500/10 dark:bg-purple-500/20",
@@ -115,10 +115,23 @@ export function ServiceTypeDropdown({
   const containerRef = useRef<HTMLDivElement>(null);
   const listId = useId();
 
-  // Find currently selected option
-  const selectedOption = useMemo(
-    () => SERVICE_TYPES.find((opt) => opt.id === value) || null,
-    [value],
+  // Find currently selected option (case-insensitive ID or title match)
+  const selectedOption = useMemo(() => {
+    const norm = value?.trim().toLowerCase() ?? "";
+    if (!norm) return null;
+    return (
+      SERVICE_TYPES.find(
+        (opt) =>
+          opt.id.toLowerCase() === norm ||
+          opt.title.toLowerCase() === norm ||
+          (opt.id === "PERSONAL_CARE" && norm === "personal care"),
+      ) || null
+    );
+  }, [value]);
+
+  const optionIds = useMemo(
+    () => (allowAll ? ["", ...SERVICE_TYPES.map((o) => o.id)] : SERVICE_TYPES.map((o) => o.id)),
+    [allowAll],
   );
 
   // Click outside listener
@@ -136,16 +149,40 @@ export function ServiceTypeDropdown({
     };
   }, [isOpen]);
 
-  // Handle escape key to close
+  // Handle escape and arrow keyboard navigation inside listbox
   useEffect(() => {
+    if (!isOpen) return;
     function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape" && isOpen) {
+      if (event.key === "Escape") {
         setIsOpen(false);
+        return;
+      }
+      if (
+        event.key === "ArrowDown" ||
+        event.key === "ArrowUp" ||
+        event.key === "Home" ||
+        event.key === "End"
+      ) {
+        event.preventDefault();
+        const buttons = containerRef.current?.querySelectorAll<HTMLButtonElement>('[role="option"]');
+        if (!buttons || buttons.length === 0) return;
+        const activeIndex = Array.from(buttons).indexOf(document.activeElement as HTMLButtonElement);
+        let nextIndex = 0;
+        if (event.key === "ArrowDown") {
+          nextIndex = activeIndex >= 0 ? (activeIndex + 1) % buttons.length : 0;
+        } else if (event.key === "ArrowUp") {
+          nextIndex = activeIndex > 0 ? activeIndex - 1 : buttons.length - 1;
+        } else if (event.key === "Home") {
+          nextIndex = 0;
+        } else if (event.key === "End") {
+          nextIndex = buttons.length - 1;
+        }
+        buttons[nextIndex]?.focus();
       }
     }
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isOpen]);
+  }, [isOpen, optionIds.length]);
 
   const handleSelect = (optionId: string) => {
     if (allowAll && optionId === value) {
@@ -283,7 +320,7 @@ export function ServiceTypeDropdown({
             )}
 
             {SERVICE_TYPES.map((opt) => {
-              const isSelected = opt.id === value;
+              const isSelected = selectedOption?.id === opt.id;
               const Icon = opt.icon;
 
               return (

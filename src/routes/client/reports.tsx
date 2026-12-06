@@ -63,6 +63,7 @@ type Job = {
 
 type Payment = {
   id: number;
+  invoicePaymentId?: number | null;
   amount: number;
   currency: string;
   type: string;
@@ -541,25 +542,30 @@ export default function ClientReports() {
       render: (p) => {
         const rowKey = `pay-${p.id}`;
         const isPdfLoading = loadingPdfId === rowKey;
-        const pdfUrl = `/api/portal/invoices/${p.id}`;
+        const targetPaymentId = p.invoicePaymentId;
+        const pdfUrl = targetPaymentId ? `/api/portal/invoices/${targetPaymentId}` : null;
         const pdfFilename = `klick-pro-receipt-${p.invoiceNumber || "payment"}.pdf`;
 
         return (
           <div className="flex items-center justify-end gap-1.5 whitespace-nowrap">
-            <button
-              type="button"
-              disabled={isPdfLoading}
-              onClick={() => void downloadPdfWithFeedback(pdfUrl, pdfFilename, rowKey)}
-              className="inline-flex items-center gap-1 rounded-lg border border-border bg-background px-2.5 py-1 text-[11px] font-semibold text-foreground hover:bg-muted transition cursor-pointer disabled:opacity-50"
-              title="Download official Tax Invoice PDF"
-            >
-              {isPdfLoading ? (
-                <Loader2 className="h-3 w-3 animate-spin text-primary" />
-              ) : (
-                <FileDown className="h-3 w-3 text-primary" />
-              )}
+            {pdfUrl ? (
+              <button
+                type="button"
+                disabled={isPdfLoading}
+                onClick={() => void downloadPdfWithFeedback(pdfUrl, pdfFilename, rowKey)}
+                className="inline-flex items-center gap-1 rounded-lg border border-border bg-background px-2.5 py-1 text-[11px] font-semibold text-foreground hover:bg-muted transition cursor-pointer disabled:opacity-50"
+                title="Download official Tax Invoice PDF"
+              >
+                {isPdfLoading ? (
+                  <Loader2 className="h-3 w-3 animate-spin text-primary" />
+                ) : (
+                  <FileDown className="h-3 w-3 text-primary" />
+                )}
               <span>PDF</span>
-            </button>
+              </button>
+            ) : (
+              <span className="text-[11px] text-muted-foreground">—</span>
+            )}
           </div>
         );
       },

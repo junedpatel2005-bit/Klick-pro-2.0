@@ -39,6 +39,7 @@ import type {
 } from "@/lib/marketing-cms-shared";
 import type { MarketplaceCategory } from "@/lib/types/marketplace";
 import { getAllStates, getDistrictsByState } from "@/lib/india-locations";
+import { capitalizeFirst, capitalizeWords } from "@/lib/utils";
 
 type ServiceJob = {
   id: number;
@@ -291,6 +292,7 @@ function ServicesJobsSection({ cmsMode }: { cmsMode: boolean }) {
     void fetch("/api/marketplace/jobs", { cache: "no-store" })
       .then((response) => (response.ok ? response.json() : Promise.reject()))
       .then((data: ServiceJob[]) => setJobs(Array.isArray(data) ? data : []))
+      .catch(() => setJobs([]))
       .finally(() => setLoading(false));
   }, [cmsMode]);
 
@@ -308,30 +310,36 @@ function ServicesJobsSection({ cmsMode }: { cmsMode: boolean }) {
 
   const parentMatchNames = new Set<string>();
   if (selectedParent) {
-    parentMatchNames.add(selectedParent.name);
-    allCategories
-      .filter((item) => item.parentId === selectedParent.id)
-      .forEach((item) => parentMatchNames.add(item.name));
+    parentMatchNames.add(selectedParent.name.toLowerCase());
+    const collectDescendants = (parentId: number) => {
+      for (const item of allCategories) {
+        if (item.parentId === parentId) {
+          parentMatchNames.add(item.name.toLowerCase());
+          collectDescendants(item.id);
+        }
+      }
+    };
+    collectDescendants(selectedParent.id);
   }
 
   const subMatchNames = new Set<string>();
   if (selectedSubCategory) {
-    subMatchNames.add(selectedSubCategory.name);
+    subMatchNames.add(selectedSubCategory.name.toLowerCase());
     allCategories
       .filter((item) => item.parentId === selectedSubCategory.id)
-      .forEach((item) => subMatchNames.add(item.name));
+      .forEach((item) => subMatchNames.add(item.name.toLowerCase()));
   }
 
   const subSubMatchNames = new Set<string>();
-  if (selectedSubSubCategory) subSubMatchNames.add(selectedSubSubCategory.name);
+  if (selectedSubSubCategory) subSubMatchNames.add(selectedSubSubCategory.name.toLowerCase());
 
   const categories = [...new Set(jobs.map((job) => job.category).filter(Boolean))] as string[];
   const filteredJobs = cmsMode
     ? []
     : jobs.filter((job) => {
         const searchable =
-          `${job.title ?? ""} ${job.description ?? ""} ${job.category ?? ""} ${job.locationLabel ?? ""} ${job.locationAddress ?? ""}`.toLowerCase();
-        const jobCategory = job.category ?? "";
+          `${job.title ?? ""} ${job.description ?? ""} ${job.category ?? ""} ${job.locationLabel ?? ""} ${job.locationAddress ?? ""} ${job.locationDistrict ?? ""} ${job.locationState ?? ""}`.toLowerCase();
+        const jobCategory = (job.category ?? "").toLowerCase();
         const segmentMatch = segment
           ? subSubCategoryId !== null
             ? subSubMatchNames.has(jobCategory)
@@ -560,9 +568,8 @@ function ServicesJobsSection({ cmsMode }: { cmsMode: boolean }) {
                                   }
                                 }
                               } catch {
-                                /* Fall back to generic location label below */
+                                /* Ignore geocode error */
                               }
-                              setLocation("Near Me");
                             },
                             () => {
                               setLocation("");
@@ -666,24 +673,26 @@ function ServicesJobsSection({ cmsMode }: { cmsMode: boolean }) {
                     className="rounded-2xl border border-border bg-card p-5 shadow-soft transition hover:-translate-y-0.5 hover:shadow-card"
                   >
                     <p className="text-xs font-semibold uppercase tracking-wide text-primary">
-                      {job.category || "Open job"}
+                      {job.category ? capitalizeWords(job.category) : "Open job"}
                     </p>
-                    <h3 className="mt-2 font-semibold">{job.title || "Client job"}</h3>
+                    <h3 className="mt-2 font-semibold">{job.title ? capitalizeWords(job.title) : "Client job"}</h3>
                     <p className="mt-2 line-clamp-3 text-sm text-muted-foreground">
-                      {job.description || "View the request details."}
+                      {job.description ? capitalizeFirst(job.description) : "View the request details."}
                     </p>
                     <div className="mt-5 flex items-end justify-between gap-3 border-t border-border pt-4">
                       <div>
                         <p className="text-xs text-muted-foreground">
-                          {job.locationLabel || job.locationAddress || "Location not specified"}
+                          {job.locationLabel || job.locationAddress
+                            ? capitalizeWords(job.locationLabel || job.locationAddress)
+                            : "Location not specified"}
                         </p>
                         <p className="mt-1 text-sm font-semibold">
                           {job.timingType === "HOURLY"
-                            ? `₹${job.hourlyRate ?? "—"}/hr`
-                            : `₹${job.budgetMin ?? "—"}${job.budgetMax ? `–₹${job.budgetMax}` : ""}`}
+                            ? `₹${job.hourlyRate?.toLocaleString("en-IN") ?? "—"}/hr`
+                            : `₹${job.budgetMin?.toLocaleString("en-IN") ?? "—"}${job.budgetMax ? `–₹${job.budgetMax.toLocaleString("en-IN")}` : ""}`}
                         </p>
                       </div>
-                      <span className="text-xs text-muted-foreground">{job.clientName}</span>
+                      <span className="text-xs text-muted-foreground">{capitalizeWords(job.clientName)}</span>
                     </div>
                   </Link>
                 ))}

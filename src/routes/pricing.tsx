@@ -187,10 +187,9 @@ export default function Pricing({
                     </div>
                   </div>
 
-                  {user && (
                     <div className="mt-8">
                       <Link
-                        href={tpl.href}
+                        href={!user && tpl.href === "/post-job" ? "/signup?role=client&next=%2Fpost-job" : tpl.href}
                         className={
                           tpl.btnIcon === "plus"
                             ? "inline-flex w-full items-center justify-center gap-2 rounded-xl bg-cta py-3.5 text-sm font-bold text-white shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:bg-cta/90 hover:shadow-md active:translate-y-0 active:scale-[0.98]"
@@ -204,7 +203,6 @@ export default function Pricing({
                         <CmsText id="btn" defaultText={d.btn} />
                       </Link>
                     </div>
-                  )}
                 </article>
               );
             }}
@@ -226,7 +224,6 @@ export default function Pricing({
                 defaultText="Funds remain in secure escrow until you inspect and approve completed deliverables. No unexpected surprises, no delays."
               />
             </p>
-            {user && (
               <div className="mt-8 flex flex-wrap justify-center gap-3">
                 <Link
                   href="/how-it-works"
@@ -236,7 +233,6 @@ export default function Pricing({
                   <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5" />
                 </Link>
               </div>
-            )}
           </div>
         </section>
       </div>

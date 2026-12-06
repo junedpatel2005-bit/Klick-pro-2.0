@@ -568,7 +568,7 @@ export function EditJobModal({
                   />
                 </ModalField>
 
-                <ModalField label="Service Type" error={errors.category}>
+                <ModalField label="Service Type" error={!segment && errors.category ? "Choose a service type." : undefined}>
                   <ServiceTypeDropdown
                     value={segment}
                     onChange={(newSegment) => {
@@ -576,7 +576,7 @@ export function EditJobModal({
                       update("category", "");
                     }}
                     categories={categories}
-                    error={errors.category}
+                    error={!segment && errors.category ? "Choose a service type." : undefined}
                   />
                 </ModalField>
 
@@ -590,9 +590,9 @@ export function EditJobModal({
                             const top = topCategories.find((c) => c.id === Number(e.target.value));
                             update("category", top?.name ?? "");
                           }}
-                          className="h-10 w-full appearance-none rounded-xl border border-input bg-background px-3.5 pr-10 text-sm font-medium capitalize"
+                          className={`h-10 w-full appearance-none rounded-xl border bg-background px-3.5 pr-10 text-sm font-medium capitalize ${errors.category ? "border-destructive" : "border-input"}`}
                         >
-                          <option value="">Select a Category</option>
+                          <option value="">Select Category</option>
                           {topCategories.map((c) => (
                             <option key={c.id} value={c.id}>
                               {capitalizeWords(c.name)}

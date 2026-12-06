@@ -30,9 +30,9 @@ const jobInput = z.object({
   title: z.string().trim().max(160).optional().or(z.literal("")),
   category: z.string().trim().max(100).optional().or(z.literal("")),
   description: z.string().trim().max(5000).optional().or(z.literal("")),
-  budgetMin: z.coerce.number().int().min(0).max(10000000).nullable().optional(),
-  budgetMax: z.coerce.number().int().min(0).max(10000000).nullable().optional(),
-  hourlyRate: z.coerce.number().int().min(0).max(1000000).nullable().optional(),
+  budgetMin: z.coerce.number().int().min(1).max(10000000).nullable().optional(),
+  budgetMax: z.coerce.number().int().min(1).max(10000000).nullable().optional(),
+  hourlyRate: z.coerce.number().int().min(1).max(1000000).nullable().optional(),
   totalJobHours: z.coerce.number().int().min(1).max(10000).nullable().optional(),
   timingType: z.enum(["FIXED", "HOURLY"]).optional(),
   paymentMethod: z.enum(["WALLET", "OFFLINE"]).optional(),
@@ -132,7 +132,7 @@ async function publishErrors(data: z.infer<typeof jobInput>) {
     fields.deadline = "Deadline cannot be before the preferred job date.";
   if (data.category?.trim()) {
     const exists = await db.serviceCategory.findFirst({
-      where: { name: data.category.trim() },
+      where: { name: { equals: data.category.trim(), mode: "insensitive" } },
       select: { id: true },
     });
     if (!exists) fields.category = "Choose a valid category.";
@@ -189,7 +189,11 @@ export async function GET(request: NextRequest) {
     });
     const proposalCounts = await db.projectRequest.groupBy({
       by: ["jobId"],
-      where: { clientId: user.id, origin: "PROFESSIONAL_PROPOSAL" },
+      where: {
+        clientId: user.id,
+        origin: "PROFESSIONAL_PROPOSAL",
+        status: { in: ["PENDING", "ACCEPTED"] },
+      },
       _count: { id: true },
     });
     // If multiple tracking rows exist, prioritize active projects over completed/closed, then latest id
@@ -217,13 +221,22 @@ export async function GET(request: NextRequest) {
             m.autoReleaseStatus !== "RELEASED" &&
             (!m.releaseAt || new Date(m.releaseAt).getTime() > Date.now()),
         );
-        const status = project
-          ? project.status === "COMPLETED" && !hasActiveValidity
-            ? "COMPLETED"
-            : project.status === "CLOSED" && !hasActiveValidity
-              ? "CLOSED"
-              : "RUNNING"
-          : job.status;
+        // When a client reopens a previously completed/closed job, job.status is reset to "OPEN"
+        // while historical ProjectTracking rows keep COMPLETED/CLOSED. Respect job.status === "OPEN"
+        // unless there is an active non-completed/non-closed project.
+        const isActiveProject =
+          Boolean(project) &&
+          ((project!.status !== "COMPLETED" && project!.status !== "CLOSED") || hasActiveValidity);
+        const status =
+          job.status === "OPEN" && !isActiveProject
+            ? "OPEN"
+            : project
+              ? project.status === "COMPLETED" && !hasActiveValidity
+                ? "COMPLETED"
+                : project.status === "CLOSED" && !hasActiveValidity
+                  ? "CLOSED"
+                  : "RUNNING"
+              : job.status;
 
         const projectMilestones = project?.milestones ?? [];
         const total = projectMilestones.length;
@@ -286,7 +299,7 @@ export async function POST(request: NextRequest) {
       );
 
     let rawMilestones = (parsed.data.milestones || []).filter((m) => m.title?.trim());
-    if (rawMilestones.length === 0) {
+    if (parsed.data.mode === "publish" && rawMilestones.length === 0) {
       rawMilestones = [
         {
           title: "Project Completion",

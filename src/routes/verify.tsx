@@ -44,7 +44,8 @@ export default function Verify() {
   const [emailMessage, setEmailMessage] = useState<string | null>(null);
   const [resending, setResending] = useState(false);
   const [emailVerified, setEmailVerified] = useState(false);
-  const [resendCooldown, setResendCooldown] = useState(60);
+  const [resendCooldown, setResendCooldown] = useState(verifyFirstNotice ? 0 : 60);
+  const [manualEmail, setManualEmail] = useState("");
 
   const provider = getEmailProviderInfo(userEmail);
 
@@ -142,6 +143,11 @@ export default function Verify() {
 
   async function resend() {
     if (resending || resendCooldown > 0) return;
+    const targetEmail = (userEmail ?? manualEmail).trim();
+    if (!targetEmail) {
+      setError("Please enter your registered email address first.");
+      return;
+    }
     setError(null);
     setMessage(null);
     setResending(true);
@@ -149,7 +155,7 @@ export default function Verify() {
       const response = await fetch("/api/v1/auth/resend-verification", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ email: userEmail }),
+        body: JSON.stringify({ email: targetEmail }),
       });
       const result = (await response.json()) as { error?: string; retryAfter?: number };
       if (!response.ok) {
@@ -261,7 +267,22 @@ export default function Verify() {
             </a>
           </Button>
 
-          {/* Resend Confirmation Link Button (Available after 5s) */}
+          {/* Resend Confirmation Link Button (Available after cooldown) */}
+          {!userEmail && (
+            <div className="space-y-1.5">
+              <Label htmlFor="verify-manual-email">Your email address</Label>
+              <Input
+                id="verify-manual-email"
+                type="email"
+                value={manualEmail}
+                onChange={(event) => {
+                  setManualEmail(event.target.value);
+                  setError(null);
+                }}
+                placeholder="you@example.com"
+              />
+            </div>
+          )}
           {resendCooldown > 0 ? (
             <div className="flex items-center justify-center gap-2 rounded-xl border border-border/70 bg-muted/40 px-3 py-2.5 text-center text-xs text-muted-foreground">
               <Clock className="h-3.5 w-3.5 shrink-0 animate-pulse text-muted-foreground" />

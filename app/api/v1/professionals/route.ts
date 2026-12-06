@@ -13,7 +13,12 @@ const querySchema = z.object({
   state: z.string().trim().max(100).optional(),
   district: z.string().trim().max(100).optional(),
   minRating: z.coerce.number().min(0).max(5).optional(),
-  verified: z.coerce.boolean().optional(),
+  verified: z.preprocess((val) => {
+    if (val === undefined || val === null || val === "") return undefined;
+    if (val === true || val === "true" || val === "1") return true;
+    if (val === false || val === "false" || val === "0") return false;
+    return val;
+  }, z.boolean().optional()),
   availability: z.string().trim().max(60).optional(),
   distanceKm: z.coerce.number().positive().max(500).optional(),
   originLat: z.coerce.number().optional(),

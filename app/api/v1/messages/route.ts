@@ -152,6 +152,7 @@ export async function GET(request: NextRequest) {
   // Also include explicitly targeted recipientId if admin clicked "Message" in user management
   const queryRecipientId =
     request.nextUrl.searchParams.get("recipientId") ||
+    request.nextUrl.searchParams.get("to") ||
     request.nextUrl.searchParams.get("user") ||
     request.nextUrl.searchParams.get("userId");
   if (
@@ -233,15 +234,17 @@ export async function GET(request: NextRequest) {
     orderBy: { firstName: "asc" },
   });
 
-  const unreadBySender = await db.socketMessage.groupBy({
-    by: ["senderId"],
+  const unreadByConversation = await db.socketMessage.groupBy({
+    by: ["conversationId"],
     where: {
       receiverId: session.role === "ADMIN" ? { in: Array.from(allAdminIds) } : session.userId,
       readAt: null,
     },
     _count: { _all: true },
   });
-  const unreadCounts = new Map(unreadBySender.map((item) => [item.senderId, item._count._all]));
+  const unreadCountsByConversation = new Map(
+    unreadByConversation.map((item) => [item.conversationId, item._count._all]),
+  );
 
   type ContactRowItem = {
     id: number;
@@ -313,7 +316,7 @@ export async function GET(request: NextRequest) {
         phone: contact.phone,
         conversationId: conversation?.id ?? null,
         lastMessage: (conversation?.messages[0] as { body: string; createdAt: string } | undefined) ?? null,
-        unreadCount: unreadCounts.get(contact.id) ?? 0,
+        unreadCount: conversation?.id ? (unreadCountsByConversation.get(conversation.id) ?? 0) : 0,
         projectId: null,
         projectTitle: null,
         activeProject: null,
@@ -372,7 +375,7 @@ export async function GET(request: NextRequest) {
         phone: null,
         conversationId: conversation?.id ?? null,
         lastMessage: (conversation?.messages[0] as { body: string; createdAt: string } | undefined) ?? null,
-        unreadCount: unreadCounts.get(partner.id) ?? 0,
+        unreadCount: conversation?.id ? (unreadCountsByConversation.get(conversation.id) ?? 0) : 0,
         projectId: p.id,
         projectTitle: projectSummary.title,
         activeProject: projectSummary,
@@ -406,7 +409,7 @@ export async function GET(request: NextRequest) {
           phone: null,
           conversationId: conversation?.id ?? null,
           lastMessage: (conversation?.messages[0] as { body: string; createdAt: string } | undefined) ?? null,
-          unreadCount: unreadCounts.get(contact.id) ?? 0,
+          unreadCount: conversation?.id ? (unreadCountsByConversation.get(conversation.id) ?? 0) : 0,
           projectId: null,
           projectTitle: isContactAdmin ? "Support Assistance" : null,
           activeProject: null,
@@ -587,7 +590,11 @@ export async function POST(request: NextRequest) {
               pairWhere(session.userId, recipientId),
             ],
           }
-        : pairWhere(session.userId, recipientId),
+        : activeProject?.job?.title
+          ? {
+              AND: [pairWhere(session.userId, recipientId), { job: activeProject.job.title }],
+            }
+          : pairWhere(session.userId, recipientId),
     });
   }
   const resolvedJob = isSupportChat

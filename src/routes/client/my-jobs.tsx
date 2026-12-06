@@ -16,11 +16,13 @@ import {
   MapPin,
   Pencil,
   Plus,
+  Search,
   Trash2,
 } from "lucide-react";
 import { CardListSkeleton } from "@/components/LoadingSkeleton";
 import { EditJobModal } from "@/components/client/EditJobModal";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { PaginationControl } from "@/components/ui/pagination-control";
 import { formatJobLocationSummary } from "@/lib/client-job-form";
@@ -30,6 +32,7 @@ type Job = {
   id: number;
   jobToken?: string;
   title: string | null;
+  category?: string | null;
   status: "DRAFT" | "OPEN" | "RUNNING" | "COMPLETED" | "CLOSED";
   projectId: number | null;
   projectToken?: string | null;
@@ -87,16 +90,16 @@ function readableStatus(status: Job["status"]) {
 
 function jobBudget(job: Job) {
   if (job.projectId && job.agreedAmount != null) {
-    return `₹${job.agreedAmount.toLocaleString("en-US")}`;
+    return `₹${job.agreedAmount.toLocaleString("en-IN")}`;
   }
   if (job.timingType === "HOURLY") {
     return job.hourlyRate == null
       ? "Rate not set"
-      : `₹${job.hourlyRate.toLocaleString("en-US")}/hr`;
+      : `₹${job.hourlyRate.toLocaleString("en-IN")}/hr`;
   }
   if (job.budgetMin == null && job.budgetMax == null) return "Budget not set";
-  if (job.budgetMin === job.budgetMax) return `₹${job.budgetMin?.toLocaleString("en-US")}`;
-  return `₹${job.budgetMin?.toLocaleString("en-US") ?? "—"} – ₹${job.budgetMax?.toLocaleString("en-US") ?? "—"}`;
+  if (job.budgetMin === job.budgetMax) return `₹${job.budgetMin?.toLocaleString("en-IN")}`;
+  return `₹${job.budgetMin?.toLocaleString("en-IN") ?? "—"} – ₹${job.budgetMax?.toLocaleString("en-IN") ?? "—"}`;
 }
 
 function statusStyle(status: Job["status"]) {
@@ -123,9 +126,11 @@ export default function MyJobs() {
   const [deletingJobId, setDeletingJobId] = useState<number | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [editingJobId, setEditingJobId] = useState<number | null>(null);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [sortBy, setSortBy] = useState<"recent" | "newest" | "proposals" | "budget">("recent");
 
   const load = () =>
-    void fetch("/api/v1/client/jobs")
+    void fetch("/api/v1/client/jobs", { cache: "no-store" })
       .then((response) => (response.ok ? response.json() : Promise.reject()))
       .then((data) => {
         setJobs(data.jobs);
@@ -207,7 +212,8 @@ export default function MyJobs() {
     [jobs],
   );
   const visible = useMemo(() => {
-    const filtered =
+    const q = searchQuery.trim().toLowerCase();
+    const statusFiltered =
       status === "ALL"
         ? jobs
         : status === "SCHEDULED"
@@ -215,16 +221,43 @@ export default function MyJobs() {
           : jobs.filter(
               (job) => jobStatus(job) === status && (status !== "OPEN" || !isScheduled(job)),
             );
+    const filtered = q
+      ? statusFiltered.filter((job) =>
+          [job.title, job.category, job.locationAddress, job.locationDistrict, job.locationState]
+            .filter(Boolean)
+            .some((field) => String(field).toLowerCase().includes(q)),
+        )
+      : statusFiltered;
     return [...filtered].sort((a, b) => {
-      const dateB = new Date(b.createdAt || b.updatedAt).getTime();
-      const dateA = new Date(a.createdAt || a.updatedAt).getTime();
-      if (dateB !== dateA) return dateB - dateA;
+      if (sortBy === "proposals") {
+        const diff = (b.proposalCount ?? 0) - (a.proposalCount ?? 0);
+        if (diff !== 0) return diff;
+      } else if (sortBy === "budget") {
+        const valA = a.agreedAmount ?? a.budgetMax ?? a.budgetMin ?? a.hourlyRate ?? 0;
+        const valB = b.agreedAmount ?? b.budgetMax ?? b.budgetMin ?? b.hourlyRate ?? 0;
+        if (valB !== valA) return valB - valA;
+      } else if (sortBy === "newest") {
+        const dateDiff =
+          new Date(b.createdAt || b.updatedAt).getTime() -
+          new Date(a.createdAt || a.updatedAt).getTime();
+        if (dateDiff !== 0) return dateDiff;
+      } else {
+        const dateDiff =
+          new Date(b.updatedAt || b.createdAt).getTime() -
+          new Date(a.updatedAt || a.createdAt).getTime();
+        if (dateDiff !== 0) return dateDiff;
+      }
       return b.id - a.id;
     });
-  }, [jobs, status]);
+  }, [jobs, status, searchQuery, sortBy]);
 
   const PAGE_SIZE = 12;
   const [currentPage, setCurrentPage] = useState(1);
+  const totalPages = Math.max(1, Math.ceil(visible.length / PAGE_SIZE));
+  useEffect(() => {
+    if (currentPage > totalPages) setCurrentPage(totalPages);
+  }, [currentPage, totalPages]);
+
   const paginatedJobs = useMemo(() => {
     const start = (currentPage - 1) * PAGE_SIZE;
     return visible.slice(start, start + PAGE_SIZE);
@@ -336,7 +369,10 @@ export default function MyJobs() {
           <button
             key={item.label}
             type="button"
-            onClick={() => setStatus(item.filter)}
+            onClick={() => {
+              setStatus(item.filter);
+              setCurrentPage(1);
+            }}
             aria-pressed={status === item.filter}
             className={`rounded-2xl border bg-card p-4 text-left shadow-soft transition-all duration-200 hover:-translate-y-0.5 hover:shadow-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 ${status === item.filter ? "border-primary/60 ring-2 ring-primary/15" : "border-border/80"}`}
           >
@@ -368,6 +404,35 @@ export default function MyJobs() {
                 ? "Loading projects…"
                 : `${visible.length} ${visible.length === 1 ? "project" : "projects"} shown`}
             </p>
+          </div>
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="relative flex-1 max-w-md">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                value={searchQuery}
+                onChange={(e) => {
+                  setSearchQuery(e.target.value);
+                  setCurrentPage(1);
+                }}
+                placeholder="Search your jobs by title, category, or city..."
+                className="pl-9"
+              />
+            </div>
+            <div className="flex items-center gap-2">
+              <select
+                value={sortBy}
+                onChange={(e) => {
+                  setSortBy(e.target.value as typeof sortBy);
+                  setCurrentPage(1);
+                }}
+                className="h-9 rounded-lg border border-input bg-background px-3 text-sm"
+              >
+                <option value="recent">Sort: Recently updated</option>
+                <option value="newest">Newest created</option>
+                <option value="proposals">Most proposals</option>
+                <option value="budget">Highest budget</option>
+              </select>
+            </div>
           </div>
           <div className="flex max-w-full gap-1 overflow-x-auto rounded-xl border border-border bg-muted/50 p-1">
             {filters.map((filter) => (
@@ -493,7 +558,11 @@ export default function MyJobs() {
                     <div className="flex flex-wrap items-center justify-between gap-4 border-t border-border pt-4 lg:border-l lg:border-t-0 lg:pl-6 lg:pt-0">
                       <div className="min-w-28">
                         <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground">
-                          {job.timingType === "HOURLY" ? "Hourly rate" : "Project budget"}
+                          {job.projectId && job.agreedAmount != null
+                            ? "Agreed budget"
+                            : job.timingType === "HOURLY"
+                              ? "Hourly rate"
+                              : "Project budget"}
                         </p>
                         <p className="mt-1 font-semibold text-foreground">{jobBudget(job)}</p>
                       </div>

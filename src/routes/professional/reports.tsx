@@ -680,25 +680,29 @@ export default function ProfessionalReports() {
       render: (item) => {
         const rowKey = `earn-${item.id}`;
         const isPdfLoading = loadingPdfId === rowKey;
-        const pdfUrl = `/api/portal/invoices/${item.invoicePaymentId || item.id}`;
+        const pdfUrl = item.invoicePaymentId ? `/api/portal/invoices/${item.invoicePaymentId}` : null;
         const pdfFilename = `klick-pro-payout-${item.invoiceNumber || "receipt"}.pdf`;
 
         return (
           <div className="flex items-center justify-end gap-1.5 whitespace-nowrap">
-            <button
-              type="button"
-              disabled={isPdfLoading}
-              onClick={() => void downloadPdfWithFeedback(pdfUrl, pdfFilename, rowKey)}
-              className="inline-flex items-center gap-1 rounded-lg border border-border bg-background px-2.5 py-1 text-[11px] font-semibold text-foreground hover:bg-muted transition cursor-pointer disabled:opacity-50"
-              title="Download official Payout Receipt PDF"
-            >
-              {isPdfLoading ? (
-                <Loader2 className="h-3 w-3 animate-spin text-primary" />
-              ) : (
-                <FileDown className="h-3 w-3 text-primary" />
-              )}
-              <span>PDF</span>
-            </button>
+            {pdfUrl ? (
+              <button
+                type="button"
+                disabled={isPdfLoading}
+                onClick={() => void downloadPdfWithFeedback(pdfUrl, pdfFilename, rowKey)}
+                className="inline-flex items-center gap-1 rounded-lg border border-border bg-background px-2.5 py-1 text-[11px] font-semibold text-foreground hover:bg-muted transition cursor-pointer disabled:opacity-50"
+                title="Download official Payout Receipt PDF"
+              >
+                {isPdfLoading ? (
+                  <Loader2 className="h-3 w-3 animate-spin text-primary" />
+                ) : (
+                  <FileDown className="h-3 w-3 text-primary" />
+                )}
+                <span>PDF</span>
+              </button>
+            ) : (
+              <span className="text-[11px] text-muted-foreground">—</span>
+            )}
           </div>
         );
       },
@@ -724,8 +728,9 @@ export default function ProfessionalReports() {
               Reports & Earnings Statements
             </h1>
             <p className="mt-1 text-xs sm:text-sm text-muted-foreground max-w-2xl leading-relaxed">
-              Official audit statements of your milestone billings, platform commissions, Section 194-O statutory TDS
-              deductions, and verified bank/UPI disbursements.
+              {isCommissionOn
+                ? "Official audit statements of your milestone billings, platform commissions, Section 194-O statutory TDS deductions, and verified bank/UPI disbursements."
+                : "Official audit statements of your milestone billings, full 100% payouts, Section 194-O statutory TDS deductions, and verified bank/UPI disbursements."}
             </p>
           </div>
 
@@ -1134,7 +1139,7 @@ export default function ProfessionalReports() {
               <p className="mt-1 text-xs text-muted-foreground">
                 {isCommissionOn
                   ? `Service fee (${Math.round(commissionRate * 100)}%) retained`
-                  : "100% credited · Zero commission"}
+                  : "100% credited to your wallet"}
               </p>
             </div>
 

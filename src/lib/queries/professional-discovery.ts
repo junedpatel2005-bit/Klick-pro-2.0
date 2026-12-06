@@ -2,6 +2,7 @@ import { db } from "@/lib/db";
 import { getDistanceBoundingBox, getDistanceKm, createDisplayPoint } from "@/lib/geo";
 import { getCityCoordinates, INDIAN_CITY_COORDINATES } from "@/lib/city-coordinates";
 import { encryptRouteToken } from "@/lib/secure-link";
+import { capitalizeFirst, capitalizeWords } from "@/lib/utils";
 import type { Prisma } from "@generated/prisma/client";
 import type { ProfessionalDiscoveryResult } from "@/lib/types/professional-discovery";
 
@@ -107,8 +108,10 @@ async function buildSearchWhere(filter: ProfessionalDiscoveryFilter) {
     role: "PROFESSIONAL",
     isActive: true,
   };
-  if (filter.verified) {
+  if (filter.verified === true) {
     where.isVerified = true;
+  } else if (filter.verified === false) {
+    where.isVerified = false;
   }
 
   let parentCategoryId = filter.parentCategoryId;
@@ -129,38 +132,52 @@ async function buildSearchWhere(filter: ProfessionalDiscoveryFilter) {
       : null;
     const category = filter.categoryId
       ? await db.serviceCategory.findFirst({
-          where: { id: filter.categoryId, parentId: parent?.id },
+          where: {
+            id: filter.categoryId,
+            ...(parent ? { parentId: parent.id } : {}),
+          },
           select: { id: true },
         })
       : null;
     const subcategory = filter.subcategoryId
       ? await db.serviceCategory.findFirst({
-          where: { id: filter.subcategoryId, parentId: category?.id },
+          where: {
+            id: filter.subcategoryId,
+            ...(category ? { parentId: category.id } : {}),
+          },
           select: { id: true },
         })
       : null;
 
-    if (!parent || (filter.categoryId && !category) || (filter.subcategoryId && !subcategory)) {
+    if (
+      (parentCategoryId && !parent) ||
+      (filter.categoryId && !category) ||
+      (filter.subcategoryId && !subcategory)
+    ) {
       where.AND = [{ id: -1 }];
     } else {
-      const selectedId = subcategory?.id ?? category?.id ?? parent.id;
-      const { childrenByParent, parentById, nameById } = await getCategoryHierarchyMaps();
-      const { eligibleIds, eligibleNames } = resolveEligibleCategoryBranch(
-        selectedId,
-        childrenByParent,
-        parentById,
-        nameById,
-      );
-      where.AND = [
-        ...(Array.isArray(where.AND) ? where.AND : []),
-        {
-          OR: [
-            { professionalCategoryId: { in: eligibleIds } },
-            { professionalCategory: { in: eligibleNames } },
-            { services: { some: { isActive: true, categoryId: { in: eligibleIds } } } },
-          ],
-        },
-      ];
+      const selectedId = subcategory?.id ?? category?.id ?? parent?.id;
+      if (!selectedId) {
+        where.AND = [{ id: -1 }];
+      } else {
+        const { childrenByParent, parentById, nameById } = await getCategoryHierarchyMaps();
+        const { eligibleIds, eligibleNames } = resolveEligibleCategoryBranch(
+          selectedId,
+          childrenByParent,
+          parentById,
+          nameById,
+        );
+        where.AND = [
+          ...(Array.isArray(where.AND) ? where.AND : []),
+          {
+            OR: [
+              { professionalCategoryId: { in: eligibleIds } },
+              { professionalCategory: { in: eligibleNames } },
+              { services: { some: { isActive: true, categoryId: { in: eligibleIds } } } },
+            ],
+          },
+        ];
+      }
     }
   } else if (filter.category) {
     const { hierarchy, childrenByParent, parentById, nameById } = await getCategoryHierarchyMaps();
@@ -185,22 +202,33 @@ async function buildSearchWhere(filter: ProfessionalDiscoveryFilter) {
         },
       ];
     } else {
-      where.professionalCategory = filter.category;
+      where.professionalCategory = { equals: filter.category.trim(), mode: "insensitive" };
     }
   }
 
-  if (filter.city) {
-    where.professionalCity = filter.city;
+  if (filter.city?.trim()) {
+    const cityTerm = filter.city.trim();
+    where.AND = [
+      ...(Array.isArray(where.AND) ? where.AND : []),
+      {
+        OR: [
+          { professionalCity: { contains: cityTerm, mode: "insensitive" } },
+          { professionalDistrict: { contains: cityTerm, mode: "insensitive" } },
+          { address: { contains: cityTerm, mode: "insensitive" } },
+        ],
+      },
+    ];
   }
 
-  if (filter.state) {
-    const bounds = STATE_COORDINATE_BOUNDS[filter.state];
-    if (bounds && !filter.district) {
+  if (filter.state?.trim()) {
+    const stateTerm = filter.state.trim();
+    const bounds = STATE_COORDINATE_BOUNDS[stateTerm];
+    if (bounds && !filter.district?.trim()) {
       where.AND = [
         ...(Array.isArray(where.AND) ? where.AND : []),
         {
           OR: [
-            { professionalState: filter.state },
+            { professionalState: { equals: stateTerm, mode: "insensitive" } },
             {
               AND: [
                 { professionalLatitude: { gte: bounds.minLat, lte: bounds.maxLat } },
@@ -210,46 +238,75 @@ async function buildSearchWhere(filter: ProfessionalDiscoveryFilter) {
           ],
         },
       ];
-    } else if (filter.district) {
+    } else if (filter.district?.trim()) {
+      const districtTerm = filter.district.trim();
       where.AND = [
         ...(Array.isArray(where.AND) ? where.AND : []),
         {
-          OR: [
+          AND: [
+            { professionalState: { equals: stateTerm, mode: "insensitive" } },
             {
-              AND: [{ professionalState: filter.state }, { professionalDistrict: filter.district }],
+              OR: [
+                { professionalDistrict: { contains: districtTerm, mode: "insensitive" } },
+                { professionalCity: { contains: districtTerm, mode: "insensitive" } },
+              ],
             },
-            // Keep existing profiles discoverable until they save the new
-            // structured state/district fields in Profile Setup.
-            { professionalCity: filter.district },
           ],
         },
       ];
     } else {
-      where.professionalState = filter.state;
+      where.professionalState = { equals: stateTerm, mode: "insensitive" };
     }
-  }
-
-  if (filter.district && !(filter.state && STATE_COORDINATE_BOUNDS[filter.state])) {
-    where.professionalDistrict = filter.district;
+  } else if (filter.district?.trim()) {
+    const districtTerm = filter.district.trim();
+    where.AND = [
+      ...(Array.isArray(where.AND) ? where.AND : []),
+      {
+        OR: [
+          { professionalDistrict: { contains: districtTerm, mode: "insensitive" } },
+          { professionalCity: { contains: districtTerm, mode: "insensitive" } },
+        ],
+      },
+    ];
   }
 
   if (filter.availability) {
     where.availabilityStatus = { equals: filter.availability, mode: "insensitive" };
   }
 
-  if (typeof filter.minRating === "number") {
+  if (typeof filter.minRating === "number" && filter.minRating > 0) {
     where.averageRating = { gte: filter.minRating };
   }
 
   if (filter.query?.trim()) {
     const term = filter.query.trim();
-    where.OR = [
-      { firstName: { contains: term, mode: "insensitive" } },
-      { lastName: { contains: term, mode: "insensitive" } },
-      { professionalCategory: { contains: term, mode: "insensitive" } },
-      { professionalCity: { contains: term, mode: "insensitive" } },
-      { bio: { contains: term, mode: "insensitive" } },
-      { professionalSkillsJson: { contains: term, mode: "insensitive" } },
+    const parts = term.split(/\s+/).filter(Boolean);
+    where.AND = [
+      ...(Array.isArray(where.AND) ? where.AND : []),
+      {
+        OR: [
+          { firstName: { contains: term, mode: "insensitive" } },
+          { lastName: { contains: term, mode: "insensitive" } },
+          ...(parts.length >= 2
+            ? [
+                {
+                  AND: parts.map((part) => ({
+                    OR: [
+                      { firstName: { contains: part, mode: "insensitive" as const } },
+                      { lastName: { contains: part, mode: "insensitive" as const } },
+                    ],
+                  })),
+                },
+              ]
+            : []),
+          { professionalCategory: { contains: term, mode: "insensitive" } },
+          { professionalCity: { contains: term, mode: "insensitive" } },
+          { professionalDistrict: { contains: term, mode: "insensitive" } },
+          { professionalState: { contains: term, mode: "insensitive" } },
+          { bio: { contains: term, mode: "insensitive" } },
+          { professionalSkillsJson: { contains: term, mode: "insensitive" } },
+        ],
+      },
     ];
   }
 
@@ -317,26 +374,24 @@ function toPublicProfessional(
       : cityPoint;
   const resolvedRating = actualReviewStats ? actualReviewStats.rating : 0;
   const resolvedReviewCount = actualReviewStats ? actualReviewStats.reviewCount : 0;
+  const rawLocation = professional.professionalDistrict
+    ? `${professional.professionalDistrict}, ${professional.professionalState ?? ""}`.replace(/, $/, "")
+    : professional.professionalCity;
   return {
     id: String(professional.id),
     profileToken: encryptRouteToken("pro", professional.id),
-    name: `${professional.firstName} ${professional.lastName}`.trim(),
-    title: professional.professionalCategory ?? "Professional",
+    name: capitalizeWords(`${professional.firstName} ${professional.lastName}`.trim()),
+    title: capitalizeWords(professional.professionalCategory ?? "Professional"),
     avatarUrl: professional.avatarUrl,
     verified: professional.isVerified,
     rating: resolvedRating,
     reviewCount: resolvedReviewCount,
     hourlyRate: professional.hourlyRate,
-    location: professional.professionalDistrict
-      ? `${professional.professionalDistrict}, ${professional.professionalState ?? ""}`.replace(
-          /, $/,
-          "",
-        )
-      : professional.professionalCity,
+    location: rawLocation ? capitalizeWords(rawLocation) : null,
     approximateDistanceKm: distanceKm,
     availabilityStatus: professional.availabilityStatus,
-    skills: parseSkills(professional.professionalSkillsJson),
-    bio: professional.bio,
+    skills: parseSkills(professional.professionalSkillsJson).map((s) => capitalizeWords(s)),
+    bio: professional.bio ? capitalizeFirst(professional.bio) : null,
     displayPoint: basePoint
       ? (createDisplayPoint(professional.id, basePoint.lat, basePoint.lng) ?? undefined)
       : undefined,
@@ -427,32 +482,40 @@ export async function searchProfessionals(filter: ProfessionalDiscoveryFilter) {
       })
       .map(([name]) => name);
 
-    baseWhere.OR = [
+    const cityFilters = nearbyCityKeys.flatMap((cityName) => {
+      const spaced = cityName.replace(/^(new|navi|greater|south|north|east|west)(.+)$/i, "$1 $2");
+      return spaced !== cityName
+        ? [
+            { professionalCity: { contains: cityName, mode: "insensitive" as const } },
+            { professionalCity: { contains: spaced, mode: "insensitive" as const } },
+          ]
+        : [{ professionalCity: { contains: cityName, mode: "insensitive" as const } }];
+    });
+
+    baseWhere.AND = [
+      ...(Array.isArray(baseWhere.AND) ? baseWhere.AND : []),
       {
-        AND: [
-          { professionalLatitude: { gte: originLat - bbox.latDelta, lte: originLat + bbox.latDelta } },
-          { professionalLongitude: { gte: originLng - bbox.lngDelta, lte: originLng + bbox.lngDelta } },
+        OR: [
+          {
+            AND: [
+              { professionalLatitude: { gte: originLat - bbox.latDelta, lte: originLat + bbox.latDelta } },
+              { professionalLongitude: { gte: originLng - bbox.lngDelta, lte: originLng + bbox.lngDelta } },
+            ],
+          },
+          ...(cityFilters.length > 0
+            ? [
+                {
+                  AND: [{ professionalLatitude: null }, { OR: cityFilters }],
+                },
+              ]
+            : []),
         ],
       },
-      ...(nearbyCityKeys.length > 0
-        ? [
-            {
-              AND: [
-                { professionalLatitude: null },
-                {
-                  OR: nearbyCityKeys.map((cityName) => ({
-                    professionalCity: { contains: cityName, mode: "insensitive" as const },
-                  })),
-                },
-              ],
-            },
-          ]
-        : []),
     ];
   }
 
   const candidateTake =
-    useExactDistanceFiltering || useDistanceOrdering ? Math.min(page * limit + 20, 200) : limit + 1;
+    useExactDistanceFiltering || useDistanceOrdering ? 1000 : limit + 1;
   const candidateSkip = useExactDistanceFiltering || useDistanceOrdering ? 0 : pageStart;
 
   const candidateUsersQuery = {
@@ -511,22 +574,20 @@ export async function searchProfessionals(filter: ProfessionalDiscoveryFilter) {
   } else if (useDistanceOrdering) {
     sortedByDistanceResults = professionals
       .map((professional) => {
-        if (
-          professional.professionalLatitude === null ||
-          professional.professionalLongitude === null ||
-          Number.isNaN(professional.professionalLatitude) ||
-          Number.isNaN(professional.professionalLongitude)
-        ) {
-          return { professional, distance: Number.POSITIVE_INFINITY };
+        let lat = professional.professionalLatitude;
+        let lng = professional.professionalLongitude;
+        if (lat === null || lng === null || Number.isNaN(lat) || Number.isNaN(lng)) {
+          const cityCoord = getCityCoordinates(professional.professionalCity);
+          if (cityCoord) {
+            lat = cityCoord.lat;
+            lng = cityCoord.lng;
+          } else {
+            return { professional, distance: Number.POSITIVE_INFINITY };
+          }
         }
         return {
           professional,
-          distance: getDistanceKm(
-            filter.originLat!,
-            filter.originLng!,
-            professional.professionalLatitude,
-            professional.professionalLongitude,
-          ),
+          distance: getDistanceKm(filter.originLat!, filter.originLng!, lat, lng),
         };
       })
       .sort((a, b) => a.distance - b.distance);
@@ -569,14 +630,14 @@ export async function searchProfessionals(filter: ProfessionalDiscoveryFilter) {
     );
   });
 
-  const total = await db.user.count({ where: baseWhere });
+  const total = useExactDistanceFiltering
+    ? (distanceFilteredResults?.length ?? 0)
+    : useDistanceOrdering
+      ? (sortedByDistanceResults?.length ?? 0)
+      : await db.user.count({ where: baseWhere });
   const hasMore =
     useExactDistanceFiltering || useDistanceOrdering
-      ? Boolean(
-          (distanceFilteredResults?.length ??
-            sortedByDistanceResults?.length ??
-            professionals.length) > pageEnd,
-        )
+      ? total > pageEnd
       : professionals.length > limit;
 
   return {

@@ -233,19 +233,18 @@ export async function fetchPaymentReceiptData(
     ? payment.professionalPayoutAmount
     : Math.max(payment.professionalPayoutAmount, payment.baseAmount);
 
+  const isClientHasVisibleFee = commissionEnabled && payment.clientFeeAmount > 0;
   const visibleAmounts = isClientView
     ? {
-        gross: payment.amount,
+        gross: isClientHasVisibleFee ? payment.amount : payment.baseAmount,
         fee: 0,
         net: payment.baseAmount,
-        grossLabel: payment.clientFeeAmount > 0 ? "Total Charged" : "Milestone Payment",
-        feeLabel: "Client Service Fee",
-        netLabel: payment.clientFeeAmount > 0 ? "Milestone Net Amount" : "Total Paid",
+        grossLabel: isClientHasVisibleFee ? "Total Charged" : "Milestone Payment",
+        feeLabel: "",
+        netLabel: isClientHasVisibleFee ? "Milestone Net Amount" : "Total Paid",
         lineDescription: payment.milestone?.title
           ? `Milestone: ${payment.milestone.title}`
-          : payment.clientFeeAmount > 0
-            ? "Milestone payment plus platform service fee"
-            : "Milestone escrow payment",
+          : "Milestone escrow payment",
         note: "This client receipt confirms the milestone escrow payment charged to your account.",
       }
     : isProfessionalView

@@ -115,6 +115,9 @@ export default function AdminSettingsPage() {
     formValues["auto_withdrawal_enabled"] === "on";
   const commissionRate = formValues["commission_rate"] || "10";
   const minWithdrawal = formValues["min_withdrawal_amount"] || "500";
+  const disputeLimit = formValues["dispute_limit"] || "5";
+  const maxDisputeRounds = formValues["max_dispute_rounds"] || "5";
+  const autoResolveDays = formValues["auto_resolve_days"] || "7";
 
   return (
     <div className="space-y-6 p-4 sm:p-6 lg:p-8 max-w-6xl mx-auto">
@@ -212,6 +215,55 @@ export default function AdminSettingsPage() {
               >
                 {isAutoWithdrawalEnabled ? "Instant user cashout" : "Admin approval needed"}
               </p>
+            </div>
+            <div
+              className={`rounded-xl border p-3.5 transition duration-200 hover:-translate-y-0.5 hover:shadow-md ${
+                isCommissionEnabled
+                  ? "border-indigo-200/80 bg-indigo-50/50"
+                  : "border-slate-200/80 bg-slate-50/50"
+              }`}
+            >
+              <p
+                className={`text-[11px] font-bold uppercase tracking-wider ${
+                  isCommissionEnabled ? "text-indigo-700" : "text-slate-600"
+                }`}
+              >
+                Platform Fee
+              </p>
+              <p
+                className={`mt-1 text-2xl font-black ${
+                  isCommissionEnabled ? "text-indigo-900" : "text-slate-700"
+                }`}
+              >
+                {isCommissionEnabled ? `${commissionRate}%` : "0% (OFF)"}
+              </p>
+              <p
+                className={`text-[10px] mt-0.5 ${
+                  isCommissionEnabled ? "text-indigo-600" : "text-slate-500"
+                }`}
+              >
+                {isCommissionEnabled ? "Deducted from pro payouts" : "100% payout to pros"}
+              </p>
+            </div>
+            <div className="rounded-xl border border-amber-200/80 bg-amber-50/50 p-3.5 transition duration-200 hover:-translate-y-0.5 hover:shadow-md">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-amber-700">
+                Dispute Limit
+              </p>
+              <p className="mt-1 text-2xl font-black text-amber-900">
+                {disputeLimit} / job
+              </p>
+              <p className="text-[10px] text-amber-600 mt-0.5">
+                {maxDisputeRounds} appeal rounds max
+              </p>
+            </div>
+            <div className="rounded-xl border border-sky-200/80 bg-sky-50/50 p-3.5 col-span-2 sm:col-span-1 transition duration-200 hover:-translate-y-0.5 hover:shadow-md">
+              <p className="text-[11px] font-bold uppercase tracking-wider text-sky-700">
+                Auto-Escalation
+              </p>
+              <p className="mt-1 text-2xl font-black text-sky-900">
+                {autoResolveDays} days
+              </p>
+              <p className="text-[10px] text-sky-600 mt-0.5">Dispute inactivity window</p>
             </div>
           </div>
 
@@ -322,6 +374,170 @@ export default function AdminSettingsPage() {
                 </p>
               </div>
 
+              {/* Commission Rate (%) */}
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <Label
+                    htmlFor="commission_rate"
+                    className="text-xs font-semibold text-slate-800"
+                  >
+                    Platform Commission Rate (%)
+                  </Label>
+                  <span className="rounded-md bg-indigo-100 px-2 py-0.5 text-xs font-bold text-indigo-800">
+                    {isCommissionEnabled ? `${commissionRate}%` : "Disabled (0%)"}
+                  </span>
+                </div>
+                <div className="flex items-center gap-3">
+                  <Input
+                    id="commission_rate"
+                    type="number"
+                    min="0"
+                    max="30"
+                    step="0.5"
+                    disabled={!isCommissionEnabled}
+                    value={commissionRate}
+                    onChange={(e) => handleValueChange("commission_rate", e.target.value)}
+                    className="h-10 text-sm font-semibold"
+                  />
+                  <div className="flex items-center gap-1">
+                    {[5, 10, 15].map((preset) => (
+                      <button
+                        key={preset}
+                        type="button"
+                        disabled={!isCommissionEnabled}
+                        onClick={() => handleValueChange("commission_rate", String(preset))}
+                        className={`rounded-lg border px-2.5 py-1 text-xs font-bold transition disabled:opacity-50 ${
+                          commissionRate === String(preset)
+                            ? "border-indigo-600 bg-indigo-50 text-indigo-700"
+                            : "border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100"
+                        }`}
+                      >
+                        {preset}%
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <p className="text-[11px] text-slate-500 leading-relaxed">
+                  Applied only when Platform Commission is explicitly enabled below.
+                </p>
+              </div>
+
+              {/* Commission ON/OFF Toggle */}
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50/60 p-4 md:col-span-2">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <Label htmlFor="commission_enabled" className="text-xs font-bold text-slate-900 block">
+                      Platform Commission Deduction
+                    </Label>
+                    <span
+                      className={`inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                        isCommissionEnabled
+                          ? "bg-indigo-100 text-indigo-800 border border-indigo-200"
+                          : "bg-slate-200 text-slate-700"
+                      }`}
+                    >
+                      {isCommissionEnabled ? "COMMISSION ACTIVE" : "ZERO COMMISSION (DEFAULT)"}
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-slate-500 mt-1 max-w-2xl leading-relaxed">
+                    When <strong>OFF</strong> (default), professionals receive 100% of milestone payouts and no platform commission or fee columns are shown anywhere across portals or PDFs. Turn <strong>ON</strong> only when platform fee collection is active.
+                  </p>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <span className={`text-xs font-bold ${isCommissionEnabled ? "text-indigo-600" : "text-slate-500"}`}>
+                    {isCommissionEnabled ? "COMMISSION ON" : "COMMISSION OFF"}
+                  </span>
+                  <button
+                    id="commission_enabled"
+                    type="button"
+                    onClick={() =>
+                      handleValueChange("commission_enabled", isCommissionEnabled ? "false" : "true")
+                    }
+                    className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:ring-offset-2 ${
+                      isCommissionEnabled ? "bg-indigo-600" : "bg-slate-300"
+                    }`}
+                  >
+                    <span
+                      className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-lg ring-0 transition duration-200 ease-in-out ${
+                        isCommissionEnabled ? "translate-x-5" : "translate-x-0"
+                      }`}
+                    />
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* 2. DISPUTE & ARBITRATION POLICIES */}
+          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-2xs space-y-5">
+            <div className="flex items-center gap-2.5 border-b border-slate-100 pb-3">
+              <span className="flex h-7 w-7 items-center justify-center rounded-lg bg-amber-50 text-amber-600">
+                <ShieldAlert className="h-4 w-4" />
+              </span>
+              <div>
+                <h2 className="text-sm font-bold text-slate-900">
+                  2. Dispute Resolution & Arbitration Policies
+                </h2>
+                <p className="text-xs text-slate-500">
+                  Configure per-project dispute limits, appeal rounds, and escalation timelines.
+                </p>
+              </div>
+            </div>
+
+            <div className="grid md:grid-cols-3 gap-6">
+              <div className="space-y-2">
+                <Label htmlFor="dispute_limit" className="text-xs font-semibold text-slate-800">
+                  Disputes Allowed Per Project
+                </Label>
+                <Input
+                  id="dispute_limit"
+                  type="number"
+                  min="1"
+                  max="20"
+                  value={disputeLimit}
+                  onChange={(e) => handleValueChange("dispute_limit", e.target.value)}
+                  className="h-10 text-sm font-semibold"
+                />
+                <p className="text-[11px] text-slate-500 leading-relaxed">
+                  Maximum disputes either side can raise on a single project contract.
+                </p>
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="max_dispute_rounds" className="text-xs font-semibold text-slate-800">
+                  Max Appeal Rounds
+                </Label>
+                <Input
+                  id="max_dispute_rounds"
+                  type="number"
+                  min="1"
+                  max="20"
+                  value={maxDisputeRounds}
+                  onChange={(e) => handleValueChange("max_dispute_rounds", e.target.value)}
+                  className="h-10 text-sm font-semibold"
+                />
+                <p className="text-[11px] text-slate-500 leading-relaxed">
+                  Maximum dispute appeal rounds permitted before final closure.
+                </p>
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="auto_resolve_days" className="text-xs font-semibold text-slate-800">
+                  Auto-Escalation Window (Days)
+                </Label>
+                <Input
+                  id="auto_resolve_days"
+                  type="number"
+                  min="1"
+                  max="60"
+                  value={autoResolveDays}
+                  onChange={(e) => handleValueChange("auto_resolve_days", e.target.value)}
+                  className="h-10 text-sm font-semibold"
+                />
+                <p className="text-[11px] text-slate-500 leading-relaxed">
+                  Days of inactivity before unresolved disputes escalate to admin arbitration.
+                </p>
+              </div>
             </div>
           </div>
 

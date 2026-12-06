@@ -82,9 +82,8 @@ function normalizeCategoryKey(value: string | null | undefined) {
 
 function categoryMatches(jobCategory: string | null | undefined, allowedNames: Set<string>) {
   const normalizedJobCategory = normalizeCategoryKey(jobCategory);
-  if (!normalizedJobCategory) return true;
-  if (allowedNames.has(normalizedJobCategory)) return true;
-  return Array.from(allowedNames).some((name) => name === normalizedJobCategory);
+  if (!normalizedJobCategory) return false;
+  return allowedNames.has(normalizedJobCategory);
 }
 
 const segmentOptions: [string, string][] = [
@@ -102,9 +101,13 @@ type JobListItem = {
   title: string;
   category: string | null;
   status: string;
+  workMode?: string | null;
+  urgency?: string | null;
+  deadline?: string | null;
   budgetMin: number | null;
   budgetMax: number | null;
   hourlyRate: number | null;
+  totalJobHours?: number | null;
   timingType: string | null;
   locationAddress: string | null;
   locationState: string | null;
@@ -202,8 +205,12 @@ function ProfessionalJobsContent() {
   const [state, setState] = useState("");
   const [district, setDistrict] = useState("");
   const [minRating, setMinRating] = useState<number | "">("");
+  const [workModeFilter, setWorkModeFilter] = useState<"" | "ON_SITE" | "REMOTE" | "BOTH">("");
+  const [timingFilter, setTimingFilter] = useState<"" | "FIXED" | "HOURLY">("");
+  const [maxBudget, setMaxBudget] = useState<string>("");
   const [verifiedOnly, setVerifiedOnly] = useState(false);
   const [nearMe, setNearMe] = useState(false);
+  const [distanceFromGps, setDistanceFromGps] = useState(false);
   const [userLocation, setUserLocation] = useState<[number, number] | null>(null);
   const [serviceLocation, setServiceLocation] = useState<[number, number] | null>(null);
   const [locating, setLocating] = useState(false);
@@ -309,24 +316,29 @@ function ProfessionalJobsContent() {
   }
 
   useEffect(() => {
-    if (!showMap) return;
+    if (!showMap || focusedJobId === null) return;
     window.requestAnimationFrame(() => {
       mapSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
     });
-  }, [showMap, selectedJobId]);
+  }, [showMap, focusedJobId]);
 
   function toggleNearMe(checked: boolean = true) {
     setNearMe(checked);
     setLocationError(null);
-    if (!checked) return;
+    if (!checked) {
+      setDistanceFromGps(false);
+      return;
+    }
 
     setShowMap(true);
     setLocating(true);
     toast.info("Detecting your location via GPS...");
 
     if (!navigator.geolocation) {
-      const fallback = serviceLocation ?? (getCityCoordinates(city) ? [getCityCoordinates(city)!.lat, getCityCoordinates(city)!.lng] : [19.076, 72.8777]);
+      const cityCoord = getCityCoordinates(city || district);
+      const fallback = serviceLocation ?? (cityCoord ? [cityCoord.lat, cityCoord.lng] : [19.076, 72.8777]);
       setUserLocation(fallback as [number, number]);
+      setDistanceFromGps(!serviceLocation);
       setLocating(false);
       toast.info("Location is not supported in this browser; using default coordinates.");
       window.requestAnimationFrame(() => {
@@ -338,6 +350,7 @@ function ProfessionalJobsContent() {
     navigator.geolocation.getCurrentPosition(
       (position) => {
         setUserLocation([position.coords.latitude, position.coords.longitude]);
+        setDistanceFromGps(true);
         setLocating(false);
         setShowMap(true);
         toast.success("Location set to your current GPS position");
@@ -346,8 +359,10 @@ function ProfessionalJobsContent() {
         });
       },
       () => {
-        const fallback = serviceLocation ?? (getCityCoordinates(city) ? [getCityCoordinates(city)!.lat, getCityCoordinates(city)!.lng] : [19.076, 72.8777]);
+        const cityCoord = getCityCoordinates(city || district);
+        const fallback = serviceLocation ?? (cityCoord ? [cityCoord.lat, cityCoord.lng] : [19.076, 72.8777]);
         setUserLocation(fallback as [number, number]);
+        setDistanceFromGps(!serviceLocation);
         setLocating(false);
         setShowMap(true);
         toast.info("GPS access not granted; using service or city coordinates.");
@@ -361,8 +376,10 @@ function ProfessionalJobsContent() {
 
   function useServiceLocation() {
     setLocationError(null);
-    const targetLoc: [number, number] = serviceLocation ?? (getCityCoordinates(city) ? [getCityCoordinates(city)!.lat, getCityCoordinates(city)!.lng] : [19.076, 72.8777]);
+    const cityCoord = getCityCoordinates(city || district);
+    const targetLoc: [number, number] = serviceLocation ?? (cityCoord ? [cityCoord.lat, cityCoord.lng] : [19.076, 72.8777]);
     setUserLocation(targetLoc);
+    setDistanceFromGps(!serviceLocation);
     setNearMe(true);
     setShowMap(true);
     if (serviceLocation) {
@@ -421,8 +438,13 @@ function ProfessionalJobsContent() {
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     const requested = params.get("view") ?? params.get("tab");
-    if (requested === "saved" || requested === "proposals" || requested === "offers")
+    if (requested === "all" || requested === "find") {
+      setView("all");
+    } else if (requested === "saved" || requested === "proposals" || requested === "offers") {
       setView(requested);
+    }
+    const catParam = params.get("category")?.trim();
+    if (catParam) setCategory(catParam);
   }, [setView]);
 
   useEffect(() => {
@@ -432,34 +454,23 @@ function ProfessionalJobsContent() {
       .catch(() => setCategories([]));
   }, []);
 
-  function bumpProposalCount(list: JobListItem[], jobId: number, delta: number) {
-    return list.map((item) =>
-      item.id === jobId
-        ? { ...item, proposalCount: Math.max(0, item.proposalCount + delta) }
-        : item,
-    );
-  }
-
-  function applySaveChange(saved: boolean, job: JobListItem, delta: number) {
-    setOpenJobs((current) => bumpProposalCount(current, job.id, delta));
+  function applySaveChange(saved: boolean, job: JobListItem) {
     setSavedJobs((current) => {
-      const bumped = bumpProposalCount(current, job.id, delta);
-      if (saved) return bumped.filter((item) => item.id !== job.id);
-      if (bumped.some((item) => item.id === job.id)) return bumped;
-      return [...bumped, { ...job, proposalCount: Math.max(0, job.proposalCount + delta) }];
+      if (saved) return current.filter((item) => item.id !== job.id);
+      if (current.some((item) => item.id === job.id)) return current;
+      return [...current, job];
     });
   }
 
   async function toggleSave(job: JobListItem, saved: boolean) {
-    const delta = saved ? -1 : 1;
-    applySaveChange(saved, job, delta);
+    applySaveChange(saved, job);
     try {
       const response = await fetch(`/api/v1/professional/favorite-jobs/${job.id}`, {
         method: saved ? "DELETE" : "POST",
       });
       if (!response.ok) throw new Error();
     } catch {
-      applySaveChange(!saved, job, -delta);
+      applySaveChange(!saved, job);
       setError("Unable to update saved jobs. Please try again.");
     }
   }
@@ -574,28 +585,75 @@ function ProfessionalJobsContent() {
 
   const filteredJobs = useMemo(() => {
     const value = query.trim().toLowerCase();
+    const cityTerm = city.trim().toLowerCase();
+    const stateTerm = state.trim().toLowerCase();
+    const districtTerm = district.trim().toLowerCase();
+    const budgetCap = maxBudget.trim() ? Number(maxBudget) : null;
+
     const withLiveDistance = jobs.map((job) => {
-      if (!nearMe || !userLocation || job.locationLat === null || job.locationLng === null)
+      // Preserve accurate server distance when using profile serviceLocation unless user switched to live GPS
+      if (
+        !nearMe ||
+        (!distanceFromGps && job.distanceKm !== null) ||
+        !userLocation ||
+        job.locationLat === null ||
+        job.locationLng === null
+      ) {
         return job;
+      }
       const [lat, lng] = userLocation;
       return { ...job, distanceKm: distanceKm(lat, lng, job.locationLat, job.locationLng) };
     });
+
     return withLiveDistance.filter((job) => {
       const matchesQuery =
         !value ||
-        [job.title, job.category, job.locationAddress, job.clientName]
+        [
+          job.title,
+          job.description,
+          job.category,
+          job.locationAddress,
+          job.locationDistrict,
+          job.locationState,
+          job.clientName,
+        ]
           .filter(Boolean)
           .some((field) => String(field).toLowerCase().includes(value));
-      const matchesSegment = !segment || categoryMatches(job.category, segmentCategoryNames);
+      const matchesSegment =
+        !segment || categories.length === 0 || categoryMatches(job.category, segmentCategoryNames);
       const matchesCategory =
-        !matchingCategoryNames || categoryMatches(job.category, matchingCategoryNames);
+        !matchingCategoryNames ||
+        categories.length === 0 ||
+        categoryMatches(job.category, matchingCategoryNames);
       const matchesCity =
-        !city || (job.locationAddress ?? "").toLowerCase().includes(city.toLowerCase());
-      const matchesState = !state || job.locationState === state;
-      const matchesDistrict = !district || job.locationDistrict === district;
+        !cityTerm ||
+        [job.locationAddress, job.locationDistrict, job.locationState]
+          .filter(Boolean)
+          .some((field) => String(field).toLowerCase().includes(cityTerm));
+      const matchesState =
+        !stateTerm || (job.locationState ?? "").trim().toLowerCase() === stateTerm;
+      const matchesDistrict =
+        !districtTerm ||
+        (job.locationDistrict ?? "").trim().toLowerCase() === districtTerm ||
+        (job.locationAddress ?? "").toLowerCase().includes(districtTerm);
+      const matchesWorkMode = !workModeFilter || job.workMode === workModeFilter;
+      const matchesTiming = !timingFilter || job.timingType === timingFilter;
+      const jobComparablePrice =
+        job.timingType === "HOURLY"
+          ? job.hourlyRate
+          : (job.budgetMin ?? job.budgetMax);
+      const matchesBudget =
+        budgetCap === null ||
+        !Number.isFinite(budgetCap) ||
+        budgetCap <= 0 ||
+        (jobComparablePrice !== null && jobComparablePrice <= budgetCap);
       const matchesRating = minRating === "" || (job.clientRating ?? 0) >= Number(minRating);
       const matchesVerified = !verifiedOnly || job.clientVerified;
-      const matchesNearMe = !nearMe || (job.distanceKm !== null && job.distanceKm <= radiusKm);
+      const matchesNearMe =
+        !nearMe ||
+        locating ||
+        job.workMode === "REMOTE" ||
+        (job.distanceKm !== null && job.distanceKm <= radiusKm);
       return (
         matchesQuery &&
         matchesSegment &&
@@ -603,6 +661,9 @@ function ProfessionalJobsContent() {
         matchesCity &&
         matchesState &&
         matchesDistrict &&
+        matchesWorkMode &&
+        matchesTiming &&
+        matchesBudget &&
         matchesRating &&
         matchesVerified &&
         matchesNearMe
@@ -610,6 +671,7 @@ function ProfessionalJobsContent() {
     });
   }, [
     jobs,
+    categories.length,
     query,
     segment,
     segmentCategoryNames,
@@ -617,21 +679,47 @@ function ProfessionalJobsContent() {
     city,
     state,
     district,
+    workModeFilter,
+    timingFilter,
+    maxBudget,
     minRating,
     verifiedOnly,
     nearMe,
+    distanceFromGps,
+    locating,
     userLocation,
     radiusKm,
   ]);
 
   const sortedJobs = useMemo(() => {
     const sorted = [...filteredJobs];
-    if (nearMe) {
-      sorted.sort((a, b) => (a.distanceKm ?? Infinity) - (b.distanceKm ?? Infinity));
-    } else if (sort === "Highest rated") {
+    if (sort === "Highest rated") {
       sorted.sort((a, b) => (b.clientRating ?? 0) - (a.clientRating ?? 0));
     } else if (sort === "Newest") {
       sorted.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+    } else if (sort === "Budget: Low to High") {
+      sorted.sort((a, b) => {
+        const pa = a.timingType === "HOURLY" ? (a.hourlyRate ?? Infinity) : (a.budgetMin ?? a.budgetMax ?? Infinity);
+        const pb = b.timingType === "HOURLY" ? (b.hourlyRate ?? Infinity) : (b.budgetMin ?? b.budgetMax ?? Infinity);
+        return pa - pb;
+      });
+    } else if (sort === "Budget: High to Low") {
+      sorted.sort((a, b) => {
+        const pa = a.timingType === "HOURLY" ? (a.hourlyRate ?? -1) : (a.budgetMax ?? a.budgetMin ?? -1);
+        const pb = b.timingType === "HOURLY" ? (b.hourlyRate ?? -1) : (b.budgetMax ?? b.budgetMin ?? -1);
+        return pb - pa;
+      });
+    } else if (nearMe) {
+      sorted.sort((a, b) => (a.distanceKm ?? Infinity) - (b.distanceKm ?? Infinity));
+    } else {
+      // Best match: prioritize verified clients, higher client rating, then newest
+      sorted.sort((a, b) => {
+        const verifiedDiff = Number(b.clientVerified) - Number(a.clientVerified);
+        if (verifiedDiff !== 0) return verifiedDiff;
+        const ratingDiff = (b.clientRating ?? 0) - (a.clientRating ?? 0);
+        if (ratingDiff !== 0) return ratingDiff;
+        return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+      });
     }
     return sorted;
   }, [filteredJobs, sort, nearMe]);
@@ -644,7 +732,23 @@ function ProfessionalJobsContent() {
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [view, category, query, state, district, nearMe, sort]);
+  }, [
+    view,
+    segment,
+    category,
+    query,
+    city,
+    state,
+    district,
+    workModeFilter,
+    timingFilter,
+    maxBudget,
+    minRating,
+    verifiedOnly,
+    nearMe,
+    radiusKm,
+    sort,
+  ]);
 
   useEffect(() => {
     if (visibleJobs.length === 0) {
@@ -665,11 +769,11 @@ function ProfessionalJobsContent() {
 
   const mapJobs = useMemo(
     () =>
-      visibleJobs.filter(
+      sortedJobs.filter(
         (job): job is JobListItem & { locationLat: number; locationLng: number } =>
           job.locationLat !== null && job.locationLng !== null,
       ),
-    [visibleJobs],
+    [sortedJobs],
   );
 
   const displayedMapJobs = useMemo(() => {
@@ -783,7 +887,7 @@ function ProfessionalJobsContent() {
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-2">
                           <h3 className="truncate text-base font-semibold text-foreground">
-                            {item.jobTitle}
+                            {capitalizeWords(item.jobTitle)}
                           </h3>
                           <span
                             className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
@@ -886,7 +990,7 @@ function ProfessionalJobsContent() {
                             !isExpanded && item.coverLetter.length > 120 ? "line-clamp-2" : ""
                           }`}
                         >
-                          {item.coverLetter}
+                          {capitalizeFirst(item.coverLetter)}
                         </p>
                       </div>
                     )}
@@ -1049,11 +1153,19 @@ function ProfessionalJobsContent() {
                     setCity("");
                     setState("");
                     setDistrict("");
+                    setWorkModeFilter("");
+                    setTimingFilter("");
+                    setMaxBudget("");
                     setMinRating("");
                     setVerifiedOnly(false);
                     setNearMe(false);
+                    setDistanceFromGps(false);
+                    setUserLocation(null);
                     setLocationError(null);
                     setRadiusKm(DEFAULT_NEAR_ME_RADIUS_KM);
+                    setSort("Best match");
+                    setFocusedJobId(null);
+                    setCurrentPage(1);
                     if (view === "saved") setView("all");
                   }}
                 >
@@ -1261,7 +1373,12 @@ function ProfessionalJobsContent() {
                         <button
                           type="button"
                           className="text-[11px] font-medium text-primary hover:underline"
-                          onClick={() => setNearMe(false)}
+                          onClick={() => {
+                            setNearMe(false);
+                            setDistanceFromGps(false);
+                            setUserLocation(null);
+                            setRadiusKm(DEFAULT_NEAR_ME_RADIUS_KM);
+                          }}
                         >
                           Reset
                         </button>
@@ -1283,12 +1400,14 @@ function ProfessionalJobsContent() {
                             if (!userLocation) {
                               if (serviceLocation) {
                                 setUserLocation(serviceLocation);
+                                setDistanceFromGps(false);
                               } else {
-                                const fallback = getCityCoordinates(city) ?? {
+                                const fallback = getCityCoordinates(city || district) ?? {
                                   lat: 19.076,
                                   lng: 72.8777,
                                 };
                                 setUserLocation([fallback.lat, fallback.lng]);
+                                setDistanceFromGps(true);
                               }
                             }
                           }}
@@ -1310,12 +1429,53 @@ function ProfessionalJobsContent() {
                       <button
                         type="button"
                         className="pt-1 text-xs text-muted-foreground hover:text-destructive hover:underline"
-                        onClick={() => setNearMe(false)}
+                        onClick={() => {
+                          setNearMe(false);
+                          setDistanceFromGps(false);
+                          setUserLocation(null);
+                          setRadiusKm(DEFAULT_NEAR_ME_RADIUS_KM);
+                        }}
                       >
                         Clear location filter
                       </button>
                     )}
                   </div>
+                </div>
+              </FilterSection>
+
+              <FilterSection title="Work mode & budget">
+                <div className="space-y-3">
+                  <select
+                    value={workModeFilter}
+                    onChange={(event) =>
+                      setWorkModeFilter(event.target.value as "" | "ON_SITE" | "REMOTE" | "BOTH")
+                    }
+                    className="h-10 w-full rounded-xl border border-input bg-background px-3 text-sm"
+                  >
+                    <option value="">All work modes</option>
+                    <option value="ON_SITE">On-site</option>
+                    <option value="REMOTE">Remote</option>
+                    <option value="BOTH">Hybrid (both)</option>
+                  </select>
+                  <select
+                    value={timingFilter}
+                    onChange={(event) =>
+                      setTimingFilter(event.target.value as "" | "FIXED" | "HOURLY")
+                    }
+                    className="h-10 w-full rounded-xl border border-input bg-background px-3 text-sm"
+                  >
+                    <option value="">Fixed &amp; hourly</option>
+                    <option value="FIXED">Fixed price only</option>
+                    <option value="HOURLY">Hourly rate only</option>
+                  </select>
+                  <Input
+                    type="number"
+                    min={0}
+                    value={maxBudget}
+                    onChange={(event) => setMaxBudget(event.target.value)}
+                    placeholder="Max budget / rate (₹)"
+                    className="rounded-xl text-sm"
+                  />
                 </div>
               </FilterSection>
 
@@ -1377,6 +1537,8 @@ function ProfessionalJobsContent() {
                       <option>Best match</option>
                       <option>Highest rated</option>
                       <option>Newest</option>
+                      <option>Budget: Low to High</option>
+                      <option>Budget: High to Low</option>
                     </select>
                   </div>
                   <Button
@@ -1440,10 +1602,12 @@ function ProfessionalJobsContent() {
                 <div className="mb-4 flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <SlidersHorizontal className="h-4 w-4 text-muted-foreground" />
-                    <span className="text-sm font-medium">Jobs near you</span>
+                    <span className="text-sm font-medium">
+                      {view === "saved" ? "Saved jobs" : nearMe ? "Jobs near you" : "Available jobs"}
+                    </span>
                   </div>
                   <span className="text-sm text-muted-foreground">
-                    {visibleJobs.length} results
+                    {sortedJobs.length} {sortedJobs.length === 1 ? "result" : "results"}
                   </span>
                 </div>
 
@@ -1466,7 +1630,7 @@ function ProfessionalJobsContent() {
                           <span>
                             Showing location for:{" "}
                             <strong className="font-semibold text-primary">
-                              {focusedJob.title}
+                              {capitalizeWords(focusedJob.title)}
                             </strong>
                           </span>
                         </span>
@@ -1578,7 +1742,14 @@ function ProfessionalJobsContent() {
                             <div className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-muted-foreground">
                               <span className="inline-flex items-center gap-1">
                                 <MapPin className="h-3.5 w-3.5 shrink-0" />
-                                {capitalizeWords(job.locationAddress) || "Remote"}
+                                {job.workMode === "REMOTE"
+                                  ? "Remote"
+                                  : capitalizeWords(
+                                      job.locationAddress ||
+                                        [job.locationDistrict, job.locationState]
+                                          .filter(Boolean)
+                                          .join(", "),
+                                    ) || "Location flexible"}
                               </span>
                               {job.distanceKm !== null && (
                                 <>
@@ -1661,9 +1832,40 @@ function ProfessionalJobsContent() {
                   </div>
                 ) : (
                   <div className="rounded-2xl border border-dashed border-border bg-background px-6 py-10 text-center text-sm text-muted-foreground">
-                    {view === "saved" && !savedJobs.length
-                      ? "You haven't saved any jobs yet. Tap the heart on a job to save it here."
-                      : "No jobs match your current filters."}
+                    {view === "saved" && !savedJobs.length ? (
+                      "You haven't saved any jobs yet. Tap the heart on a job to save it here."
+                    ) : jobs.length === 0 ? (
+                      "No open jobs are available right now. Check back soon!"
+                    ) : (
+                      <div className="space-y-3">
+                        <p>No jobs match your current filters.</p>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => {
+                            setQuery("");
+                            setSegment("");
+                            setCategory("");
+                            setCity("");
+                            setState("");
+                            setDistrict("");
+                            setWorkModeFilter("");
+                            setTimingFilter("");
+                            setMaxBudget("");
+                            setMinRating("");
+                            setVerifiedOnly(false);
+                            setNearMe(false);
+                            setDistanceFromGps(false);
+                            setUserLocation(null);
+                            setRadiusKm(DEFAULT_NEAR_ME_RADIUS_KM);
+                            setCurrentPage(1);
+                          }}
+                        >
+                          Clear filters
+                        </Button>
+                      </div>
+                    )}
                   </div>
                 )}
 
@@ -1691,8 +1893,9 @@ function ProfessionalJobsContent() {
           <DialogHeader>
             <DialogTitle>Send a counter-offer</DialogTitle>
             <DialogDescription>
-              Propose a different price, timeline, or terms for {negotiateTarget?.jobTitle}. The
-              client can accept, decline, or counter back.
+              Propose a different price, timeline, or terms for{" "}
+              {negotiateTarget?.jobTitle ? capitalizeWords(negotiateTarget.jobTitle) : "this job"}.
+              The client can accept, decline, or counter back.
             </DialogDescription>
           </DialogHeader>
 

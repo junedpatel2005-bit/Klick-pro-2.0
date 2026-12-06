@@ -293,6 +293,7 @@ export type PaymentReceiptCsvParams = {
   baseAmount?: number | null;
   feeAmount?: number | null;
   netAmount?: number | null;
+  showCommission?: boolean;
   paymentMethod?: string | null;
   razorpayPaymentId?: string | null;
   clientName?: string | null;
@@ -346,19 +347,33 @@ export function exportPaymentReceiptCsv(params: PaymentReceiptCsvParams): void {
   );
   const projTitle = capitalizeWords(params.projectTitle || "Service Project");
   const grossVal = formatCurrencyNoZero(params.baseAmount ?? params.amount);
-  const feeVal = params.feeAmount != null && params.feeAmount > 0 ? formatCurrencyNoZero(params.feeAmount) : "₹0";
+  const includeFeeColumn = Boolean(
+    params.showCommission && params.feeAmount != null && params.feeAmount > 0,
+  );
+  const feeVal = includeFeeColumn ? formatCurrencyNoZero(params.feeAmount!) : null;
   const netVal = formatCurrencyNoZero(params.netAmount ?? params.amount);
 
   sections.push({
     title: "Deliverable & Financial Settlement Breakdown",
-    headers: [
-      "Item / Deliverable Description",
-      "Associated Project",
-      "Gross Amount (INR)",
-      "Platform Fee / Commission",
-      "Net Settlement (INR)",
+    headers: includeFeeColumn
+      ? [
+          "Item / Deliverable Description",
+          "Associated Project",
+          "Gross Amount (INR)",
+          "Platform Fee / Commission",
+          "Net Settlement (INR)",
+        ]
+      : [
+          "Item / Deliverable Description",
+          "Associated Project",
+          "Gross Amount (INR)",
+          "Net Settlement (INR)",
+        ],
+    rows: [
+      includeFeeColumn && feeVal !== null
+        ? [particularDesc, projTitle, grossVal, feeVal, netVal]
+        : [particularDesc, projTitle, grossVal, netVal],
     ],
-    rows: [[particularDesc, projTitle, grossVal, feeVal, netVal]],
   });
 
   downloadCsvFile({

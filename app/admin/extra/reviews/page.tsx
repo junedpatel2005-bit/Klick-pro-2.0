@@ -22,7 +22,7 @@ import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
 import { AdminPagination } from "@/components/admin/AdminPagination";
-import { capitalizeWords } from "@/lib/utils";
+import { capitalizeFirst, capitalizeWords } from "@/lib/utils";
 
 type ReviewItem = {
   id: number;
@@ -307,10 +307,12 @@ export default function ReviewModerationPage() {
                     <Briefcase className="h-3.5 w-3.5 text-indigo-600" />
                     Job Name:
                   </span>
-                  <span className="font-bold text-sm text-slate-900">{r.jobTitle}</span>
+                  <span className="font-bold text-sm text-slate-900">
+                    {capitalizeWords(r.jobTitle)}
+                  </span>
                   {r.jobCategory && (
                     <span className="rounded-md bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-700 border border-indigo-200">
-                      {r.jobCategory}
+                      {capitalizeWords(r.jobCategory)}
                     </span>
                   )}
                   {r.jobId && (
@@ -362,7 +364,7 @@ export default function ReviewModerationPage() {
                   </div>
 
                   <p className="text-xs text-slate-700 italic">
-                    &ldquo;{r.comment || "No comment provided by client."}&rdquo;
+                    &ldquo;{r.comment ? capitalizeFirst(r.comment) : "No comment provided by client."}&rdquo;
                   </p>
                 </div>
 
@@ -396,7 +398,9 @@ export default function ReviewModerationPage() {
 
                   <p className="text-xs text-slate-700 italic">
                     &ldquo;
-                    {r.professionalComment || "No comment provided by professional."}
+                    {r.professionalComment
+                      ? capitalizeFirst(r.professionalComment)
+                      : "No comment provided by professional."}
                     &rdquo;
                   </p>
                 </div>

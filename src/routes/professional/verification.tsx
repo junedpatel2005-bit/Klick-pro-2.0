@@ -17,7 +17,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { AppSkeleton } from "@/components/LoadingSkeleton";
-import { formatReadableLabel } from "@/lib/utils";
+import { capitalizeWords, formatReadableLabel } from "@/lib/utils";
 
 type Verification = {
   status: string;
@@ -88,6 +88,7 @@ export default function Verification() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
+  const [messageTone, setMessageTone] = useState<"success" | "error">("error");
   const [reviews, setReviews] = useState<Review[]>([]);
   const [persona, setPersona] = useState<PersonaState | null>(null);
   const [startingPersona, setStartingPersona] = useState(false);
@@ -106,7 +107,10 @@ export default function Verification() {
             selfieUrl: data.verification.selfieUrl,
           });
       })
-      .catch(() => setMessage("Verification details could not be loaded."))
+      .catch(() => {
+        setMessageTone("error");
+        setMessage("Verification details could not be loaded.");
+      })
       .finally(() => setLoading(false));
   }, []);
   useEffect(() => {
@@ -130,10 +134,12 @@ export default function Verification() {
     });
     const data = (await response.json()) as { url?: string; name?: string; error?: string };
     if (!response.ok || !data.url) {
+      setMessageTone("error");
       setMessage(data.error ?? "Unable to upload document.");
       return;
     }
     setValues((current) => ({ ...current, [field]: data.url! }));
+    setMessageTone("success");
     setMessage(`${data.name ?? "Document"} uploaded. Submit for review when ready.`);
   }
   async function save() {
@@ -148,8 +154,10 @@ export default function Verification() {
       const data = (await response.json()) as { verification?: Verification; error?: string };
       if (!response.ok) throw new Error(data.error);
       setVerification(data.verification ?? null);
+      setMessageTone("success");
       setMessage("Documents submitted for verification review.");
     } catch (error) {
+      setMessageTone("error");
       setMessage(error instanceof Error ? error.message : "Unable to submit verification.");
     } finally {
       setSaving(false);
@@ -163,8 +171,12 @@ export default function Verification() {
       if (!response.ok) throw new Error(data.error ?? "Unable to start verification.");
       setPersona(data);
       if (data.hostedUrl) window.location.assign(data.hostedUrl);
-      else setMessage(data.message ?? "Persona flow is not currently available.");
+      else {
+        setMessageTone("error");
+        setMessage(data.message ?? "Persona flow is not currently available.");
+      }
     } catch (error) {
+      setMessageTone("error");
       setMessage(error instanceof Error ? error.message : "Unable to start verification.");
     } finally {
       setStartingPersona(false);
@@ -210,8 +222,10 @@ export default function Verification() {
       const data = await response.json();
       if (!response.ok) throw new Error(data.error ?? "PAN verification failed.");
       setPanResult(data);
+      setMessageTone("success");
       setMessage(data.message ?? "PAN submitted successfully.");
     } catch (err) {
+      setMessageTone("error");
       setMessage(err instanceof Error ? err.message : "PAN verification failed.");
     } finally {
       setVerifyingPan(false);
@@ -231,8 +245,10 @@ export default function Verification() {
       const data = await response.json();
       if (!response.ok) throw new Error(data.error ?? "Aadhaar verification failed.");
       setAadhaarResult(data);
+      setMessageTone("success");
       setMessage(data.message ?? "Aadhaar submitted successfully.");
     } catch (err) {
+      setMessageTone("error");
       setMessage(err instanceof Error ? err.message : "Aadhaar verification failed.");
     } finally {
       setVerifyingAadhaar(false);
@@ -249,8 +265,10 @@ export default function Verification() {
       const data = await response.json();
       if (!response.ok) throw new Error(data.error ?? "Failed to start background check.");
       setBgvResult(data);
+      setMessageTone("success");
       setMessage(data.message ?? "SpringVerify background check initiated.");
     } catch (err) {
+      setMessageTone("error");
       setMessage(err instanceof Error ? err.message : "Unable to initiate background check.");
     } finally {
       setStartingBgv(false);
@@ -392,7 +410,7 @@ export default function Verification() {
                       </p>
                       {panResult.registeredName && (
                         <p className="text-[11px] text-emerald-700 mt-0.5">
-                          Name: {panResult.registeredName}
+                          Name: {capitalizeWords(panResult.registeredName)}
                         </p>
                       )}
                     </div>
@@ -407,7 +425,7 @@ export default function Verification() {
                       </p>
                       {aadhaarResult.registeredName && (
                         <p className="text-[11px] text-emerald-700 mt-0.5">
-                          Name: {aadhaarResult.registeredName}
+                          Name: {capitalizeWords(aadhaarResult.registeredName)}
                         </p>
                       )}
                     </div>
@@ -593,7 +611,7 @@ export default function Verification() {
               {message ? (
                 <p
                   className={
-                    message.includes("submitted")
+                    messageTone === "success"
                       ? "text-sm text-success"
                       : "text-sm text-destructive"
                   }

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
-import { formatReadableLabel, capitalizeWords } from "@/lib/utils";
+import { formatReadableLabel, capitalizeWords, capitalizeFirst } from "@/lib/utils";
 import { useRealtimeRefresh } from "@/lib/use-realtime-refresh";
 import { usePersistedTab } from "@/lib/use-persisted-tab";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -506,8 +506,9 @@ export default function AdminFinancePage() {
     // 2. Client Top-ups
     for (const topup of data.walletTransactions) {
       const user = data.usersById?.[topup.wallet.userId];
-      const userName =
-        user?.name || data.names[topup.wallet.userId] || "Client";
+      const userName = capitalizeWords(
+        user?.name || data.names[topup.wallet.userId] || "Client",
+      );
 
       items.push({
         id: `topup-${topup.id}`,
@@ -591,18 +592,21 @@ export default function AdminFinancePage() {
 
     // 4. Platform Wallet Ledger Transactions
     for (const tx of data.platformWalletTransactions) {
+      if (!isCommissionOn && tx.type === "PLATFORM_COMMISSION") {
+        continue;
+      }
       items.push({
         id: `ledger-${tx.id}`,
         kind: "LEDGER",
         refId: tx.id,
         date: tx.createdAt,
-        title: tx.projectTitle || formatReadableLabel(tx.type),
-        categoryOrRef: tx.description,
-        milestoneInfo: tx.milestoneTitle || null,
+        title: capitalizeWords(tx.projectTitle || formatReadableLabel(tx.type)),
+        categoryOrRef: capitalizeFirst(tx.description),
+        milestoneInfo: tx.milestoneTitle ? capitalizeWords(tx.milestoneTitle) : null,
         remainingAmount: null,
-        clientName: tx.clientName || null,
+        clientName: tx.clientName ? capitalizeWords(tx.clientName) : null,
         clientEmail: null,
-        proName: tx.professionalName || null,
+        proName: tx.professionalName ? capitalizeWords(tx.professionalName) : null,
         proEmail: null,
         clientPaid: tx.amount > 0 ? tx.amount : null,
         baseAmount: null,
@@ -946,7 +950,38 @@ export default function AdminFinancePage() {
           </p>
         </div>
 
-        <div className="flex items-center gap-2.5 shrink-0">
+        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          {/* Quick Platform Commission Mode Toggle & Status */}
+          <button
+            type="button"
+            onClick={() => void handleToggleCommission()}
+            disabled={togglingCommission || loading}
+            title={
+              isCommissionOn
+                ? `Platform Commission is ON (${data?.commissionRate ? Math.round(data.commissionRate * 100) : 10}% deducted from payouts). Click to turn OFF for 100% full payouts.`
+                : "Platform Commission is OFF (0% cut, 100% full payout to professionals). Click to turn ON platform commission."
+            }
+            className={`inline-flex items-center gap-2 rounded-xl border px-3.5 py-2 text-xs sm:text-sm font-semibold shadow-2xs transition active:scale-95 disabled:opacity-50 cursor-pointer ${
+              isCommissionOn
+                ? "border-emerald-300 bg-emerald-50 text-emerald-800 hover:bg-emerald-100"
+                : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"
+            }`}
+          >
+            <Percent
+              className={`h-4 w-4 ${
+                isCommissionOn ? "text-emerald-600" : "text-slate-400"
+              } ${togglingCommission ? "animate-spin" : ""}`}
+            />
+            <span>
+              Commission:{" "}
+              <span className="font-bold underline underline-offset-2">
+                {isCommissionOn
+                  ? `ON (${data?.commissionRate ? Math.round(data.commissionRate * 100) : 10}%)`
+                  : "OFF (0%)"}
+              </span>
+            </span>
+          </button>
+
           {/* Quick Auto-Withdrawal Mode Toggle */}
           <button
             type="button"
@@ -1283,7 +1318,10 @@ export default function AdminFinancePage() {
             <div className="mt-1 h-3.5 w-24 animate-pulse rounded bg-amber-200/50" />
           ) : (
             <p className="mt-0.5 text-[11px] text-amber-700 font-medium">
-              {data?.payments.filter((p) => p.status === "FUNDED").length ?? 0} milestones in progress
+              {data?.payments.filter(
+                (p) => p.status === "FUNDED" || p.status === "AWAITING_ADMIN_APPROVAL",
+              ).length ?? 0}{" "}
+              milestones in progress
             </p>
           )}
         </div>
@@ -1587,7 +1625,7 @@ export default function AdminFinancePage() {
               {loading &&
                 [1, 2, 3, 4, 5].map((i) => (
                   <tr key={i} className="animate-pulse">
-                    <td colSpan={isCommissionOn ? 9 : 8} className="py-4 px-5">
+                    <td colSpan={isCommissionOn ? 8 : 7} className="py-4 px-5">
                       <div className="h-4 bg-slate-100 rounded-md w-full" />
                     </td>
                   </tr>
@@ -1672,6 +1710,7 @@ export default function AdminFinancePage() {
           onClose={() => setSelectedGenericItem(null)}
           onCopy={copyToClipboard}
           copySuccess={copySuccess}
+          isCommissionOn={isCommissionOn}
         />
       )}
 
@@ -2224,13 +2263,13 @@ function WithdrawalDrawer({
                   <div className="flex justify-between items-center text-xs">
                     <span className="text-slate-500">Cardholder Name</span>
                     <span className="font-semibold text-slate-800">
-                      {parsedDest?.cardHolder || proName}
+                      {capitalizeWords(parsedDest?.cardHolder || proName)}
                     </span>
                   </div>
                   <div className="flex justify-between items-center text-xs">
                     <span className="text-slate-500">Issuing Bank</span>
                     <span className="font-bold text-slate-900">
-                      {parsedDest?.cardBank || "Debit Card"}
+                      {capitalizeWords(parsedDest?.cardBank || "Debit Card")}
                     </span>
                   </div>
                   <div className="flex justify-between items-center text-xs">
@@ -2511,11 +2550,11 @@ function TransactionDrawer({
 
             <div>
               <p className="font-bold text-slate-900 text-sm">
-                {payment.jobTitle || "Direct Milestone Project"}
+                {capitalizeWords(payment.jobTitle || "Direct Milestone Project")}
               </p>
               {payment.jobCategory && (
                 <span className="mt-1 inline-block text-[10px] font-medium text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded">
-                  {payment.jobCategory}
+                  {capitalizeWords(payment.jobCategory)}
                 </span>
               )}
             </div>
@@ -2540,7 +2579,7 @@ function TransactionDrawer({
                       >
                         <div className="min-w-0 pr-2">
                           <p className="font-bold text-slate-900 flex items-center gap-1.5">
-                            <span>#{idx + 1}</span> {m.title}
+                            <span>#{idx + 1}</span> {capitalizeWords(m.title)}
                             {isCurrent && (
                               <span className="rounded bg-indigo-600 px-1.5 py-0.5 text-[9px] font-bold text-white">
                                 Current
@@ -3004,7 +3043,9 @@ function LedgerDrawer({
                 {ledger.milestoneTitle && (
                   <div className="flex justify-between items-center py-1">
                     <span className="text-slate-500">Milestone:</span>
-                    <span className="font-semibold text-indigo-700">{ledger.milestoneTitle}</span>
+                    <span className="font-semibold text-indigo-700">
+                      {capitalizeWords(ledger.milestoneTitle)}
+                    </span>
                   </div>
                 )}
               </div>
@@ -3019,7 +3060,9 @@ function LedgerDrawer({
                   <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
                     Client
                   </span>
-                  <p className="font-bold text-slate-900 text-xs">{ledger.clientName}</p>
+                  <p className="font-bold text-slate-900 text-xs">
+                    {capitalizeWords(ledger.clientName)}
+                  </p>
                 </div>
               )}
               {ledger.professionalName && (
@@ -3027,7 +3070,9 @@ function LedgerDrawer({
                   <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
                     Professional
                   </span>
-                  <p className="font-bold text-slate-900 text-xs">{ledger.professionalName}</p>
+                  <p className="font-bold text-slate-900 text-xs">
+                    {capitalizeWords(ledger.professionalName)}
+                  </p>
                 </div>
               )}
             </div>
@@ -3080,11 +3125,13 @@ function GenericActivityDrawer({
   onClose,
   onCopy,
   copySuccess,
+  isCommissionOn,
 }: {
   item: UnifiedItem;
   onClose: () => void;
   onCopy: (text: string, label: string) => void;
   copySuccess: string | null;
+  isCommissionOn: boolean;
 }) {
   return (
     <div className="fixed inset-0 z-50 flex justify-end bg-slate-900/40 backdrop-blur-xs transition-opacity">
@@ -3121,12 +3168,14 @@ function GenericActivityDrawer({
             <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
               Transaction Details
             </span>
-            <p className="text-base font-bold text-slate-900">{item.title}</p>
-            {item.categoryOrRef && <p className="text-xs text-slate-500">{item.categoryOrRef}</p>}
+            <p className="text-base font-bold text-slate-900">{capitalizeWords(item.title)}</p>
+            {item.categoryOrRef && (
+              <p className="text-xs text-slate-500">{capitalizeFirst(item.categoryOrRef)}</p>
+            )}
             {item.milestoneInfo && (
               <span className="inline-flex items-center gap-1 rounded bg-slate-200/70 px-2 py-0.5 text-xs font-medium text-slate-700 mt-1">
                 <Layers className="h-3 w-3 text-slate-500" />
-                {item.milestoneInfo}
+                {capitalizeWords(item.milestoneInfo)}
               </span>
             )}
           </div>
@@ -3144,7 +3193,7 @@ function GenericActivityDrawer({
                   <span className="font-bold text-slate-900">{formatMoney(item.clientPaid)}</span>
                 </div>
               )}
-              {item.adminNet !== null && item.adminNet !== undefined && item.adminNet > 0 && (
+              {isCommissionOn && item.adminNet !== null && item.adminNet !== undefined && item.adminNet > 0 && (
                 <div className="flex justify-between items-center py-1 border-b border-slate-100">
                   <span className="text-slate-500">Platform Net:</span>
                   <span className="font-bold text-emerald-700">+{formatMoney(item.adminNet)}</span>

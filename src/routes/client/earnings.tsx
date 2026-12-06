@@ -1297,7 +1297,10 @@ export default function ClientEarnings() {
                               {withdrawal.utr ? (
                                 <button
                                   type="button"
-                                  onClick={() => handleCopyUtr(withdrawal.utr!)}
+                                  onClick={(event) => {
+                                    event.stopPropagation();
+                                    handleCopyUtr(withdrawal.utr!);
+                                  }}
                                   className="inline-flex items-center gap-1 text-[11px] font-mono font-semibold text-emerald-700 dark:text-emerald-400 bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/25 px-2 py-0.5 rounded transition cursor-pointer"
                                   title="Click to copy UTR reference"
                                 >
@@ -1315,7 +1318,7 @@ export default function ClientEarnings() {
                               <div className="flex items-start gap-1.5 text-[11px] text-rose-700 dark:text-rose-300 bg-rose-500/10 border border-rose-500/20 p-2 rounded-lg">
                                 <AlertCircle className="h-3.5 w-3.5 shrink-0 mt-0.5 text-rose-600" />
                                 <span>
-                                  <strong>Reason:</strong> {withdrawal.failureReason}
+                                  <strong>Reason:</strong> {capitalizeFirst(withdrawal.failureReason)}
                                 </span>
                               </div>
                             )}
@@ -2075,7 +2078,7 @@ export default function ClientEarnings() {
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-2">
                           <p className="font-semibold text-foreground text-sm sm:text-base truncate">
-                            {item.payment.description}
+                            {capitalizeFirst(item.payment.description)}
                           </p>
                           <span className="shrink-0 rounded-full bg-primary/10 border border-primary/20 px-2 py-0.5 text-[10px] font-semibold text-primary">
                             Milestone payment
@@ -2298,7 +2301,7 @@ export default function ClientEarnings() {
                 </p>
                 <h2 className="mt-2 font-display text-lg font-bold tracking-tight text-foreground">
                   {selectedTransaction.kind === "payment"
-                    ? (selectedTransaction.detail?.milestone?.title ?? "Milestone payment")
+                    ? capitalizeWords(selectedTransaction.detail?.milestone?.title ?? "Milestone payment")
                     : "Wallet top-up"}
                 </h2>
               </div>
@@ -2390,15 +2393,6 @@ function PaymentDetails({ detail }: { detail: PaymentDetail }) {
       </div>
       <div className="space-y-3 rounded-2xl border border-border p-5 text-sm">
         <DetailRow label="Milestone value" value={money(detail.baseAmount)} />
-        {detail.clientFeeAmount > 0 && (
-          <DetailRow label="Client service fee" value={money(detail.clientFeeAmount)} />
-        )}
-        {detail.clientFeeAmount > 0 && (
-          <DetailRow
-            label="Professional milestone amount"
-            value={money(detail.professionalPayoutAmount)}
-          />
-        )}
         <DetailRow
           label="Payment method"
           value={detail.provider === "wallet" ? "Wallet balance" : detail.provider}
@@ -2408,7 +2402,7 @@ function PaymentDetails({ detail }: { detail: PaymentDetail }) {
           <DetailRow label="Razorpay payment ID" value={detail.razorpayPaymentId} />
         ) : null}
         {detail.failureReason ? (
-          <DetailRow label="Failure reason" value={detail.failureReason} />
+          <DetailRow label="Failure reason" value={capitalizeFirst(detail.failureReason)} />
         ) : null}
       </div>
       {detail.status === "COMPLETED" && detail.id > 0 ? (

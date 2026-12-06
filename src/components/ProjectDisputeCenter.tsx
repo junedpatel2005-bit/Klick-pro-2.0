@@ -26,7 +26,7 @@ import {
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { capitalizeFirst } from "@/lib/utils";
+import { capitalizeFirst, capitalizeWords } from "@/lib/utils";
 
 export type DisputeAttachment = {
   id?: number;
@@ -693,7 +693,7 @@ export function ProjectDisputeCenter({
                 <p className="text-xs text-muted-foreground">
                   Milestone{" "}
                   <span className="font-semibold text-foreground">
-                    &ldquo;{payableMilestone.title}&rdquo;
+                    &ldquo;{capitalizeWords(payableMilestone.title)}&rdquo;
                   </span>{" "}
                   (₹{payableMilestone.amount.toLocaleString("en-IN")}) is ready for settlement.
                   Paying this milestone will automatically resolve and close this dispute.
@@ -757,7 +757,7 @@ export function ProjectDisputeCenter({
                 Claim Explanation
               </p>
               <p className="mt-1.5 whitespace-pre-wrap text-sm leading-relaxed text-foreground bg-muted/40 p-4 rounded-xl border">
-                {dispute.message}
+                {capitalizeFirst(dispute.message)}
               </p>
             </div>
 
@@ -976,7 +976,7 @@ export function ProjectDisputeCenter({
                 <p className="text-xs text-muted-foreground">
                   The milestone{" "}
                   <span className="font-semibold text-foreground">
-                    &ldquo;{payableMilestone.title}&rdquo;
+                    &ldquo;{capitalizeWords(payableMilestone.title)}&rdquo;
                   </span>{" "}
                   (₹{payableMilestone.amount.toLocaleString("en-IN")}) is completed and awaiting
                   payment. Paying this milestone will automatically close this admin dispute,
@@ -1015,7 +1015,7 @@ export function ProjectDisputeCenter({
                 </Badge>
               </div>
               <p className="whitespace-pre-wrap text-xs text-muted-foreground leading-relaxed">
-                {dispute.message}
+                {capitalizeFirst(dispute.message)}
               </p>
               {complainantEvidence.length > 0 && (
                 <div className="pt-2 border-t text-xs">
@@ -1052,7 +1052,9 @@ export function ProjectDisputeCenter({
                 </Badge>
               </div>
               <p className="whitespace-pre-wrap text-xs text-muted-foreground leading-relaxed">
-                {dispute.responseMessage || "Respondent contested the dispute claim."}
+                {capitalizeFirst(
+                  dispute.responseMessage || "Respondent contested the dispute claim.",
+                )}
               </p>
               {respondentEvidence.length > 0 && (
                 <div className="pt-2 border-t text-xs">
@@ -1119,8 +1121,8 @@ export function ProjectDisputeCenter({
                     (isAdmin
                       ? "Klick-Pro Dispute Team (Admin)"
                       : msg.senderRole === "CLIENT"
-                        ? `${clientName || "Client"} (Client)`
-                        : `${professionalName || "Professional"} (Professional)`);
+                        ? `${capitalizeWords(clientName) || "Client"} (Client)`
+                        : `${capitalizeWords(professionalName) || "Professional"} (Professional)`);
                   return (
                     <div
                       key={msg.id}
@@ -1309,7 +1311,7 @@ export function ProjectDisputeCenter({
                       <option value="none">General / Entire Project</option>
                       {milestones.map((m) => (
                         <option key={m.id} value={String(m.id)}>
-                          {m.title} (₹{m.amount.toLocaleString("en-IN")})
+                          {capitalizeWords(m.title)} (₹{m.amount.toLocaleString("en-IN")})
                         </option>
                       ))}
                     </select>
@@ -1443,14 +1445,14 @@ export function ProjectDisputeCenter({
                 </p>
                 <div className="rounded-2xl border bg-muted/40 p-3 space-y-1 text-xs">
                   <div className="flex justify-between font-semibold">
-                    <span className="text-foreground">{payableMilestone.title}</span>
+                    <span className="text-foreground">{capitalizeWords(payableMilestone.title)}</span>
                     <span className="text-emerald-600 font-bold">
                       ₹{payableMilestone.amount.toLocaleString("en-IN")}
                     </span>
                   </div>
                   {payableMilestone.description && (
                     <p className="text-[11px] text-muted-foreground line-clamp-2">
-                      {payableMilestone.description}
+                      {capitalizeFirst(payableMilestone.description)}
                     </p>
                   )}
                 </div>

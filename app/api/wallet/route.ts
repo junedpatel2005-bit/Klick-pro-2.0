@@ -77,8 +77,13 @@ export async function GET(request: NextRequest) {
       console.warn("Wallet auto-reconciliation warning:", reconcileErr);
     }
   }
+  const commissionEnabled = await isCommissionEnabled();
+  const commissionRate = await getPlatformCommissionRate();
   const transactions = await db.walletTransaction.findMany({
-    where: { walletId: wallet.id },
+    where: {
+      walletId: wallet.id,
+      ...(commissionEnabled ? {} : { type: { not: "PLATFORM_COMMISSION" } }),
+    },
     orderBy: { createdAt: "desc" },
     take: 50,
   });
@@ -152,8 +157,6 @@ export async function GET(request: NextRequest) {
   });
   const available = canWithdraw ? Math.max(0, wallet.balance - withdrawals) : wallet.balance;
   const minWithdrawalAmount = await getMinWithdrawalAmount();
-  const commissionEnabled = await isCommissionEnabled();
-  const commissionRate = await getPlatformCommissionRate();
 
   // Active Locked / Frozen Milestones for Clients during Validity Period
   let lockedMilestones: Array<{
@@ -262,8 +265,8 @@ export async function GET(request: NextRequest) {
   return NextResponse.json({
     wallet,
     total: totalEarned,
-    grossTotal,
-    commission: totalCommission,
+    grossTotal: commissionEnabled ? grossTotal : totalEarned,
+    commission: commissionEnabled ? totalCommission : 0,
     available,
     reserved: withdrawals + frozenAmount,
     frozenAmount,

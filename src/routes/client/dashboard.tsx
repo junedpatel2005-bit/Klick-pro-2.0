@@ -163,7 +163,7 @@ export default function Dashboard() {
                   duration: 7000,
                   action: {
                     label: "Clear Dues",
-                    onClick: () => router.push("/client/earnings"),
+                    onClick: () => router.push("/earnings"),
                   },
                 },
               );
@@ -322,7 +322,7 @@ export default function Dashboard() {
               variant="outline"
               className="border-white/20 bg-white/10 text-white hover:bg-white/20"
             >
-              <Link href="/client/earnings">
+              <Link href="/earnings">
                 <Wallet className="mr-1.5 h-4 w-4" />
                 Wallet
               </Link>
@@ -334,7 +334,7 @@ export default function Dashboard() {
       {/* KPI Metrics Row */}
       <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Link
-          href="/client/earnings"
+          href="/earnings"
           className="group rounded-2xl border border-border/80 bg-card p-5 shadow-xs transition-colors hover:border-primary/40"
         >
           <div className="flex items-center justify-between">
@@ -407,7 +407,7 @@ export default function Dashboard() {
         </button>
 
         <Link
-          href="/client/earnings"
+          href="/earnings"
           className="group rounded-2xl border border-border/80 bg-card p-5 shadow-xs transition-colors hover:border-primary/40"
         >
           <div className="flex items-center justify-between">
@@ -791,7 +791,7 @@ export default function Dashboard() {
               </Link>
 
               <Link
-                href="/client/earnings"
+                href="/earnings"
                 className="group flex flex-col gap-2 rounded-xl border border-border/70 bg-background/50 p-3.5 transition-colors hover:border-primary/40 hover:bg-primary/5"
               >
                 <div className="grid h-8 w-8 place-items-center rounded-lg bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">

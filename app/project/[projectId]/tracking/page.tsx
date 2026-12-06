@@ -194,7 +194,11 @@ type Data = {
   canRaiseDispute?: boolean;
 };
 
-const name = (p: Person, fallback: string) => (p ? `${p.firstName} ${p.lastName}` : fallback);
+const name = (p: Person, fallback: string) => {
+  if (!p) return fallback;
+  const full = `${p.firstName ?? ""} ${p.lastName ?? ""}`.trim();
+  return full ? capitalizeWords(full) : fallback;
+};
 const label = (status: string) =>
   ({
     READY_TO_START: "Ready to Start",
@@ -459,8 +463,9 @@ export default function SharedProjectTrackingPage() {
   const [message, setMessage] = useState<string | null>(null);
   const [progress, setProgress] = useState("0");
   const [stage, setStage] = useState("");
-  const [note, setNote] = useState("");
-  const [files, setFiles] = useState<File[]>([]);
+  const [progressNote, setProgressNote] = useState("");
+  const [milestoneNotes, setMilestoneNotes] = useState<Record<number, string>>({});
+  const [milestoneFilesMap, setMilestoneFilesMap] = useState<Record<number, File[]>>({});
   const [milestoneSubmitError, setMilestoneSubmitError] = useState<{
     milestoneId: number;
     missingFiles: boolean;
@@ -491,6 +496,7 @@ export default function SharedProjectTrackingPage() {
   const [submittingRevision, setSubmittingRevision] = useState(false);
   const [revisionError, setRevisionError] = useState("");
   const [finalWorkNote, setFinalWorkNote] = useState("");
+  const [finalWorkFiles, setFinalWorkFiles] = useState<File[]>([]);
   const [draftMilestones, setDraftMilestones] = useState<DraftMilestone[]>([]);
   const [milestoneModalError, setMilestoneModalError] = useState<string | null>(null);
   const [editingMilestone, setEditingMilestone] = useState<Milestone | null>(null);
@@ -527,6 +533,8 @@ export default function SharedProjectTrackingPage() {
   const [disputePriority, setDisputePriority] = useState("MEDIUM");
   const [disputeMessage, setDisputeMessage] = useState("");
   const actionInFlight = useRef(false);
+  const projectNumericIdRef = useRef<number | null>(null);
+  projectNumericIdRef.current = data?.project?.id ?? null;
 
   const refresh = useCallback(async () => {
     const response = await fetch(`/api/v1/portal/project?id=${encodeURIComponent(projectId)}`, {
@@ -556,7 +564,8 @@ export default function SharedProjectTrackingPage() {
       if (
         !payload?.projectId ||
         String(payload.projectId) === String(projectId) ||
-        (data?.project?.id != null && String(payload.projectId) === String(data.project.id))
+        (projectNumericIdRef.current != null &&
+          String(payload.projectId) === String(projectNumericIdRef.current))
       ) {
         void refresh().catch(() => undefined);
       }
@@ -732,8 +741,24 @@ export default function SharedProjectTrackingPage() {
           return { ...prev, disputeMessages: [...current, result.message] };
         });
       }
-      setNote("");
-      setFiles([]);
+      setProgressNote("");
+      if (key === "submit-milestone" && typeof payload.milestoneId === "number") {
+        const mId = payload.milestoneId;
+        setMilestoneNotes((prev) => {
+          const next = { ...prev };
+          delete next[mId];
+          return next;
+        });
+        setMilestoneFilesMap((prev) => {
+          const next = { ...prev };
+          delete next[mId];
+          return next;
+        });
+      }
+      if (key === "submit-final-work") {
+        setFinalWorkNote("");
+        setFinalWorkFiles([]);
+      }
       setMilestoneSubmitError(null);
       setWorkTitle("");
       setWorkNote("");
@@ -754,7 +779,7 @@ export default function SharedProjectTrackingPage() {
   const actionWithFiles = async (
     key: string,
     payload: Record<string, unknown> = {},
-    selectedFiles = files,
+    selectedFiles: File[] = [],
   ) => {
     if (!selectedFiles.length) {
       toast.error("Choose at least one file.");
@@ -1103,9 +1128,11 @@ export default function SharedProjectTrackingPage() {
                 <span className="font-semibold text-foreground uppercase tracking-wide text-[10px] block mb-0.5">
                   Deliverable Scope
                 </span>
-                <p className="text-foreground/90 font-medium">{pendingMilestone.title}</p>
+                <p className="text-foreground/90 font-medium">{capitalizeWords(pendingMilestone.title)}</p>
                 {pendingMilestone.description && (
-                  <p className="text-muted-foreground mt-1">{pendingMilestone.description}</p>
+                  <p className="text-muted-foreground mt-1">
+                    {capitalizeFirst(pendingMilestone.description)}
+                  </p>
                 )}
               </div>
             )}
@@ -1115,7 +1142,7 @@ export default function SharedProjectTrackingPage() {
                 <span className="font-semibold text-muted-foreground">
                   {isLatestFromMe ? "Your Note: " : "Note: "}
                 </span>
-                &ldquo;{latestBid.message}&rdquo;
+                &ldquo;{capitalizeFirst(latestBid.message)}&rdquo;
               </div>
             )}
 
@@ -1204,14 +1231,16 @@ export default function SharedProjectTrackingPage() {
                     {bid.duration && (
                       <div className="text-xs text-muted-foreground">
                         Timeline:{" "}
-                        <span className="font-semibold text-foreground">{bid.duration}</span>
+                        <span className="font-semibold text-foreground">
+                          {capitalizeFirst(bid.duration)}
+                        </span>
                       </div>
                     )}
                   </div>
 
                   {bid.message && (
                     <p className="text-xs text-foreground bg-muted/30 p-2 rounded-lg border border-border/50">
-                      &ldquo;{bid.message}&rdquo;
+                      &ldquo;{capitalizeFirst(bid.message)}&rdquo;
                     </p>
                   )}
                 </div>
@@ -1439,23 +1468,25 @@ export default function SharedProjectTrackingPage() {
     }
     setMilestoneModalError(null);
     try {
-      if (valid.length === 1 && valid[0]) {
-        const first = valid[0];
-        await action("create-milestone", {
-          title: first.title.trim(),
-          amount: Number(first.amount),
-          description: first.description.trim() || null,
-          validityDays: Number(first.validityDays) || 0,
-        });
-      } else {
-        await action("create-milestones", {
-          milestones: valid.map((m) => ({
-            title: m.title.trim(),
-            amount: Number(m.amount),
-            description: m.description.trim() || null,
-            validityDays: Number(m.validityDays) || 0,
-          })),
-        });
+      const res =
+        valid.length === 1 && valid[0]
+          ? await action("create-milestone", {
+              title: valid[0].title.trim(),
+              amount: Number(valid[0].amount),
+              description: valid[0].description.trim() || null,
+              validityDays: Number(valid[0].validityDays) || 0,
+            })
+          : await action("create-milestones", {
+              milestones: valid.map((m) => ({
+                title: m.title.trim(),
+                amount: Number(m.amount),
+                description: m.description.trim() || null,
+                validityDays: Number(m.validityDays) || 0,
+              })),
+            });
+      if (!res?.ok) {
+        setMilestoneModalError(res?.error || "Failed to create milestone(s).");
+        return;
       }
       closeCreateMilestoneModal();
     } catch (e) {
@@ -1582,12 +1613,16 @@ export default function SharedProjectTrackingPage() {
     }
     setEditMilestoneError(null);
     try {
-      await action("update-milestone", {
+      const res = await action("update-milestone", {
         milestoneId: editingMilestone.id,
         title,
         amount,
         description: editMilestoneDescription.trim() || null,
       });
+      if (!res?.ok) {
+        setEditMilestoneError(res?.error || "Failed to update milestone.");
+        return;
+      }
       closeEditMilestoneModal();
     } catch (e) {
       setEditMilestoneError(e instanceof Error ? e.message : "Failed to update milestone.");
@@ -1618,9 +1653,13 @@ export default function SharedProjectTrackingPage() {
     if (!editingMilestone) return;
     setEditMilestoneError(null);
     try {
-      await action("delete-milestone", {
+      const res = await action("delete-milestone", {
         milestoneId: editingMilestone.id,
       });
+      if (!res?.ok) {
+        setEditMilestoneError(res?.error || "Failed to delete milestone.");
+        return;
+      }
       closeEditMilestoneModal();
       setConfirmDeleteMilestoneOpen(false);
     } catch (e) {
@@ -1704,8 +1743,10 @@ export default function SharedProjectTrackingPage() {
       toast.error("This milestone deliverable has already been submitted and is awaiting client review & payment.");
       return;
     }
-    const missingFiles = !files.length;
-    const missingNote = !note.trim();
+    const currentFiles = milestoneFilesMap[milestoneId] ?? [];
+    const currentNote = milestoneNotes[milestoneId] ?? "";
+    const missingFiles = !currentFiles.length;
+    const missingNote = !currentNote.trim();
     if (missingFiles || missingNote) {
       setMilestoneSubmitError({ milestoneId, missingFiles, missingNote });
       if (missingFiles && missingNote) {
@@ -1718,7 +1759,7 @@ export default function SharedProjectTrackingPage() {
       return;
     }
     setMilestoneSubmitError(null);
-    void actionWithFiles("submit-milestone", { milestoneId, note });
+    void actionWithFiles("submit-milestone", { milestoneId, note: currentNote }, currentFiles);
   };
 
   return (
@@ -1735,7 +1776,7 @@ export default function SharedProjectTrackingPage() {
                 <Sparkles className="h-3.5 w-3.5" /> Project tracking
               </p>
               <h1 className="mt-3 truncate font-display text-2xl font-bold tracking-tight sm:text-3xl">
-                {data.job?.title ?? "Project Workspace"}
+                {capitalizeWords(data.job?.title ?? "Project Workspace")}
               </h1>
               <p className="mt-2 text-sm text-white/75">
                 {isAdmin
@@ -1814,7 +1855,7 @@ export default function SharedProjectTrackingPage() {
                 </div>
                 <p className="text-xs text-muted-foreground mt-1 leading-relaxed">
                   The dispute was decided in favor of {professional}. Please pay and approve{" "}
-                  <strong>{disputePaymentMilestone.title}</strong> (₹
+                  <strong>{capitalizeWords(disputePaymentMilestone.title)}</strong> (₹
                   {disputePaymentMilestone.amount.toLocaleString("en-IN")}) to complete the
                   settlement and advance the project.
                 </p>
@@ -2524,16 +2565,22 @@ export default function SharedProjectTrackingPage() {
                     className="w-full rounded-xl border bg-background px-3.5 py-2.5 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
                   />
                   <div className="flex flex-wrap items-center gap-2">
-                    <FilePicker inputId="final-work-files" files={files} setFiles={setFiles} />
+                    <FilePicker
+                      inputId="final-work-files"
+                      files={finalWorkFiles}
+                      setFiles={setFinalWorkFiles}
+                    />
                     <Button
                       disabled={busy === "submit-final-work"}
                       onClick={() => {
-                        const note = finalWorkNote.trim();
-                        if (!note || !files.length)
+                        const finalNote = finalWorkNote.trim();
+                        if (!finalNote || !finalWorkFiles.length)
                           return toast.error("Enter a final note and choose files.");
-                        void actionWithFiles("submit-final-work", {
-                          note,
-                        });
+                        void actionWithFiles(
+                          "submit-final-work",
+                          { note: finalNote },
+                          finalWorkFiles,
+                        );
                       }}
                     >
                       {busy === "submit-final-work" ? "Submitting…" : "Submit Final Work"}
@@ -2616,7 +2663,7 @@ export default function SharedProjectTrackingPage() {
                     {hasOwnReview ? (
                       <div className="mt-3 rounded-xl border bg-muted/30 p-3.5 text-sm text-foreground">
                         <p className="italic text-muted-foreground">
-                          &ldquo;{ownComment || "No comment provided."}&rdquo;
+                          &ldquo;{ownComment ? capitalizeFirst(ownComment) : "No comment provided."}&rdquo;
                         </p>
                       </div>
                     ) : (
@@ -2666,7 +2713,7 @@ export default function SharedProjectTrackingPage() {
                       <div className="mt-3 space-y-3">
                         <div className="rounded-xl border bg-muted/30 p-3.5 text-sm text-foreground">
                           <p className="italic text-muted-foreground">
-                            &ldquo;{receivedComment || "No comment provided."}&rdquo;
+                            &ldquo;{receivedComment ? capitalizeFirst(receivedComment) : "No comment provided."}&rdquo;
                           </p>
                         </div>
                         {isProfessional && !data.review?.professionalResponse && (
@@ -2686,7 +2733,7 @@ export default function SharedProjectTrackingPage() {
                               {isProfessional ? "Your response" : "Professional response"}
                             </p>
                             <p className="mt-1 text-foreground/90">
-                              {data.review.professionalResponse}
+                              {capitalizeFirst(data.review.professionalResponse)}
                             </p>
                           </div>
                         )}
@@ -2715,7 +2762,7 @@ export default function SharedProjectTrackingPage() {
                         {isClient ? "Rate & Review Professional" : "Rate & Review Client"}
                       </DialogTitle>
                       <DialogDescription className="text-xs sm:text-sm text-muted-foreground">
-                        {data.job?.title ?? "Project Workspace"} ·{" "}
+                        {capitalizeWords(data.job?.title ?? "Project Workspace")} ·{" "}
                         {isClient ? "Professional" : "Client"}: {reviewRecipient}
                       </DialogDescription>
                     </DialogHeader>
@@ -2868,7 +2915,7 @@ export default function SharedProjectTrackingPage() {
                         Respond to Client Review
                       </DialogTitle>
                       <DialogDescription className="text-xs sm:text-sm text-muted-foreground">
-                        {data.job?.title ?? "Project Workspace"} · Client:{" "}
+                        {capitalizeWords(data.job?.title ?? "Project Workspace")} · Client:{" "}
                         {reviewRecipient}
                       </DialogDescription>
                     </DialogHeader>
@@ -2893,7 +2940,7 @@ export default function SharedProjectTrackingPage() {
                           </span>
                         </div>
                         <p className="text-muted-foreground italic">
-                          &ldquo;{receivedComment || "No comment provided."}&rdquo;
+                          &ldquo;{receivedComment ? capitalizeFirst(receivedComment) : "No comment provided."}&rdquo;
                         </p>
                       </div>
 
@@ -2975,9 +3022,7 @@ export default function SharedProjectTrackingPage() {
                 disputeCount={data.disputeCount}
                 disputeLimit={data.disputeLimit ?? 5}
                 canRaiseDispute={data.canRaiseDispute}
-                onAction={async (actionKey, payload) => {
-                  await action(actionKey, payload);
-                }}
+                onAction={async (actionKey, payload) => action(actionKey, payload)}
                 busyAction={busy}
                 onPayMilestone={(m) => {
                   const target = data.milestones.find((item) => item.id === m.id);
@@ -3453,7 +3498,7 @@ export default function SharedProjectTrackingPage() {
                           <span className="font-bold text-muted-foreground uppercase text-[10px] tracking-wider block mb-1 flex items-center gap-1.5">
                             <FileText className="h-3.5 w-3.5 text-primary" /> Deliverables & Scope
                           </span>
-                          <p className="leading-relaxed">{m.description}</p>
+                          <p className="leading-relaxed">{capitalizeFirst(m.description)}</p>
                         </div>
                       )}
 
@@ -3505,7 +3550,7 @@ export default function SharedProjectTrackingPage() {
                                       </div>
                                       {upload.note && (
                                         <p className="mt-1.5 text-sm text-foreground/80 italic">
-                                          &ldquo;{upload.note}&rdquo;
+                                          &ldquo;{capitalizeFirst(upload.note)}&rdquo;
                                         </p>
                                       )}
                                       {uploadFiles.length > 0 && (
@@ -3537,9 +3582,11 @@ export default function SharedProjectTrackingPage() {
                                           {upload.roundNumber || uIdx + 1})
                                         </p>
                                         <p className="mt-1 text-xs leading-relaxed">
-                                          {"description" in relatedRevision
-                                            ? relatedRevision.description
-                                            : relatedRevision.note}
+                                          {capitalizeFirst(
+                                            ("description" in relatedRevision
+                                              ? relatedRevision.description
+                                              : relatedRevision.note) ?? "",
+                                          )}
                                         </p>
                                       </div>
                                     )}
@@ -3608,8 +3655,9 @@ export default function SharedProjectTrackingPage() {
                             </span>
                           </div>
                           <p className="mt-2 text-sm leading-relaxed">
-                            {data.revisions[0]?.note ||
-                              "Please review the requested changes and submit your revised deliverables."}
+                            {data.revisions[0]?.note
+                              ? capitalizeFirst(data.revisions[0].note)
+                              : "Please review the requested changes and submit your revised deliverables."}
                           </p>
                         </div>
                       )}
@@ -3620,18 +3668,20 @@ export default function SharedProjectTrackingPage() {
                           milestoneSubmitError?.milestoneId === m.id ? milestoneSubmitError : null;
                         const hasFileError = Boolean(rowError?.missingFiles);
                         const hasNoteError = Boolean(rowError?.missingNote);
+                        const milestoneFiles = milestoneFilesMap[m.id] ?? [];
+                        const milestoneNote = milestoneNotes[m.id] ?? "";
                         return (
                           <div className="space-y-3 border-t border-border/60 pt-4">
                             <FilePicker
                               inputId={`milestone-${m.id}-files`}
-                              files={files}
+                              files={milestoneFiles}
                               errorMessage={
                                 hasFileError
                                   ? "Choose at least one deliverable file or document."
                                   : undefined
                               }
                               setFiles={(nextFiles) => {
-                                setFiles(nextFiles);
+                                setMilestoneFilesMap((prev) => ({ ...prev, [m.id]: nextFiles }));
                                 if (nextFiles.length > 0 && rowError) {
                                   setMilestoneSubmitError(
                                     rowError.missingNote
@@ -3644,10 +3694,10 @@ export default function SharedProjectTrackingPage() {
                             <div className="space-y-1.5">
                               <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center">
                                 <Input
-                                  value={note}
+                                  value={milestoneNote}
                                   onChange={(e) => {
                                     const nextVal = e.target.value;
-                                    setNote(nextVal);
+                                    setMilestoneNotes((prev) => ({ ...prev, [m.id]: nextVal }));
                                     if (nextVal.trim() && rowError) {
                                       setMilestoneSubmitError(
                                         rowError.missingFiles
@@ -3886,9 +3936,9 @@ export default function SharedProjectTrackingPage() {
                       <div key={upload.id} className="rounded-xl border border-border p-4">
                         <div className="flex flex-wrap items-start justify-between gap-3">
                           <div>
-                            <p className="font-semibold">{upload.title}</p>
+                            <p className="font-semibold">{capitalizeWords(upload.title)}</p>
                             <p className="mt-1 text-sm text-muted-foreground">
-                              {upload.note || "No description."} ·{" "}
+                              {upload.note ? capitalizeFirst(upload.note) : "No description."} ·{" "}
                               {upload.roundNumber > 1 ? "Revision" : "Work"}
                             </p>
                           </div>
@@ -3972,11 +4022,13 @@ export default function SharedProjectTrackingPage() {
                           <p className="font-semibold text-foreground">
                             {event.type === "OFFER_ACCEPTED"
                               ? "Offer accepted / Project started"
-                              : event.title}
+                              : capitalizeFirst(event.title)}
                             {event.progress != null ? ` — ${event.progress}%` : ""}
                           </p>
                           <p className="mt-1 text-sm leading-6 text-muted-foreground">
-                            {event.description || "Activity recorded for this project."}
+                            {event.description
+                              ? capitalizeFirst(event.description)
+                              : "Activity recorded for this project."}
                           </p>
                         </div>
                         <span className="rounded-full bg-muted px-2.5 py-1 text-[11px] font-semibold tracking-wide text-muted-foreground">
@@ -3987,7 +4039,7 @@ export default function SharedProjectTrackingPage() {
                       </div>
                       {event.stage && (
                         <p className="mt-3 inline-flex rounded-lg bg-primary/5 px-2.5 py-1 text-xs font-medium text-primary">
-                          Stage: {event.stage}
+                          Stage: {capitalizeWords(event.stage)}
                         </p>
                       )}
                       {attachments(event).length > 0 && (
@@ -4529,7 +4581,7 @@ export default function SharedProjectTrackingPage() {
                           <div className="flex items-center justify-between">
                             <span className="text-muted-foreground">Milestone</span>
                             <span className="font-semibold text-foreground">
-                              {approvalMilestone.title}
+                              {capitalizeWords(approvalMilestone.title)}
                             </span>
                           </div>
                           <div className="flex items-center justify-between">
@@ -4631,7 +4683,7 @@ export default function SharedProjectTrackingPage() {
                               Milestone Deliverable
                             </span>
                             <h4 className="text-sm font-bold text-foreground mt-0.5">
-                              {approvalMilestone.title}
+                              {capitalizeWords(approvalMilestone.title)}
                             </h4>
                           </div>
                           <span className="rounded-full bg-primary/10 text-primary px-2.5 py-0.5 text-xs font-bold">
@@ -4890,7 +4942,7 @@ export default function SharedProjectTrackingPage() {
                         Milestone
                       </p>
                       <h4 className="mt-0.5 text-sm font-bold text-slate-900 dark:text-white">
-                        {revisionMilestone.title}
+                        {capitalizeWords(revisionMilestone.title)}
                       </h4>
                     </div>
                     <span className="rounded-full bg-indigo-50 px-2.5 py-1 text-xs font-bold text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300">
@@ -4960,10 +5012,14 @@ export default function SharedProjectTrackingPage() {
                     setSubmittingRevision(true);
                     setRevisionError("");
                     try {
-                      await action("request-revision", {
+                      const res = await action("request-revision", {
                         milestoneId: revisionMilestone.id,
                         note: trimmed,
                       });
+                      if (!res?.ok) {
+                        setRevisionError(res?.error || "Unable to request revision.");
+                        return;
+                      }
                       setRevisionMilestone(null);
                       setRevisionFeedback("");
                     } catch (err) {
@@ -5348,8 +5404,8 @@ export default function SharedProjectTrackingPage() {
                 Progress Update Note (Optional)
               </label>
               <textarea
-                value={note}
-                onChange={(e) => setNote(e.target.value)}
+                value={progressNote}
+                onChange={(e) => setProgressNote(e.target.value)}
                 placeholder="Brief update note on what was completed…"
                 className="w-full min-h-[72px] rounded-xl border border-input bg-background px-3 py-2 text-xs focus:outline-hidden"
               />
@@ -5364,12 +5420,12 @@ export default function SharedProjectTrackingPage() {
               onClick={async () => {
                 const value = Number(progress);
                 if (isNaN(value) || value < 0 || value > 100) return;
-                await action("update-progress", {
+                const res = await action("update-progress", {
                   progress: value,
                   stage: stage.trim() || undefined,
-                  note: note.trim() || undefined,
+                  note: progressNote.trim() || undefined,
                 });
-                setShowProgress(false);
+                if (res?.ok) setShowProgress(false);
               }}
             >
               {busy === "update-progress" ? "Saving…" : "Save Progress"}

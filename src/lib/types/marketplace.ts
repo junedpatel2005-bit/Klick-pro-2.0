@@ -29,6 +29,9 @@ export type DetailedProfessional = MarketplaceProfessional & {
   fixedRate: number | null;
   portfolioUrl: string | null;
   address: string | null;
+  professionalCity: string | null;
+  professionalDistrict: string | null;
+  professionalState: string | null;
   workPhotos: string[];
   certifications: string[];
   tradeLicenseUrl: string | null;
@@ -115,6 +118,8 @@ export type MarketplaceJob = {
   title: string;
   description: string;
   category: string;
+  mainCategory?: string | null;
+  categorySegment?: string | null;
   budgetMin: number | null;
   budgetMax: number | null;
   urgency: "LOW" | "MEDIUM" | "HIGH";

@@ -5,6 +5,7 @@ import { Star, MapPin, BadgeCheck, Heart } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
+import { capitalizeWords } from "@/lib/utils";
 
 export function ProCard({
   pro,
@@ -91,9 +92,9 @@ export function ProCard({
         </div>
         <div className="min-w-0 flex-1">
           <h3 className="truncate font-display text-base font-semibold text-foreground">
-            {pro.name}
+            {capitalizeWords(pro.name)}
           </h3>
-          <p className="truncate text-sm text-muted-foreground">{pro.title}</p>
+          <p className="truncate text-sm text-muted-foreground">{capitalizeWords(pro.title)}</p>
           {pro.rating >= 4.8 && pro.reviews >= 3 && (
             <span className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-amber-100/80 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-amber-900 dark:bg-amber-950/60 dark:text-amber-300">
               <Star className="h-2.5 w-2.5 fill-amber-700 text-amber-700 dark:fill-amber-400 dark:text-amber-400" /> Top rated
@@ -109,7 +110,7 @@ export function ProCard({
         </span>
         <span className="h-1 w-1 rounded-full bg-border" />
         <span className="inline-flex items-center gap-1">
-          <MapPin className="h-3 w-3" /> {pro.location ?? "Remote"}
+          <MapPin className="h-3 w-3" /> {pro.location ? capitalizeWords(pro.location) : "Location flexible"}
         </span>
         {pro.approximateDistanceKm != null && (
           <>
@@ -128,7 +129,7 @@ export function ProCard({
             key={skill}
             className="rounded-md bg-muted px-2 py-0.5 text-xs text-muted-foreground"
           >
-            {skill}
+            {capitalizeWords(skill)}
           </span>
         ))}
       </div>

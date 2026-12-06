@@ -766,12 +766,14 @@ export async function POST(
         { status: 409 },
       );
     }
+    const firstName = capitalizeWords(data.firstName.trim()) || data.firstName.trim();
+    const lastName = capitalizeWords(data.lastName.trim()) || data.lastName.trim();
     const user = await db.user.create({
       data: {
-        firstName: data.firstName,
-        lastName: data.lastName,
+        firstName,
+        lastName,
         email: normalizedEmail,
-        phone: data.phone,
+        phone: data.phone?.trim() || undefined,
         phoneVerifiedAt: data.phone ? new Date() : null,
         passwordHash: await bcrypt.hash(data.password, 12),
         role: data.role,
@@ -787,11 +789,18 @@ export async function POST(
     const raw = await createEmailVerificationToken(user.id);
     const userName =
       [user.firstName, user.lastName].filter(Boolean).join(" ").trim() || user.firstName || "there";
-    enqueueBackgroundJob(
-      "email.verification",
-      () => sendEmailVerificationLink(user.email, raw, publicAppOrigin(request), userName),
-      { userId: user.id },
-    );
+    const verificationEmailPromise = sendEmailVerificationLink(
+      user.email,
+      raw,
+      publicAppOrigin(request),
+      userName,
+    ).catch((error) => {
+      logServerError("email.verification.failed", error, { userId: user.id });
+    });
+    await Promise.race([
+      verificationEmailPromise,
+      new Promise((resolve) => setTimeout(resolve, 4000)),
+    ]);
     const response = NextResponse.json(
       {
         success: true,
@@ -1203,11 +1212,18 @@ export async function POST(
         [targetUser.firstName, targetUser.lastName].filter(Boolean).join(" ").trim() ||
         targetUser.firstName ||
         "there";
-      enqueueBackgroundJob(
-        "email.verification.resend",
-        () => sendEmailVerificationLink(targetUser!.email, raw, publicAppOrigin(request), userName),
-        { userId: targetUser.id },
-      );
+      const resendEmailPromise = sendEmailVerificationLink(
+        targetUser!.email,
+        raw,
+        publicAppOrigin(request),
+        userName,
+      ).catch((error) => {
+        logServerError("email.verification.resend_failed", error, { userId: targetUser.id });
+      });
+      await Promise.race([
+        resendEmailPromise,
+        new Promise((resolve) => setTimeout(resolve, 4000)),
+      ]);
       return NextResponse.json({
         success: true,
         message: "A new verification link has been sent to your email.",

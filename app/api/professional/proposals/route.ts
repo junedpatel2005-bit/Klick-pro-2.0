@@ -90,11 +90,13 @@ export async function POST(request: NextRequest) {
         { status: 400 },
       );
     const job = await db.clientJob.findUnique({ where: { id: resolvedJobId } });
+    const startOfTodayUtc = new Date();
+    startOfTodayUtc.setUTCHours(0, 0, 0, 0);
     if (
       !job ||
       job.status !== "OPEN" ||
       (job.jobDate != null && job.jobDate > new Date()) ||
-      (job.deadline != null && job.deadline < new Date())
+      (job.deadline != null && job.deadline < startOfTodayUtc)
     )
       return NextResponse.json(
         { error: "This job is no longer accepting proposals." },
@@ -135,9 +137,9 @@ export async function POST(request: NextRequest) {
       where: {
         jobId: job.id,
         professionalId: session.userId,
-        origin: "PROFESSIONAL_PROPOSAL",
         status: { in: ["PENDING", "REJECTED"] },
       },
+      orderBy: { updatedAt: "desc" },
       select: { id: true, status: true },
     });
 

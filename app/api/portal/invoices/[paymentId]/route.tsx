@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { sessionCookie, verifySession } from "@/lib/auth";
 import { renderReportPdf, pdfResponse } from "@/lib/reports/pdf/render";
 import { InvoiceDocument } from "@/lib/reports/pdf/InvoiceDocument";
+import { isCommissionEnabled } from "@/lib/platform-settings";
 
 export async function GET(
   request: NextRequest,
@@ -55,48 +56,51 @@ export async function GET(
       select: { firstName: true, lastName: true, email: true, phone: true, address: true },
     }),
   ]);
+  const commissionActive = await isCommissionEnabled().catch(() => false);
   const isClientView = session.userId === payment.clientId;
   const isProfessionalView = session.userId === payment.professionalId;
   const visibleAmounts = isClientView
     ? {
         gross: payment.amount,
-        fee: payment.clientFeeAmount,
-        net: payment.baseAmount,
+        fee: commissionActive ? payment.clientFeeAmount : 0,
+        net: commissionActive ? payment.baseAmount : payment.amount,
         grossLabel: "Total charged",
         feeLabel: "Client service fee",
         netLabel: "Milestone amount",
         lineDescription:
-          payment.clientFeeAmount > 0
+          commissionActive && payment.clientFeeAmount > 0
             ? "Milestone payment plus client service fee"
             : "Milestone escrow payment",
         note:
-          payment.clientFeeAmount > 0
+          commissionActive && payment.clientFeeAmount > 0
             ? "This client receipt shows the agreed milestone amount and the service fee charged to the client wallet."
             : "This client receipt confirms the milestone escrow payment charged to your account.",
       }
     : isProfessionalView
       ? {
           gross: payment.baseAmount,
-          fee: payment.commissionAmount,
-          net: payment.professionalPayoutAmount,
+          fee: commissionActive ? payment.commissionAmount : 0,
+          net: commissionActive ? payment.professionalPayoutAmount : payment.baseAmount,
           grossLabel: "Client milestone payment",
           feeLabel: "Platform commission",
           netLabel: "Net earnings",
           lineDescription: "Agreed milestone earnings credited to your account",
           note:
-            payment.commissionAmount > 0
+            commissionActive && payment.commissionAmount > 0
               ? "This professional payout statement shows the agreed milestone amount, platform commission, and net earnings credited after admin approval."
               : "This professional payout voucher confirms the milestone earnings credited after settlement with zero platform deductions.",
         }
       : {
           gross: payment.amount,
-          fee: payment.adminNetAmount,
-          net: payment.professionalPayoutAmount,
+          fee: commissionActive ? payment.adminNetAmount : 0,
+          net: commissionActive ? payment.professionalPayoutAmount : payment.baseAmount,
           grossLabel: "Client charge",
           feeLabel: "Platform earnings",
           netLabel: "Professional payout",
           lineDescription: "Full platform settlement",
-          note: "This administrative settlement shows the client charge, retained platform earnings, and professional payout.",
+          note: commissionActive
+            ? "This administrative settlement shows the client charge, retained platform earnings, and professional payout."
+            : "This administrative settlement confirms the full 100% milestone payout to the professional.",
         };
   const buffer = await renderReportPdf(
     <InvoiceDocument
@@ -127,7 +131,7 @@ export async function GET(
       note={visibleAmounts.note}
       currency={invoice.currency}
       paymentReference={payment.razorpayPaymentId ?? payment.providerReference}
-      showCommission={visibleAmounts.fee > 0}
+      showCommission={commissionActive && visibleAmounts.fee > 0}
     />,
   );
   return pdfResponse(buffer, `${invoice.invoiceNumber}.pdf`);

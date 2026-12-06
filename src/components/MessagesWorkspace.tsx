@@ -134,7 +134,10 @@ function projectStatusColor(status: string, admin = false) {
 function MessagesWorkspaceInner({ admin = false }: { admin?: boolean }) {
   const searchParams = useSearchParams();
   const queryUserId =
-    searchParams.get("recipientId") || searchParams.get("user") || searchParams.get("userId");
+    searchParams.get("recipientId") ||
+    searchParams.get("to") ||
+    searchParams.get("user") ||
+    searchParams.get("userId");
   const queryProjectId = searchParams.get("projectId") || searchParams.get("project");
 
   const [contacts, setContacts] = useState<Contact[]>([]);
@@ -203,14 +206,6 @@ function MessagesWorkspaceInner({ admin = false }: { admin?: boolean }) {
       )
       .finally(() => {
         setLoading(false);
-        void fetch("/api/v1/messages", {
-          method: "PATCH",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({ all: true }),
-        }).then(() => {
-          setContacts((current) => current.map((contact) => ({ ...contact, unreadCount: 0 })));
-          window.dispatchEvent(new CustomEvent("servio:message-read"));
-        });
       });
 
     const socket = io({ path: "/api/realtime", withCredentials: true });
@@ -347,6 +342,7 @@ function MessagesWorkspaceInner({ admin = false }: { admin?: boolean }) {
   useEffect(() => {
     if (admin && selected) {
       if (adminTab !== "ALL_CHATS" && selected.role !== adminTab) {
+        setSelectedKey(visibleContacts[0]?.conversationKey ?? null);
         setSelectedId(visibleContacts[0]?.id ?? null);
       }
     }
@@ -370,12 +366,14 @@ function MessagesWorkspaceInner({ admin = false }: { admin?: boolean }) {
     }).then(() => {
       setContacts((current) =>
         current.map((contact) =>
-          contact.id === selected.id ? { ...contact, unreadCount: 0 } : contact,
+          contact.conversationKey === selected.conversationKey
+            ? { ...contact, unreadCount: 0 }
+            : contact,
         ),
       );
       window.dispatchEvent(new CustomEvent("servio:message-read"));
     });
-  }, [selected?.conversationId, selected?.id]);
+  }, [selected?.conversationId, selected?.conversationKey]);
 
   async function send(event: FormEvent) {
     event.preventDefault();
@@ -842,12 +840,12 @@ function MessagesWorkspaceInner({ admin = false }: { admin?: boolean }) {
                           {!admin && isSelectedAdmin && !isMine && (
                             <div className="mb-1 flex items-center gap-1.5 text-[11px] font-semibold text-indigo-400">
                               <ShieldCheck className="h-3.5 w-3.5" />
-                              <span>{selected.name || "KLICK-PRO Team"}</span>
+                              <span>{capitalizeWords(selected.name) || "KLICK-PRO Team"}</span>
                             </div>
                           )}
                           {admin && !isMine && (
                             <div className="mb-1 text-[11px] font-semibold text-indigo-600">
-                              {selected.name}
+                              {capitalizeWords(selected.name)}
                             </div>
                           )}
                           <p className="whitespace-pre-wrap">{capitalizeFirst(message.body)}</p>
@@ -1008,7 +1006,7 @@ function MessagesWorkspaceInner({ admin = false }: { admin?: boolean }) {
                   }`}
                   placeholder={
                     admin
-                      ? `Reply to ${selected.name} as KLICK-PRO Team…`
+                      ? `Reply to ${capitalizeWords(selected.name)} as KLICK-PRO Team…`
                       : isSelectedAdmin
                         ? "Type your message to KLICK-PRO Team…"
                         : "Type a message…"

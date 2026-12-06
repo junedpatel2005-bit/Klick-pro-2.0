@@ -791,6 +791,9 @@ export async function GET(
       }> = [];
 
       for (const item of platformWalletTransactionsRaw) {
+        if (!commissionEnabled && item.type === "PLATFORM_COMMISSION") {
+          continue;
+        }
         const relPayment = item.paymentId ? ledgerPaymentMap.get(item.paymentId) : null;
         const clientName = relPayment?.client
           ? `${relPayment.client.firstName} ${relPayment.client.lastName}`.trim()

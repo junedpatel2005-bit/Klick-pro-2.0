@@ -19,6 +19,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { AdminPagination } from "@/components/admin/AdminPagination";
+import { capitalizeWords } from "@/lib/utils";
 
 type EscrowRecord = {
   id: number;
@@ -276,21 +277,29 @@ export default function AdminEscrowLedgerPage() {
                   <tr key={r.id} className="hover:bg-slate-50/80 transition">
                     <td className="py-3.5 px-4">
                       <div>
-                        <p className="font-semibold text-slate-900 line-clamp-1">{r.jobTitle}</p>
-                        <p className="text-[10px] text-slate-400">{r.milestoneTitle || "Escrow Milestone"}</p>
+                        <p className="font-semibold text-slate-900 line-clamp-1">
+                          {capitalizeWords(r.jobTitle)}
+                        </p>
+                        <p className="text-[10px] text-slate-400">
+                          {capitalizeWords(r.milestoneTitle || "Escrow Milestone")}
+                        </p>
                       </div>
                     </td>
 
                     <td className="py-3.5 px-4 whitespace-nowrap">
                       <div>
-                        <p className="font-semibold text-slate-900">{r.clientName}</p>
+                        <p className="font-semibold text-slate-900">
+                          {capitalizeWords(r.clientName)}
+                        </p>
                         <p className="text-[10px] text-slate-400">{r.clientEmail}</p>
                       </div>
                     </td>
 
                     <td className="py-3.5 px-4 whitespace-nowrap">
                       <div>
-                        <p className="font-semibold text-slate-900">{r.professionalName}</p>
+                        <p className="font-semibold text-slate-900">
+                          {capitalizeWords(r.professionalName)}
+                        </p>
                         <p className="text-[10px] text-slate-400">{r.professionalEmail}</p>
                       </div>
                     </td>

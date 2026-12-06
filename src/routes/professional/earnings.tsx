@@ -156,6 +156,7 @@ type Wallet = {
   total: number;
   grossTotal?: number;
   commission: number;
+  commissionEnabled?: boolean;
   available: number;
   reserved: number;
   withdrawals: Withdrawal[];
@@ -447,19 +448,25 @@ export default function Earnings() {
         ) ?? 0,
     [items],
   );
+  const isCommissionEnabled = wallet?.commissionEnabled ?? false;
+  const visibleHistoryItems = useMemo(
+    () =>
+      (items ?? []).filter((i) => isCommissionEnabled || i.type !== "PLATFORM_COMMISSION"),
+    [items, isCommissionEnabled],
+  );
   const tabCounts = useMemo(
     () => ({
-      all: (items ?? []).length,
-      milestones: (items ?? []).filter(
+      all: visibleHistoryItems.length,
+      milestones: visibleHistoryItems.filter(
         (i) => i.type !== "PLATFORM_COMMISSION" && i.type !== "DISPUTE_PAYOUT",
       ).length,
-      disputes: (items ?? []).filter((i) => i.type === "DISPUTE_PAYOUT").length,
+      disputes: visibleHistoryItems.filter((i) => i.type === "DISPUTE_PAYOUT").length,
     }),
-    [items],
+    [visibleHistoryItems],
   );
   const filteredItems = useMemo(
     () =>
-      (items ?? []).filter((i) => {
+      visibleHistoryItems.filter((i) => {
         if (historyFilter === "milestones") {
           return i.type !== "PLATFORM_COMMISSION" && i.type !== "DISPUTE_PAYOUT";
         }
@@ -468,7 +475,7 @@ export default function Earnings() {
         }
         return true;
       }),
-    [items, historyFilter],
+    [visibleHistoryItems, historyFilter],
   );
 
   const bankAccValidation = validateBankSpecificAccountNumber(accountNumber, bankName, ifscCode);
@@ -893,7 +900,7 @@ export default function Earnings() {
                               <div className="flex items-start gap-1.5 text-[11px] text-rose-700 dark:text-rose-300 bg-rose-500/10 border border-rose-500/20 p-2 rounded-lg">
                                 <AlertCircle className="h-3.5 w-3.5 shrink-0 mt-0.5 text-rose-600" />
                                 <span>
-                                  <strong>Reason:</strong> {withdrawal.failureReason}
+                                  <strong>Reason:</strong> {capitalizeFirst(withdrawal.failureReason)}
                                 </span>
                               </div>
                             )}
@@ -1500,7 +1507,7 @@ export default function Earnings() {
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <p className="font-semibold text-foreground text-sm sm:text-base truncate">
-                        {i.description}
+                        {capitalizeFirst(i.description)}
                       </p>
                       <span
                         className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
@@ -1620,7 +1627,7 @@ export default function Earnings() {
                   Payment details
                 </p>
                 <h2 id="transaction-details-title" className="mt-2 font-display text-lg font-bold tracking-tight text-foreground">
-                  {selectedPayment?.milestone?.title ?? selectedTransaction.description}
+                  {capitalizeWords(selectedPayment?.milestone?.title ?? selectedTransaction.description)}
                 </h2>
               </div>
               <button
@@ -1641,7 +1648,7 @@ export default function Earnings() {
             ) : !selectedPayment ? (
               <div className="mt-8 h-40 animate-pulse rounded-2xl bg-muted" />
             ) : (
-              <PaymentDetails detail={selectedPayment} />
+              <PaymentDetails detail={selectedPayment} isCommissionEnabled={isCommissionEnabled} />
             )}
           </section>
         </div>
@@ -1727,7 +1734,7 @@ function TransactionSummary({ transaction }: { transaction: Transaction }) {
         <p className="mt-2 text-sm font-semibold text-success">{transaction.status}</p>
       </div>
       <div className="space-y-3 rounded-2xl border border-border p-5 text-sm">
-        <DetailRow label="Description" value={transaction.description} />
+        <DetailRow label="Description" value={capitalizeFirst(transaction.description)} />
         <DetailRow label="Payment date" value={new Date(transaction.createdAt).toLocaleString()} />
       </div>
       <InvoiceAction paymentId={transaction.invoicePaymentId} />
@@ -1735,7 +1742,13 @@ function TransactionSummary({ transaction }: { transaction: Transaction }) {
   );
 }
 
-function PaymentDetails({ detail }: { detail: PaymentDetail }) {
+function PaymentDetails({
+  detail,
+  isCommissionEnabled = false,
+}: {
+  detail: PaymentDetail;
+  isCommissionEnabled?: boolean;
+}) {
   const money = (amount: number) => `INR ${amount.toLocaleString("en-IN")} ${detail.currency}`;
   return (
     <div className="mt-6 space-y-4">
@@ -1748,7 +1761,7 @@ function PaymentDetails({ detail }: { detail: PaymentDetail }) {
       </div>
       <div className="space-y-3 rounded-2xl border border-border p-5 text-sm">
         <DetailRow label="Client milestone payment" value={money(detail.baseAmount)} />
-        {detail.commissionAmount > 0 && (
+        {isCommissionEnabled && detail.commissionAmount > 0 && (
           <DetailRow label="Platform commission" value={money(detail.commissionAmount)} />
         )}
         <DetailRow label="Net earnings" value={money(detail.professionalPayoutAmount)} />

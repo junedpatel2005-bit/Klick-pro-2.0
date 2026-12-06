@@ -2,6 +2,8 @@ import "server-only";
 import { db } from "@/lib/db";
 import { approximateAddress, createDisplayPoint } from "@/lib/geo";
 import { encryptRouteToken } from "@/lib/secure-link";
+import { getServiceSegmentLabel } from "@/lib/service-segments";
+import { capitalizeFirst, capitalizeWords } from "@/lib/utils";
 import type {
   MarketplaceCategory,
   MarketplaceJob,
@@ -56,17 +58,21 @@ function toProfessional(professional: {
   return {
     id: String(professional.id),
     profileToken: encryptRouteToken("pro", professional.id),
-    name: `${professional.firstName} ${professional.lastName}`.trim(),
-    title: professional.professionalCategory ?? "Professional",
+    name: capitalizeWords(`${professional.firstName} ${professional.lastName}`.trim()),
+    title: capitalizeWords(professional.professionalCategory ?? "Professional"),
     avatar: professional.avatarUrl,
     rating: professional.averageRating,
     reviews: professional.reviewCount,
     hourlyRate: professional.hourlyRate,
-    location: locParts.length > 0 ? locParts.join(", ") : (professional.professionalCity ?? null),
+    location: locParts.length > 0
+      ? capitalizeWords(locParts.join(", "))
+      : professional.professionalCity
+        ? capitalizeWords(professional.professionalCity)
+        : null,
     availability: professional.availabilityStatus,
     verified: professional.isVerified,
-    skills: parseSkills(professional.professionalSkillsJson),
-    bio: professional.bio,
+    skills: parseSkills(professional.professionalSkillsJson).map((s) => capitalizeWords(s)),
+    bio: professional.bio ? capitalizeFirst(professional.bio) : null,
   };
 }
 
@@ -124,6 +130,7 @@ function toDetailedProfessional(
     }[];
   },
   reviewsList: PublicReviewItem[] = [],
+  derivedIndustry: string | null = null,
 ): DetailedProfessional {
   const base = toProfessional({
     id: professional.id,
@@ -142,6 +149,18 @@ function toDetailedProfessional(
     bio: professional.bio,
   });
 
+  const resolvedServiceArea =
+    professional.serviceArea?.trim() ||
+    [professional.professionalCity, professional.professionalState]
+      .filter(Boolean)
+      .map((part) => capitalizeWords(part))
+      .join(", ") ||
+    null;
+
+  const resolvedIndustry =
+    derivedIndustry ||
+    (professional.industry?.trim() ? capitalizeWords(professional.industry) : null);
+
   return {
     ...base,
     reviewsList,
@@ -149,16 +168,19 @@ function toDetailedProfessional(
     lastName: professional.lastName,
     email: professional.email,
     phone: professional.phone,
-    industry: professional.industry,
+    industry: resolvedIndustry,
     teamSize: professional.teamSize,
     address: professional.address,
+    professionalCity: professional.professionalCity,
+    professionalDistrict: professional.professionalDistrict,
+    professionalState: professional.professionalState,
     experienceYears: professional.experienceYears,
     fixedRate: professional.fixedRate,
     portfolioUrl: professional.portfolioUrl,
     workPhotos: parseJsonArray(professional.workPhotosJson),
     certifications: parseJsonArray(professional.certificationsJson),
     tradeLicenseUrl: professional.tradeLicenseUrl,
-    serviceArea: professional.serviceArea,
+    serviceArea: resolvedServiceArea,
     workMode: professional.workMode,
     serviceRadiusKm: professional.serviceRadiusKm,
     professionalLatitude: professional.professionalLatitude,
@@ -239,14 +261,6 @@ export async function listCategories(): Promise<MarketplaceCategory[]> {
   const counts = new Map<number, number>();
   for (const category of categories) {
     const branchIds = new Set(categoryIdsForBranch(category.id));
-    let currParent = parentById.get(category.id);
-    while (currParent != null) {
-      const grandParent = parentById.get(currParent);
-      if (grandParent !== undefined && grandParent !== null) {
-        branchIds.add(currParent);
-      }
-      currParent = grandParent;
-    }
     const count = professionals.filter((professional) => {
       const catId =
         professional.professionalCategoryId ??
@@ -291,8 +305,12 @@ export async function listProfessionals(): Promise<MarketplaceProfessional[]> {
 }
 
 export async function listOpenJobs(): Promise<MarketplaceJob[]> {
+  const startOfTodayUtc = new Date();
+  startOfTodayUtc.setUTCHours(0, 0, 0, 0);
+
   const [runningJobs, acceptedRequests, pendingDirectHires] = await Promise.all([
     db.projectTracking.findMany({
+      where: { status: { notIn: ["COMPLETED", "CLOSED", "CANCELLED"] } },
       select: { jobId: true },
     }),
     db.projectRequest.findMany({
@@ -313,9 +331,10 @@ export async function listOpenJobs(): Promise<MarketplaceJob[]> {
   const jobs = await db.clientJob.findMany({
     where: {
       status: "OPEN",
+      user: { isActive: true },
       AND: [
         { OR: [{ jobDate: null }, { jobDate: { lte: new Date() } }] },
-        { OR: [{ deadline: null }, { deadline: { gte: new Date() } }] },
+        { OR: [{ deadline: null }, { deadline: { gte: startOfTodayUtc } }] },
       ],
       id: { notIn: [...hiddenJobIds] },
     },
@@ -341,7 +360,6 @@ export async function listOpenJobs(): Promise<MarketplaceJob[]> {
       totalJobHours: true,
       createdAt: true,
       user: { select: { firstName: true, lastName: true, avatarUrl: true, averageRating: true } },
-      _count: { select: { favoriteJobs: true } },
       attachments: {
         select: { id: true, fileName: true, fileType: true, fileSize: true, previewUrl: true },
       },
@@ -349,47 +367,60 @@ export async function listOpenJobs(): Promise<MarketplaceJob[]> {
     orderBy: { createdAt: "desc" },
     take: 50,
   });
-  return jobs
-    .filter((job): job is typeof job & { title: string; description: string; category: string } =>
+  const validJobs = jobs.filter(
+    (job): job is typeof job & { title: string; description: string; category: string } =>
       Boolean(job.title && job.description && job.category),
-    )
-    .map((job) => {
-      const displayPoint =
-        job.locationLat !== null && job.locationLng !== null
-          ? createDisplayPoint(job.id, job.locationLat, job.locationLng)
-          : null;
-      return {
-        id: job.id,
-        jobToken: encryptRouteToken("job", job.id),
-        title: job.title,
-        description: job.description,
-        category: job.category,
-        budgetMin: job.budgetMin,
-        budgetMax: job.budgetMax,
-        urgency: job.urgency,
-        workMode: job.workMode,
-        location: job.locationLabel,
-        locationAddress: approximateAddress(job.locationAddress),
-        locationState: job.locationState,
-        locationDistrict: job.locationDistrict,
-        locationLat: displayPoint?.lat ?? null,
-        locationLng: displayPoint?.lng ?? null,
-        jobDate: job.jobDate?.toISOString() ?? null,
-        deadline: job.deadline?.toISOString() ?? null,
-        timingType: job.timingType as "FIXED" | "HOURLY",
-        hourlyRate: job.hourlyRate,
-        totalJobHours: job.totalJobHours,
-        createdAt: job.createdAt.toISOString(),
-        status: "OPEN" as const,
-        proposalCount: job._count.favoriteJobs,
-        client: {
-          name: `${job.user.firstName} ${job.user.lastName}`.trim(),
-          avatar: job.user.avatarUrl,
-          rating: job.user.averageRating,
+  );
+  const proposalCounts = validJobs.length
+    ? await db.projectRequest.groupBy({
+        by: ["jobId"],
+        where: {
+          jobId: { in: validJobs.map((j) => j.id) },
+          origin: "PROFESSIONAL_PROPOSAL",
+          status: { in: ["PENDING", "ACCEPTED"] },
         },
-        attachments: job.attachments,
-      };
-    });
+        _count: { _all: true },
+      })
+    : [];
+  const proposalCountMap = new Map(proposalCounts.map((p) => [p.jobId, p._count._all]));
+
+  return validJobs.map((job) => {
+    const displayPoint =
+      job.locationLat !== null && job.locationLng !== null
+        ? createDisplayPoint(job.id, job.locationLat, job.locationLng)
+        : null;
+    return {
+      id: job.id,
+      jobToken: encryptRouteToken("job", job.id),
+      title: capitalizeWords(job.title),
+      description: capitalizeFirst(job.description),
+      category: capitalizeWords(job.category),
+      budgetMin: job.budgetMin,
+      budgetMax: job.budgetMax,
+      urgency: job.urgency,
+      workMode: job.workMode,
+      location: job.locationLabel ? capitalizeWords(job.locationLabel) : null,
+      locationAddress: job.locationAddress ? capitalizeWords(approximateAddress(job.locationAddress)) : null,
+      locationState: job.locationState ? capitalizeWords(job.locationState) : null,
+      locationDistrict: job.locationDistrict ? capitalizeWords(job.locationDistrict) : null,
+      locationLat: displayPoint?.lat ?? null,
+      locationLng: displayPoint?.lng ?? null,
+      jobDate: job.jobDate?.toISOString() ?? null,
+      deadline: job.deadline?.toISOString() ?? null,
+      timingType: job.timingType as "FIXED" | "HOURLY",
+      hourlyRate: job.hourlyRate,
+      totalJobHours: job.totalJobHours,
+      createdAt: job.createdAt.toISOString(),
+      status: "OPEN" as const,
+      proposalCount: proposalCountMap.get(job.id) ?? 0,
+      client: {
+        name: capitalizeWords(`${job.user.firstName} ${job.user.lastName}`.trim()),
+        avatar: job.user.avatarUrl,
+        rating: job.user.averageRating,
+      },
+      attachments: job.attachments,
+    };
+  });
 }
 
 export async function getProfessional(id: number): Promise<MarketplaceProfessional | null> {
@@ -432,6 +463,11 @@ export async function getDetailedProfessional(id: number): Promise<DetailedProfe
       professionalCity: true,
       professionalState: true,
       professionalDistrict: true,
+      professionalCategoryRecord: {
+        select: {
+          segment: true,
+        },
+      },
       professionalSkillsJson: true,
       experienceYears: true,
       hourlyRate: true,
@@ -544,6 +580,15 @@ export async function getDetailedProfessional(id: number): Promise<DetailedProfe
   const actualAvgRating =
     actualReviewCount > 0 ? Number((reviewAgg._avg.rating ?? 0).toFixed(1)) : 0;
 
+  let derivedIndustry = getServiceSegmentLabel(professional.professionalCategoryRecord?.segment);
+  if (!derivedIndustry && !professional.industry && professional.professionalCategory) {
+    const matchedCat = await db.serviceCategory.findFirst({
+      where: { name: { equals: professional.professionalCategory, mode: "insensitive" } },
+      select: { segment: true },
+    });
+    derivedIndustry = getServiceSegmentLabel(matchedCat?.segment);
+  }
+
   return toDetailedProfessional(
     {
       ...professional,
@@ -551,6 +596,7 @@ export async function getDetailedProfessional(id: number): Promise<DetailedProfe
       reviewCount: actualReviewCount,
     },
     reviewsList,
+    derivedIndustry,
   );
 }
 
@@ -581,18 +627,22 @@ export async function getPublicProfessionalProfile(
 
 export async function getOpenJob(id: number): Promise<MarketplaceJob | null> {
   const runningProject = await db.projectTracking.findFirst({
-    where: { jobId: id, status: { notIn: ["COMPLETED", "CANCELLED"] } },
+    where: { jobId: id, status: { notIn: ["COMPLETED", "CLOSED", "CANCELLED"] } },
     select: { id: true },
   });
   if (runningProject) return null;
+
+  const startOfTodayUtc = new Date();
+  startOfTodayUtc.setUTCHours(0, 0, 0, 0);
 
   const job = await db.clientJob.findFirst({
     where: {
       id,
       status: "OPEN",
+      user: { isActive: true },
       AND: [
         { OR: [{ jobDate: null }, { jobDate: { lte: new Date() } }] },
-        { OR: [{ deadline: null }, { deadline: { gte: new Date() } }] },
+        { OR: [{ deadline: null }, { deadline: { gte: startOfTodayUtc } }] },
       ],
     },
     select: {
@@ -626,7 +676,6 @@ export async function getOpenJob(id: number): Promise<MarketplaceJob | null> {
           reviewCount: true,
         },
       },
-      _count: { select: { favoriteJobs: true } },
       attachments: {
         select: { id: true, fileName: true, fileType: true, fileSize: true, previewUrl: true },
       },
@@ -645,6 +694,20 @@ export async function getOpenJob(id: number): Promise<MarketplaceJob | null> {
     },
   });
   if (!job || !job.title || !job.description || !job.category) return null;
+
+  const [proposalCount, matchedCat] = await Promise.all([
+    db.projectRequest.count({
+      where: {
+        jobId: job.id,
+        origin: "PROFESSIONAL_PROPOSAL",
+        status: { in: ["PENDING", "ACCEPTED"] },
+      },
+    }),
+    db.serviceCategory.findFirst({
+      where: { name: { equals: job.category, mode: "insensitive" } },
+      select: { name: true, segment: true, parent: { select: { name: true, parentId: true } } },
+    }),
+  ]);
 
   const clientReviews = await db.projectReview.findMany({
     where: { clientId: job.user.id, professionalRating: { not: null } },
@@ -693,33 +756,50 @@ export async function getOpenJob(id: number): Promise<MarketplaceJob | null> {
     return {
       id: r.id,
       rating: r.professionalRating ?? 0,
-      comment: r.professionalComment,
+      comment: r.professionalComment ? capitalizeFirst(r.professionalComment) : null,
       createdAt: (r.professionalReviewedAt ?? r.createdAt).toISOString(),
-      reviewerName: p ? `${p.firstName} ${p.lastName}`.trim() : "Professional",
+      reviewerName: p ? capitalizeWords(`${p.firstName} ${p.lastName}`.trim()) : "Professional",
       reviewerAvatar: p?.avatarUrl ?? null,
-      projectTitle: t?.job?.title ?? null,
-      reviewerCategory: p?.professionalCategory ?? null,
+      projectTitle: t?.job?.title ? capitalizeWords(t.job.title) : null,
+      reviewerCategory: p?.professionalCategory ? capitalizeWords(p.professionalCategory) : null,
     };
   });
+
+  const resolvedClientRating =
+    clientReviewsList.length > 0
+      ? Number(
+          (
+            clientReviewsList.reduce((acc, r) => acc + r.rating, 0) / clientReviewsList.length
+          ).toFixed(1),
+        )
+      : job.user.averageRating;
+  const resolvedClientReviewCount =
+    clientReviewsList.length > 0 ? clientReviewsList.length : job.user.reviewCount;
 
   const displayPoint =
     job.locationLat !== null && job.locationLng !== null
       ? createDisplayPoint(job.id, job.locationLat, job.locationLng)
       : null;
+  const mainCategoryName =
+    matchedCat?.parent && matchedCat.parent.parentId !== null
+      ? capitalizeWords(matchedCat.parent.name)
+      : null;
   return {
     id: job.id,
     jobToken: encryptRouteToken("job", job.id),
-    title: job.title,
-    description: job.description,
-    category: job.category,
+    title: capitalizeWords(job.title),
+    description: capitalizeFirst(job.description),
+    category: capitalizeWords(job.category),
+    mainCategory: mainCategoryName,
+    categorySegment: matchedCat?.segment ?? null,
     budgetMin: job.budgetMin,
     budgetMax: job.budgetMax,
     urgency: job.urgency,
     workMode: job.workMode,
-    location: job.locationLabel,
-    locationAddress: approximateAddress(job.locationAddress),
-    locationState: job.locationState,
-    locationDistrict: job.locationDistrict,
+    location: job.locationLabel ? capitalizeWords(job.locationLabel) : null,
+    locationAddress: job.locationAddress ? capitalizeWords(approximateAddress(job.locationAddress)) : null,
+    locationState: job.locationState ? capitalizeWords(job.locationState) : null,
+    locationDistrict: job.locationDistrict ? capitalizeWords(job.locationDistrict) : null,
     locationLat: displayPoint?.lat ?? null,
     locationLng: displayPoint?.lng ?? null,
     jobDate: job.jobDate?.toISOString() ?? null,
@@ -729,18 +809,22 @@ export async function getOpenJob(id: number): Promise<MarketplaceJob | null> {
     totalJobHours: job.totalJobHours,
     createdAt: job.createdAt.toISOString(),
     status: "OPEN",
-    proposalCount: job._count.favoriteJobs,
+    proposalCount,
     client: {
       id: job.user.id,
       profileToken: encryptRouteToken("client", job.user.id),
-      name: `${job.user.firstName} ${job.user.lastName}`.trim(),
+      name: capitalizeWords(`${job.user.firstName} ${job.user.lastName}`.trim()),
       avatar: job.user.avatarUrl,
-      rating: job.user.averageRating,
-      reviewCount: job.user.reviewCount,
+      rating: resolvedClientRating,
+      reviewCount: resolvedClientReviewCount,
       reviewsList: clientReviewsList,
     },
     attachments: job.attachments,
-    milestones: job.milestones,
+    milestones: job.milestones.map((m) => ({
+      ...m,
+      title: capitalizeWords(m.title),
+      description: m.description ? capitalizeFirst(m.description) : null,
+    })),
   };
 }
 
@@ -875,36 +959,38 @@ export async function getPublicClientProfile(id: number): Promise<PublicClientPr
     return {
       id: r.id,
       rating: r.professionalRating ?? 0,
-      comment: r.professionalComment,
+      comment: r.professionalComment ? capitalizeFirst(r.professionalComment) : null,
       createdAt: (r.professionalReviewedAt ?? r.createdAt).toISOString(),
-      reviewerName: p ? `${p.firstName} ${p.lastName}`.trim() : "Professional",
+      reviewerName: p ? capitalizeWords(`${p.firstName} ${p.lastName}`.trim()) : "Professional",
       reviewerAvatar: p?.avatarUrl ?? null,
-      projectTitle: t?.job?.title ?? null,
-      reviewerCategory: p?.professionalCategory ?? null,
+      projectTitle: t?.job?.title ? capitalizeWords(t.job.title) : null,
+      reviewerCategory: p?.professionalCategory ? capitalizeWords(p.professionalCategory) : null,
     };
   });
 
   const openJobs: PublicClientJobItem[] = openJobsRaw.map((job) => ({
     id: job.id,
     jobToken: encryptRouteToken("job", job.id),
-    title: job.title ?? "Untitled Job",
-    category: job.category ?? "General",
+    title: capitalizeWords(job.title ?? "Untitled Job"),
+    category: capitalizeWords(job.category ?? "General"),
     budgetMin: job.budgetMin,
     budgetMax: job.budgetMax,
     timingType: job.timingType as "FIXED" | "HOURLY",
     hourlyRate: job.hourlyRate,
-    location: job.locationLabel,
+    location: job.locationLabel ? capitalizeWords(job.locationLabel) : null,
     workMode: job.workMode,
     urgency: job.urgency,
     createdAt: job.createdAt.toISOString(),
   }));
 
   const rawAddress = user.clientProfiles?.address || user.address || null;
-  const location = approximateAddress(rawAddress);
-  const fullName =
-    user.clientProfiles?.fullName?.trim() || `${user.firstName} ${user.lastName}`.trim();
+  const location = rawAddress ? capitalizeWords(approximateAddress(rawAddress)) : null;
+  const fullName = capitalizeWords(
+    user.clientProfiles?.fullName?.trim() || `${user.firstName} ${user.lastName}`.trim(),
+  );
   const avatar = user.avatarUrl || user.clientProfiles?.profilePhotoUrl || null;
-  const industry = user.clientProfiles?.industry || user.industry || null;
+  const rawIndustry = user.clientProfiles?.industry || user.industry || null;
+  const industry = rawIndustry ? capitalizeWords(rawIndustry) : null;
   const teamSize = user.clientProfiles?.teamSize || user.teamSize || null;
 
   const rating =
@@ -917,8 +1003,8 @@ export async function getPublicClientProfile(id: number): Promise<PublicClientPr
     id: user.id,
     profileToken: encryptRouteToken("client", user.id),
     name: fullName,
-    firstName: user.firstName,
-    lastName: user.lastName,
+    firstName: capitalizeWords(user.firstName),
+    lastName: capitalizeWords(user.lastName),
     avatar,
     rating,
     reviewCount,

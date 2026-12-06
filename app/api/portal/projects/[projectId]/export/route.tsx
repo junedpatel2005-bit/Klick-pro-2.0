@@ -355,12 +355,15 @@ export async function GET(
           ? [
               { label: "Charged", value: formatMoney(item.amount, item.currency) },
               { label: "Base amount", value: formatMoney(item.baseAmount, item.currency) },
-              ...(item.clientFeeAmount > 0
+              ...(commissionEnabled && item.clientFeeAmount > 0
                 ? [{ label: "Client fee", value: formatMoney(item.clientFeeAmount, item.currency) }]
                 : []),
               {
                 label: "Professional payout",
-                value: formatMoney(item.professionalPayoutAmount, item.currency),
+                value: formatMoney(
+                  commissionEnabled ? item.professionalPayoutAmount : item.baseAmount,
+                  item.currency,
+                ),
               },
               ...(commissionEnabled && item.adminNetAmount > 0
                 ? [{ label: "Platform amount", value: formatMoney(item.adminNetAmount, item.currency) }]

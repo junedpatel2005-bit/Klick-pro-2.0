@@ -222,12 +222,13 @@ export default function AdminUserDetailPage() {
   }
 
   const clientProfile = user.clientProfiles?.[0];
-  const location =
+  const rawLocation =
     user.professionalCity?.trim() ||
     clientProfile?.address?.trim() ||
     user.address?.trim() ||
     user.serviceArea?.trim() ||
-    "Not specified";
+    "";
+  const location = rawLocation ? capitalizeWords(rawLocation) : "Not specified";
   const mobileNumber = user.phone ?? clientProfile?.phone ?? null;
   const skills = parseSkills(user.professionalSkillsJson);
   const isClient = user.role === "CLIENT";
@@ -532,7 +533,9 @@ export default function AdminUserDetailPage() {
               {user.serviceArea && (
                 <div>
                   <dt className="text-slate-500">Service Area</dt>
-                  <dd className="mt-1 font-semibold text-slate-800">{user.serviceArea}</dd>
+                  <dd className="mt-1 font-semibold text-slate-800">
+                    {capitalizeWords(user.serviceArea)}
+                  </dd>
                 </div>
               )}
               {user.serviceRadiusKm && (
@@ -565,7 +568,7 @@ export default function AdminUserDetailPage() {
                 <div className="rounded-xl bg-slate-50 p-3 border border-slate-100">
                   <span className="text-slate-500 block">Category</span>
                   <span className="mt-1 font-semibold text-slate-800 block text-sm">
-                    {user.professionalCategory || "—"}
+                    {user.professionalCategory ? capitalizeWords(user.professionalCategory) : "—"}
                   </span>
                 </div>
                 <div className="rounded-xl bg-slate-50 p-3 border border-slate-100">
@@ -611,7 +614,7 @@ export default function AdminUserDetailPage() {
                         key={idx}
                         className="rounded-lg bg-indigo-50 border border-indigo-100 px-2.5 py-1 text-xs font-medium text-indigo-700"
                       >
-                        {skill}
+                        {capitalizeWords(skill)}
                       </span>
                     ))}
                   </div>
@@ -629,7 +632,9 @@ export default function AdminUserDetailPage() {
                 <div className="rounded-xl bg-slate-50 p-3 border border-slate-100">
                   <span className="text-slate-500 block">Industry</span>
                   <span className="mt-1 font-semibold text-slate-800 block text-sm">
-                    {user.industry || clientProfile?.industry || "—"}
+                    {user.industry || clientProfile?.industry
+                      ? capitalizeWords(user.industry || clientProfile?.industry || "")
+                      : "—"}
                   </span>
                 </div>
                 <div className="rounded-xl bg-slate-50 p-3 border border-slate-100">
@@ -662,11 +667,11 @@ export default function AdminUserDetailPage() {
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-2">
                           <p className="font-semibold text-slate-900 text-sm truncate">
-                            {proj.title}
+                            {capitalizeWords(proj.title)}
                           </p>
                           {proj.category && (
                             <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-600 border border-slate-200">
-                              {proj.category}
+                              {capitalizeWords(proj.category)}
                             </span>
                           )}
                         </div>

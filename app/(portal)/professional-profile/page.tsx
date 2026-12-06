@@ -33,6 +33,7 @@ import { sessionCookie, verifySession } from "@/lib/auth";
 import { getDetailedProfessional } from "@/lib/queries/marketplace";
 import type { DetailedProfessional } from "@/lib/types/marketplace";
 import { LinkedAccountsCard } from "@/components/LinkedAccountsCard";
+import { capitalizeFirst, capitalizeWords } from "@/lib/utils";
 
 function formatCurrency(amount: number | null): string {
   if (amount === null || amount === undefined) return "Not specified";
@@ -51,40 +52,6 @@ function formatDate(dateString: string | null): string {
     month: "long",
     day: "numeric",
   });
-}
-
-function getVerificationBadge(status: string | null) {
-  switch (status) {
-    case "VERIFIED":
-    case "APPROVED":
-      return (
-        <span className="inline-flex items-center gap-1.5 rounded-xl border border-primary/20 bg-primary/10 px-3 py-1.5 text-xs font-semibold text-primary shadow-xs">
-          <CheckCircle className="h-3.5 w-3.5 text-primary" />
-          Verified
-        </span>
-      );
-    case "PENDING":
-      return (
-        <span className="inline-flex items-center gap-1.5 rounded-xl border border-amber-500/25 bg-amber-500/10 px-3 py-1.5 text-xs font-semibold text-amber-800 dark:text-amber-300 shadow-xs">
-          <Clock className="h-3.5 w-3.5 animate-spin" />
-          Pending review
-        </span>
-      );
-    case "REJECTED":
-      return (
-        <span className="inline-flex items-center gap-1.5 rounded-xl border border-destructive/25 bg-destructive/10 px-3 py-1.5 text-xs font-semibold text-destructive shadow-xs">
-          <AlertCircle className="h-3.5 w-3.5" />
-          Rejected
-        </span>
-      );
-    default:
-      return (
-        <span className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-muted/40 px-3 py-1.5 text-xs font-medium text-muted-foreground shadow-xs">
-          <ShieldCheck className="h-3.5 w-3.5" />
-          Not verified
-        </span>
-      );
-  }
 }
 
 function getAvailabilityBadge(status: string) {
@@ -259,7 +226,7 @@ export default async function ProfessionalProfilePage() {
             <div>
               <div className="flex flex-wrap items-center gap-2.5">
                 <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-foreground">
-                  {professional.name}
+                  {capitalizeWords(professional.name)}
                 </h1>
                 {professional.verified && (
                   <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-semibold text-primary border border-primary/20">
@@ -269,12 +236,12 @@ export default async function ProfessionalProfilePage() {
                 )}
                 {professional.industry && (
                   <span className="rounded-full bg-secondary px-2.5 py-0.5 text-xs font-medium text-secondary-foreground border border-border">
-                    {professional.industry}
+                    {capitalizeWords(professional.industry)}
                   </span>
                 )}
               </div>
               <p className="mt-1 text-base font-medium text-muted-foreground">
-                {professional.title}
+                {capitalizeWords(professional.title)}
               </p>
             </div>
 
@@ -291,7 +258,7 @@ export default async function ProfessionalProfilePage() {
               {professional.location && (
                 <div className="inline-flex items-center gap-1.5 rounded-xl border border-border bg-muted/50 px-3 py-1.5 text-xs font-medium text-foreground">
                   <MapPin className="h-3.5 w-3.5 text-muted-foreground" />
-                  <span>{professional.location}</span>
+                  <span>{capitalizeWords(professional.location)}</span>
                 </div>
               )}
 
@@ -329,7 +296,7 @@ export default async function ProfessionalProfilePage() {
           <article className="rounded-3xl border border-border/80 bg-card p-6 shadow-soft">
             <h2 className="text-lg font-semibold">About</h2>
             <p className="mt-4 text-muted-foreground whitespace-pre-wrap">
-              {professional.bio ?? "No bio has been provided yet."}
+              {professional.bio ? capitalizeFirst(professional.bio) : "No bio has been provided yet."}
             </p>
           </article>
 
@@ -378,7 +345,7 @@ export default async function ProfessionalProfilePage() {
               <div className="rounded-2xl border border-border p-4">
                 <p className="text-sm text-muted-foreground">Service area</p>
                 <p className="mt-2 text-lg font-semibold">
-                  {professional.serviceArea ?? "Not specified"}
+                  {capitalizeWords(professional.serviceArea || professional.location) || "Not specified"}
                 </p>
               </div>
               <div className="rounded-2xl border border-border p-4">
@@ -436,29 +403,59 @@ export default async function ProfessionalProfilePage() {
                   </a>
                 </div>
               )}
-              {professional.address && (
+              {(professional.address || professional.location) && (
                 <div className="flex items-start gap-2">
-                  <MapPin className="h-4 w-4 mt-1" />
-                  <span>{professional.address}</span>
+                  <MapPin className="h-4 w-4 mt-1 shrink-0 text-primary" />
+                  <span className="text-foreground">
+                    {capitalizeWords(professional.address || professional.location)}
+                  </span>
                 </div>
               )}
             </div>
           </article>
 
           <article className="rounded-3xl border border-border/80 bg-card p-6 shadow-soft">
-            <h2 className="text-lg font-semibold">Practice Details</h2>
-            <div className="mt-4 space-y-4 text-sm text-muted-foreground">
-              <div>
-                <p className="text-xs uppercase tracking-[0.2em] text-muted-foreground">Industry</p>
-                <p className="mt-2 font-medium">{professional.industry ?? "Not provided"}</p>
-              </div>
-              <div>
-                <p className="text-xs uppercase tracking-[0.2em] text-muted-foreground">
-                  Verified status
-                </p>
-                <div className="mt-2">{getVerificationBadge(professional.verificationStatus)}</div>
-              </div>
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-lg font-semibold">Address Details</h2>
+              <Link
+                href="/professional/setup"
+                className="text-xs font-medium text-primary hover:underline"
+              >
+                Edit
+              </Link>
             </div>
+            <dl className="mt-4 space-y-3 text-sm">
+              <div className="rounded-2xl bg-muted/60 p-3.5">
+                <dt className="text-xs uppercase tracking-wider text-muted-foreground">
+                  Street address
+                </dt>
+                <dd className="mt-1 font-medium text-foreground">
+                  {professional.address
+                    ? capitalizeWords(professional.address)
+                    : "Not specified"}
+                </dd>
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="rounded-2xl bg-muted/60 p-3.5">
+                  <dt className="text-xs uppercase tracking-wider text-muted-foreground">
+                    City / District
+                  </dt>
+                  <dd className="mt-1 font-medium text-foreground">
+                    {capitalizeWords(
+                      professional.professionalCity || professional.professionalDistrict,
+                    ) || "Not specified"}
+                  </dd>
+                </div>
+                <div className="rounded-2xl bg-muted/60 p-3.5">
+                  <dt className="text-xs uppercase tracking-wider text-muted-foreground">
+                    State
+                  </dt>
+                  <dd className="mt-1 font-medium text-foreground">
+                    {capitalizeWords(professional.professionalState) || "Not specified"}
+                  </dd>
+                </div>
+              </div>
+            </dl>
           </article>
 
           <article className="rounded-3xl border border-border bg-card p-6">

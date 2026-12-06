@@ -252,9 +252,25 @@ export default function About({
                   }
                 />
               </p>
-              {user && (
-                <div className="mt-8 flex flex-wrap gap-3">
-                  {user.role === "CLIENT" ? (
+              <div className="mt-8 flex flex-wrap gap-3">
+                {!user ? (
+                  <>
+                    <Link
+                      href="/signup?role=client"
+                      className="inline-flex items-center gap-2 rounded-xl bg-cta px-6 py-3 text-sm font-bold text-white shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:bg-cta/90 hover:shadow-md active:translate-y-0 active:scale-[0.98]"
+                    >
+                      <PlusCircle className="h-4 w-4" />
+                      <CmsText id="hero.btn.postJob" defaultText="Get Started" />
+                    </Link>
+                    <Link
+                      href="/services"
+                      className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-6 py-3 text-sm font-bold text-slate-700 transition-all duration-200 hover:-translate-y-0.5 hover:bg-slate-50 hover:shadow-sm active:translate-y-0 active:scale-[0.98]"
+                    >
+                      <Briefcase className="h-4 w-4" />
+                      <CmsText id="hero.btn.browseServices" defaultText="Browse Services" />
+                    </Link>
+                  </>
+                ) : user.role === "CLIENT" ? (
                     <>
                       <Link
                         href="/post-job"
@@ -307,7 +323,6 @@ export default function About({
                     </>
                   )}
                 </div>
-              )}
             </div>
             <div className="group rounded-2xl border border-slate-200/90 bg-white p-8 shadow-sm transition duration-200 hover:-translate-y-1 hover:border-blue-300 hover:shadow-lg">
               <span className="grid h-12 w-12 place-items-center rounded-xl bg-blue-50 text-[#1748b5] transition duration-200 group-hover:scale-105 group-hover:bg-[#1748b5] group-hover:text-white">
@@ -659,9 +674,25 @@ export default function About({
             <p className="mt-8 font-display text-xl font-bold text-white">
               <CmsText id="belief.subline" defaultText="One platform. Thousands of possibilities." />
             </p>
-            {user && (
-              <div className="mt-8 flex flex-wrap justify-center gap-3">
-                {user.role === "CLIENT" ? (
+            <div className="mt-8 flex flex-wrap justify-center gap-3">
+              {!user ? (
+                <>
+                  <Link
+                    href="/signup?role=client"
+                    className="inline-flex items-center gap-2 rounded-xl bg-cta px-6 py-3 text-sm font-bold text-white shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:bg-cta/90 hover:shadow-md active:translate-y-0 active:scale-[0.98]"
+                  >
+                    <PlusCircle className="h-4 w-4" />
+                    <CmsText id="belief.btn.postJob" defaultText="Join Klick-Pro" />
+                  </Link>
+                  <Link
+                    href="/services"
+                    className="inline-flex items-center gap-2 rounded-xl border border-slate-600 px-6 py-3 text-sm font-bold text-white transition-all duration-200 hover:-translate-y-0.5 hover:bg-white/10 hover:shadow-sm active:translate-y-0 active:scale-[0.98]"
+                  >
+                    <Briefcase className="h-4 w-4" />
+                    <CmsText id="belief.btn.marketplace" defaultText="Browse Marketplace" />
+                  </Link>
+                </>
+              ) : user.role === "CLIENT" ? (
                   <>
                     <Link
                       href="/post-job"
@@ -714,7 +745,6 @@ export default function About({
                   </>
                 )}
               </div>
-            )}
             <p className="mt-10 text-sm font-semibold text-slate-400">
               <CmsText id="belief.tagline" defaultText="Klick-Pro · Klick to Konnect" />
             </p>

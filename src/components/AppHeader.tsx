@@ -453,12 +453,17 @@ export function AppHeader({
             setActiveIndex(-1);
           },
         )
-        .catch(() => {
+        .catch((err) => {
+          if (err instanceof Error && err.name === "AbortError") return;
           setJobs([]);
           setPros([]);
           setPayments([]);
         })
-        .finally(() => setIsSearching(false));
+        .finally(() => {
+          if (!controller.signal.aborted) {
+            setIsSearching(false);
+          }
+        });
     }, 160);
 
     return () => {

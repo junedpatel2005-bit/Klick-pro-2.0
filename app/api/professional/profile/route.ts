@@ -2,8 +2,11 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { sessionCookie, verifySession } from "@/lib/auth";
+import { getServiceSegmentLabel } from "@/lib/service-segments";
+import { capitalizeWords } from "@/lib/utils";
 
 const profileSchema = z.object({
+  segment: z.string().trim().max(60).optional(),
   categoryId: z.coerce.number().int().positive().optional(),
   category: z.string().trim().min(2).max(100).optional(),
   experienceYears: z.coerce.number().int().min(0).max(80).nullable(),
@@ -39,6 +42,8 @@ export async function GET(request: NextRequest) {
     const profile = await db.user.findUnique({
       where: { id: userId },
       select: {
+        industry: true,
+        serviceArea: true,
         professionalCategory: true,
         professionalCategoryId: true,
         experienceYears: true,
@@ -78,12 +83,12 @@ export async function POST(request: NextRequest) {
     const validCategory = parsed.data.categoryId
       ? await db.serviceCategory.findUnique({
           where: { id: parsed.data.categoryId },
-          select: { id: true, name: true },
+          select: { id: true, name: true, segment: true },
         })
       : parsed.data.category
         ? await db.serviceCategory.findFirst({
             where: { name: parsed.data.category },
-            select: { id: true, name: true },
+            select: { id: true, name: true, segment: true },
           })
         : null;
     if (!validCategory)
@@ -92,19 +97,34 @@ export async function POST(request: NextRequest) {
     const cityOrDistrict = (parsed.data.city?.trim() ||
       parsed.data.district?.trim() ||
       "") as string;
+    const normalizedState = capitalizeWords(parsed.data.state.trim()) || parsed.data.state.trim();
+    const normalizedCity = cityOrDistrict ? capitalizeWords(cityOrDistrict) : "";
+    const normalizedDistrict = parsed.data.district?.trim()
+      ? capitalizeWords(parsed.data.district.trim())
+      : normalizedCity || null;
+    const normalizedAddress = parsed.data.address?.trim()
+      ? capitalizeWords(parsed.data.address.trim())
+      : null;
+    const computedServiceArea =
+      [normalizedCity, normalizedState].filter(Boolean).join(", ") || null;
+    const resolvedIndustry = getServiceSegmentLabel(
+      validCategory.segment || parsed.data.segment,
+    );
+
     const profile = await db.user.update({
       where: { id: userId },
       data: {
         professionalCategory: validCategory.name,
         professionalCategoryId: validCategory.id,
+        industry: resolvedIndustry,
         experienceYears: parsed.data.experienceYears,
         hourlyRate: parsed.data.hourlyRate,
         serviceRadiusKm: parsed.data.serviceRadiusKm,
-        professionalState: parsed.data.state,
-        professionalDistrict: parsed.data.district || cityOrDistrict || null,
-        professionalCity: cityOrDistrict || null,
-        address: parsed.data.address?.trim() || null,
-        serviceArea: null,
+        professionalState: normalizedState,
+        professionalDistrict: normalizedDistrict,
+        professionalCity: normalizedCity || null,
+        address: normalizedAddress,
+        serviceArea: computedServiceArea,
         professionalLatitude: parsed.data.latitude,
         professionalLongitude: parsed.data.longitude,
         workMode: parsed.data.workMode,

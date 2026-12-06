@@ -1,7 +1,7 @@
 import { Document, Page, Text, View, StyleSheet, Image } from "@react-pdf/renderer";
 import { reportTheme } from "./theme";
 import { getBrandLogoBase64 } from "./brand-logo";
-import { capitalizeWords } from "@/lib/utils";
+import { capitalizeFirst, capitalizeWords } from "@/lib/utils";
 
 const styles = StyleSheet.create({
   page: {
@@ -292,7 +292,7 @@ export function InvoicePage({
             </View>
             {jobTitle ? (
               <Text style={{ fontSize: 9.5, fontWeight: "bold", color: reportTheme.cta, marginTop: 2 }}>
-                Job: {jobTitle}
+                Job: {capitalizeWords(jobTitle)}
               </Text>
             ) : null}
             {from.tagline ? <Text style={styles.brandTag}>{from.tagline}</Text> : null}
@@ -315,14 +315,14 @@ export function InvoicePage({
             <Text style={styles.partyName}>{capitalizeWords(billedTo.name)}</Text>
             {billedTo.email ? <Text style={styles.partyLine}>{billedTo.email}</Text> : null}
             {billedTo.phone ? <Text style={styles.partyLine}>{billedTo.phone}</Text> : null}
-            {billedTo.address ? <Text style={styles.partyLine}>{billedTo.address}</Text> : null}
+            {billedTo.address ? <Text style={styles.partyLine}>{capitalizeWords(billedTo.address)}</Text> : null}
           </View>
           <View style={styles.partyBlock}>
             <Text style={styles.partyLabel}>Paid to</Text>
             <Text style={styles.partyName}>{capitalizeWords(paidTo.name)}</Text>
             {paidTo.email ? <Text style={styles.partyLine}>{paidTo.email}</Text> : null}
             {paidTo.phone ? <Text style={styles.partyLine}>{paidTo.phone}</Text> : null}
-            {paidTo.address ? <Text style={styles.partyLine}>{paidTo.address}</Text> : null}
+            {paidTo.address ? <Text style={styles.partyLine}>{capitalizeWords(paidTo.address)}</Text> : null}
           </View>
           <View style={styles.partyBlock}>
             <Text style={styles.partyLabel}>Payment</Text>
@@ -338,7 +338,7 @@ export function InvoicePage({
           </View>
           <View style={styles.tableRow}>
             <View style={styles.descCol}>
-              <Text style={styles.descTitle}>{description}</Text>
+              <Text style={styles.descTitle}>{capitalizeFirst(description)}</Text>
               <Text style={styles.descSub}>{lineDescription}</Text>
             </View>
             <Text style={styles.amountCol}>{money(grossAmount)}</Text>

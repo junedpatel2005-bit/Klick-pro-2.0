@@ -82,6 +82,7 @@ export type JobMilestoneView = {
 
 type OwnerJob = {
   id: number;
+  jobToken?: string | null;
   title: string | null;
   description: string | null;
   category: string | null;
@@ -126,6 +127,7 @@ type OwnerJob = {
 
 type ViewJob = {
   id?: number;
+  jobToken?: string | null;
   title: string;
   description: string;
   category: string;
@@ -243,8 +245,8 @@ function JobShell({
 function fromMarketplace(job: MarketplaceJob): ViewJob {
   return {
     ...job,
-    mainCategory: null,
-    categorySegment: null,
+    mainCategory: job.mainCategory ?? null,
+    categorySegment: job.categorySegment ?? null,
     locationLat: job.locationLat,
     locationLng: job.locationLng,
     proposalCount: job.proposalCount,
@@ -257,6 +259,7 @@ function fromMarketplace(job: MarketplaceJob): ViewJob {
 function fromOwner(job: OwnerJob): ViewJob {
   return {
     id: job.id,
+    jobToken: job.jobToken,
     title: job.title ?? "Untitled job",
     description: job.description ?? "",
     category: job.category ?? "Uncategorized",
@@ -278,6 +281,7 @@ function fromOwner(job: OwnerJob): ViewJob {
     hourlyRate: job.hourlyRate,
     totalJobHours: job.totalJobHours,
     projectId: job.projectId,
+    projectToken: job.projectToken,
     projectStatus: job.projectStatus,
     previousProfessional: job.previousProfessional,
     createdAt: job.createdAt,
@@ -288,14 +292,17 @@ function fromOwner(job: OwnerJob): ViewJob {
 }
 
 function formatBudget(job: ViewJob) {
-  if (job.timingType === "HOURLY" && job.hourlyRate !== null) {
+  if (job.timingType === "HOURLY") {
+    if (job.hourlyRate === null) return "Hourly rate on request";
     return job.totalJobHours
-      ? `₹${job.hourlyRate.toLocaleString()}/hr × ${job.totalJobHours} hours = ₹${(job.hourlyRate * job.totalJobHours).toLocaleString()}`
-      : `₹${job.hourlyRate.toLocaleString()}/hr`;
+      ? `₹${job.hourlyRate.toLocaleString("en-IN")}/hr × ${job.totalJobHours} hours = ₹${(job.hourlyRate * job.totalJobHours).toLocaleString("en-IN")}`
+      : `₹${job.hourlyRate.toLocaleString("en-IN")}/hr`;
   }
-  return job.budgetMin === null && job.budgetMax === null
-    ? "Budget on request"
-    : `₹${job.budgetMin?.toLocaleString() ?? "—"} – ₹${job.budgetMax?.toLocaleString() ?? "—"}`;
+  if (job.budgetMin === null && job.budgetMax === null) return "Budget on request";
+  if (job.budgetMin !== null && job.budgetMax !== null && job.budgetMin === job.budgetMax) {
+    return `₹${job.budgetMin.toLocaleString("en-IN")}`;
+  }
+  return `₹${job.budgetMin?.toLocaleString("en-IN") ?? "—"} – ₹${job.budgetMax?.toLocaleString("en-IN") ?? "—"}`;
 }
 
 function formatDate(dateString: string | null) {
@@ -2385,7 +2392,10 @@ export default function JobDetails({
                       size="sm"
                       variant="outline"
                       className="hover:bg-muted font-medium h-8 px-3 text-xs"
-                      onClick={() => setShowProposalForm(true)}
+                      onClick={() => {
+                        setProposalMessageTouched(Boolean(ownProposal.coverLetter));
+                        setShowProposalForm(true);
+                      }}
                     >
                       <ArrowUpDown className="h-3.5 w-3.5 mr-1" /> Modify Proposal
                     </Button>
@@ -2399,6 +2409,7 @@ export default function JobDetails({
                         setProposalTotalJobHours(String(ownProposal.totalJobHours || ""));
                         setProposalDuration(ownProposal.duration || "");
                         setProposalMessage(ownProposal.coverLetter || "");
+                        setProposalMessageTouched(Boolean(ownProposal.coverLetter));
                         setShowProposalForm(true);
                       }}
                     >

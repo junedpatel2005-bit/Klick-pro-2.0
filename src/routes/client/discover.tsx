@@ -39,6 +39,8 @@ function toMarketplaceProfessional(
 ): MarketplaceProfessional {
   return {
     id: professional.id,
+    profileToken: professional.profileToken,
+    displayPoint: professional.displayPoint,
     name: professional.name,
     title: professional.title,
     avatar: professional.avatarUrl,
@@ -58,22 +60,28 @@ function DiscoverContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const jobId = searchParams.get("jobId");
+  const initialQuery = searchParams.get("query")?.trim() ?? "";
+  const initialSaved = searchParams.get("saved") === "true" || searchParams.get("saved") === "1";
   const [results, setResults] = useState<ProfessionalDiscoveryResponse | null>(null);
   const [categories, setCategories] = useState<MarketplaceCategory[]>([]);
   const [savedIds, setSavedIds] = useState<number[]>([]);
-  const [showSavedOnly, setShowSavedOnly] = useState(false);
+  const [savedLoaded, setSavedLoaded] = useState(false);
+  const [showSavedOnly, setShowSavedOnly] = useState(initialSaved);
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useState(initialQuery);
+  const [debouncedQuery, setDebouncedQuery] = useState(initialQuery);
   const [segment, setSegment] = useState("");
   const [parentCategoryId, setParentCategoryId] = useState<number | null>(null);
   const [categoryId, setCategoryId] = useState<number | null>(null);
   const [subcategoryId, setSubcategoryId] = useState<number | null>(null);
   const [city, setCity] = useState("");
+  const [debouncedCity, setDebouncedCity] = useState("");
   const [state, setState] = useState("");
   const [district, setDistrict] = useState("");
   const [minRating, setMinRating] = useState<number | "">("");
   const [availability, setAvailability] = useState("");
   const [distanceKm, setDistanceKm] = useState<number | "">("");
+  const [debouncedDistanceKm, setDebouncedDistanceKm] = useState<number | "">("");
   const [originLat, setOriginLat] = useState<number | null>(null);
   const [originLng, setOriginLng] = useState<number | null>(null);
   const [verifiedOnly, setVerifiedOnly] = useState(false);
@@ -88,6 +96,21 @@ function DiscoverContent() {
   const userLocationRef = useRef<{ lat: number; lng: number } | null>(null);
 
   useEffect(() => {
+    const t = window.setTimeout(() => setDebouncedQuery(query.trim()), 300);
+    return () => window.clearTimeout(t);
+  }, [query]);
+
+  useEffect(() => {
+    const t = window.setTimeout(() => setDebouncedCity(city.trim()), 300);
+    return () => window.clearTimeout(t);
+  }, [city]);
+
+  useEffect(() => {
+    const t = window.setTimeout(() => setDebouncedDistanceKm(distanceKm), 200);
+    return () => window.clearTimeout(t);
+  }, [distanceKm]);
+
+  useEffect(() => {
     async function loadSavedProfessionals() {
       try {
         const res = await fetch("/api/client/saved-professionals");
@@ -99,6 +122,8 @@ function DiscoverContent() {
         }
       } catch {
         // Silently ignore if not logged in
+      } finally {
+        setSavedLoaded(true);
       }
     }
     void loadSavedProfessionals();
@@ -167,6 +192,8 @@ function DiscoverContent() {
     toast.info("Detecting your location via GPS...");
     navigator.geolocation.getCurrentPosition(
       (position) => {
+        setCity("");
+        setDebouncedCity("");
         setOriginLat(position.coords.latitude);
         setOriginLng(position.coords.longitude);
         setDistanceKm((current) => (current === "" ? 25 : current));
@@ -182,7 +209,12 @@ function DiscoverContent() {
         });
       },
       () => {
-        const fallback = getCityCoordinates(city) ?? getCityCoordinates("Mumbai") ?? { lat: 19.076, lng: 72.8777 };
+        const fallback = getCityCoordinates(city);
+        if (!fallback) {
+          setShowMap(false);
+          toast.error("GPS access denied. Enter a city or district to filter by distance.");
+          return;
+        }
         setOriginLat(fallback.lat);
         setOriginLng(fallback.lng);
         setDistanceKm((current) => (current === "" ? 25 : current));
@@ -222,6 +254,8 @@ function DiscoverContent() {
       const location = geocodeData.results?.[0];
       if (!location) throw new Error(geocodeData.error ?? "Unable to find your primary address.");
 
+      setCity("");
+      setDebouncedCity("");
       setOriginLat(location.lat);
       setOriginLng(location.lon);
       setDistanceKm((current) => (current === "" ? 25 : current));
@@ -274,7 +308,10 @@ function DiscoverContent() {
           (c) => c.parentId === null && c.segment === target.segment,
         );
         setParentCategoryId(segmentRoot?.id ?? null);
-        if (target.parentId === null || target.parentId === segmentRoot?.id) {
+        if (target.parentId === null) {
+          setCategoryId(null);
+          setSubcategoryId(null);
+        } else if (target.parentId === segmentRoot?.id) {
           setCategoryId(target.id);
           setSubcategoryId(null);
         } else {
@@ -286,29 +323,32 @@ function DiscoverContent() {
     return () => controller.abort();
   }, [jobId, categories]);
 
+  const savedIdsKey = showSavedOnly ? savedIds.join(",") : "";
+
   useEffect(() => {
+    if (showSavedOnly && !savedLoaded) return;
     const controller = new AbortController();
     setStatus("loading");
 
     const params = new URLSearchParams();
-    if (query.trim()) params.set("query", query.trim());
+    if (debouncedQuery) params.set("query", debouncedQuery);
     if (segment) params.set("segment", segment);
     if (parentCategoryId !== null) params.set("parentCategoryId", String(parentCategoryId));
     if (categoryId !== null) params.set("categoryId", String(categoryId));
     if (subcategoryId !== null) params.set("subcategoryId", String(subcategoryId));
-    if (city) params.set("city", city);
+    if (debouncedCity) params.set("city", debouncedCity);
     if (state) params.set("state", state);
     if (district) params.set("district", district);
     if (minRating !== "") params.set("minRating", String(minRating));
     if (availability) params.set("availability", availability);
-    if (distanceKm !== "" && originLat !== null && originLng !== null) {
-      params.set("distanceKm", String(distanceKm));
+    if (debouncedDistanceKm !== "" && originLat !== null && originLng !== null) {
+      params.set("distanceKm", String(debouncedDistanceKm));
       params.set("originLat", String(originLat));
       params.set("originLng", String(originLng));
     }
     if (verifiedOnly) params.set("verified", "true");
     if (showSavedOnly) {
-      if (savedIds.length === 0) {
+      if (!savedIdsKey) {
         setResults({
           professionals: [],
           total: 0,
@@ -320,7 +360,7 @@ function DiscoverContent() {
         setStatus("ready");
         return () => controller.abort();
       }
-      params.set("ids", savedIds.join(","));
+      params.set("ids", savedIdsKey);
     }
     params.set("sort", sort);
     params.set("page", String(page));
@@ -345,27 +385,28 @@ function DiscoverContent() {
     void loadProfessionals();
     return () => controller.abort();
   }, [
-    query,
+    debouncedQuery,
     segment,
     parentCategoryId,
     categoryId,
     subcategoryId,
-    city,
+    debouncedCity,
     state,
     district,
     minRating,
     availability,
-    distanceKm,
+    debouncedDistanceKm,
     originLat,
     originLng,
     verifiedOnly,
     showSavedOnly,
-    savedIds,
+    savedLoaded,
+    savedIdsKey,
     sort,
     page,
   ]);
 
-  const totalProfessionals = showSavedOnly ? professionals.length : (results?.total ?? 0);
+  const totalProfessionals = results?.total ?? professionals.length;
   const parentCategories = useMemo(
     () => categories.filter((item) => item.parentId === null),
     [categories],
@@ -590,13 +631,20 @@ function DiscoverContent() {
               onChange={(event) => {
                 const val = event.target.value;
                 setCity(val);
-                const coords = getCityCoordinates(val);
-                if (coords) {
-                  setOriginLat(coords.lat);
-                  setOriginLng(coords.lng);
-                  userLocationRef.current = coords;
-                  if (distanceKm === "") {
-                    setDistanceKm(25);
+                if (!val.trim()) {
+                  setOriginLat(null);
+                  setOriginLng(null);
+                  setDistanceKm("");
+                  userLocationRef.current = null;
+                } else {
+                  const coords = getCityCoordinates(val);
+                  if (coords) {
+                    setOriginLat(coords.lat);
+                    setOriginLng(coords.lng);
+                    userLocationRef.current = coords;
+                    if (distanceKm === "") {
+                      setDistanceKm(25);
+                    }
                   }
                 }
                 setPage(1);
@@ -637,7 +685,7 @@ function DiscoverContent() {
                   <span className="font-semibold text-foreground truncate max-w-[140px]">
                     {originLat !== null && originLng !== null
                       ? city.trim()
-                        ? city.trim()
+                        ? capitalizeWords(city.trim())
                         : "Location Active"
                       : "Pick City or GPS"}
                   </span>
@@ -676,7 +724,11 @@ function DiscoverContent() {
                       value={distanceKm === "" ? 25 : distanceKm}
                       onChange={(e) => {
                         if (originLat === null || originLng === null) {
-                          const fallback = getCityCoordinates(city) ?? getCityCoordinates("Mumbai") ?? { lat: 19.076, lng: 72.8777 };
+                          const fallback = getCityCoordinates(city || district);
+                          if (!fallback) {
+                            toast.info("Choose a city, Current Location, or Primary Address to filter by radius.");
+                            return;
+                          }
                           setOriginLat(fallback.lat);
                           setOriginLng(fallback.lng);
                           userLocationRef.current = fallback;
@@ -822,6 +874,7 @@ function DiscoverContent() {
             >
               <option value="recommended">Sort: Best match</option>
               <option value="rating">Top rated</option>
+              <option value="most-reviewed">Most reviewed</option>
               <option value="price">Lowest price</option>
               <option value="distance">Closest</option>
             </select>
@@ -919,7 +972,15 @@ function DiscoverContent() {
                   </p>
                 </div>
                 <div className="h-full w-1/2">
-                  <ProfessionalsPreviewMap professionals={results?.professionals ?? []} />
+                  <ProfessionalsPreviewMap
+                    professionals={
+                      showSavedOnly
+                        ? (results?.professionals ?? []).filter((item) =>
+                            savedIds.includes(Number(item.id)),
+                          )
+                        : (results?.professionals ?? [])
+                    }
+                  />
                 </div>
               </div>
             </div>
@@ -933,7 +994,13 @@ function DiscoverContent() {
                 }
               >
                 <ProfessionalDiscoveryMap
-                  professionals={results?.professionals ?? []}
+                  professionals={
+                    showSavedOnly
+                      ? (results?.professionals ?? []).filter((item) =>
+                          savedIds.includes(Number(item.id)),
+                        )
+                      : (results?.professionals ?? [])
+                  }
                   selectedProfessionalId={selectedProfessionalId}
                   selectedPoint={selectedPoint ?? undefined}
                   userLocation={
@@ -1020,7 +1087,7 @@ function DiscoverContent() {
                         (item) => String(item.id) === String(p.id),
                       );
                       if (!proResult?.displayPoint) {
-                        toast.info(`Location details for ${p.name} are not available on the map.`);
+                        toast.info(`Location details for ${capitalizeWords(p.name)} are not available on the map.`);
                         return;
                       }
                       setSelectedProfessionalId(String(proResult.id));

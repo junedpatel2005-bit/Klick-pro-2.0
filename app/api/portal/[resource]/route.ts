@@ -773,9 +773,13 @@ export async function GET(
           )
         : null;
 
+      const startOfTodayUtc = new Date();
+      startOfTodayUtc.setUTCHours(0, 0, 0, 0);
+
       const blockedJobs = await db.$transaction(async (tx) => {
         const [trackingJobs, acceptedRequests, myAppliedRequests] = await Promise.all([
           tx.projectTracking.findMany({
+            where: { status: { notIn: ["COMPLETED", "CLOSED", "CANCELLED"] } },
             select: { jobId: true },
           }),
           tx.projectRequest.findMany({
@@ -825,9 +829,10 @@ export async function GET(
           where: {
             status: "OPEN",
             id: { notIn: [...blockedJobs] },
+            user: { isActive: true },
             AND: [
               { OR: [{ jobDate: null }, { jobDate: { lte: new Date() } }] },
-              { OR: [{ deadline: null }, { deadline: { gte: new Date() } }] },
+              { OR: [{ deadline: null }, { deadline: { gte: startOfTodayUtc } }] },
               availabilityFilter,
             ],
           },
@@ -848,9 +853,10 @@ export async function GET(
             userId: session.userId,
             job: {
               status: "OPEN",
+              user: { isActive: true },
               AND: [
                 { OR: [{ jobDate: null }, { jobDate: { lte: new Date() } }] },
-                { OR: [{ deadline: null }, { deadline: { gte: new Date() } }] },
+                { OR: [{ deadline: null }, { deadline: { gte: startOfTodayUtc } }] },
               ],
             },
           },
@@ -1007,22 +1013,25 @@ export async function GET(
         attachLastActorRole(offers.filter((request) => !activeJobIds.has(request.jobId))),
       ]);
 
-      const favoriteCounts = await db.favoriteJob.groupBy({
-        by: ["jobId"],
-        where: {
-          jobId: {
-            in: [
-              ...new Set([
-                ...visibleOpenJobs.map((job) => job.id),
-                ...visibleSavedJobs.map((favorite) => favorite.job.id),
-              ]),
-            ],
-          },
-        },
-        _count: { _all: true },
-      });
-      const favoriteCountMap = new Map(
-        favoriteCounts.map((entry) => [entry.jobId, entry._count._all]),
+      const feedJobIds = [
+        ...new Set([
+          ...visibleOpenJobs.map((job) => job.id),
+          ...visibleSavedJobs.map((favorite) => favorite.job.id),
+        ]),
+      ];
+      const proposalCounts = feedJobIds.length
+        ? await db.projectRequest.groupBy({
+            by: ["jobId"],
+            where: {
+              jobId: { in: feedJobIds },
+              origin: "PROFESSIONAL_PROPOSAL",
+              status: { in: ["PENDING", "ACCEPTED"] },
+            },
+            _count: { _all: true },
+          })
+        : [];
+      const proposalCountMap = new Map(
+        proposalCounts.map((entry) => [entry.jobId, entry._count._all]),
       );
 
       // One grouped read instead of an aggregate per completed project.
@@ -1055,9 +1064,13 @@ export async function GET(
               title: job.title,
               category: job.category,
               status: job.status,
+              workMode: job.workMode,
+              urgency: job.urgency,
+              deadline: job.deadline?.toISOString() ?? null,
               budgetMin: job.budgetMin,
               budgetMax: job.budgetMax,
               hourlyRate: job.hourlyRate,
+              totalJobHours: job.totalJobHours,
               timingType: job.timingType,
               locationAddress: approximateAddress(job.locationAddress),
               locationState: job.locationState?.trim() || inferredLocation.state,
@@ -1070,7 +1083,7 @@ export async function GET(
               clientRating: job.user.averageRating ?? 0,
               clientVerified: job.user.isVerified ?? false,
               createdAt: job.createdAt.toISOString(),
-              proposalCount: favoriteCountMap.get(job.id) ?? 0,
+              proposalCount: proposalCountMap.get(job.id) ?? 0,
             };
           }),
         savedJobs: visibleSavedJobs
@@ -1091,9 +1104,13 @@ export async function GET(
               title: favorite.job.title,
               category: favorite.job.category,
               status: favorite.job.status,
+              workMode: favorite.job.workMode,
+              urgency: favorite.job.urgency,
+              deadline: favorite.job.deadline?.toISOString() ?? null,
               budgetMin: favorite.job.budgetMin,
               budgetMax: favorite.job.budgetMax,
               hourlyRate: favorite.job.hourlyRate,
+              totalJobHours: favorite.job.totalJobHours,
               timingType: favorite.job.timingType,
               locationAddress: approximateAddress(favorite.job.locationAddress),
               locationState: favorite.job.locationState?.trim() || inferredLocation.state,
@@ -1106,7 +1123,7 @@ export async function GET(
               clientRating: favorite.job.user.averageRating ?? 0,
               clientVerified: favorite.job.user.isVerified ?? false,
               createdAt: favorite.job.createdAt.toISOString(),
-              proposalCount: favoriteCountMap.get(favorite.job.id) ?? 0,
+              proposalCount: proposalCountMap.get(favorite.job.id) ?? 0,
             };
           }),
         proposals: visibleProposals.map((request) => {

@@ -351,6 +351,13 @@ export default function PostJob() {
         } else {
           setForm((current) => ({ ...current, jobDate: today }));
         }
+        const urlParams = new URLSearchParams(window.location.search);
+        const paramSub = urlParams.get("sub")?.trim();
+        const paramCat = urlParams.get("category")?.trim();
+        const initialCat = paramSub || paramCat;
+        if (initialCat) {
+          setForm((current) => ({ ...current, category: initialCat }));
+        }
         // Restore the last active section when returning to an in-progress draft
         const savedStep =
           typeof draft?.step === "number" && Number.isInteger(draft.step)
@@ -422,7 +429,6 @@ export default function PostJob() {
         })
         .catch(() => setMessage("This draft could not be opened."));
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editJobId, today]);
   useEffect(() => {
     if (!hydrated || editJobId) return;
@@ -817,7 +823,7 @@ export default function PostJob() {
                 placeholder="What do you need done?"
               />
             </Field>
-            <Field label="Service Type" error={errors.category}>
+            <Field label="Service Type" error={!segment && errors.category ? "Choose a service type." : undefined}>
               <ServiceTypeDropdown
                 value={segment}
                 onChange={(newSegment) => {
@@ -825,7 +831,7 @@ export default function PostJob() {
                   update("category", "");
                 }}
                 categories={categories}
-                error={errors.category}
+                error={!segment && errors.category ? "Choose a service type." : undefined}
               />
             </Field>
             {segment && (
@@ -837,9 +843,9 @@ export default function PostJob() {
                       const top = topCategories.find((c) => c.id === Number(e.target.value));
                       update("category", top?.name ?? "");
                     }}
-                    className="h-11 w-full appearance-none rounded-xl border border-input bg-background px-3.5 pr-10 text-sm font-medium transition-colors hover:border-foreground/30 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20 shadow-xs capitalize"
+                    className={`h-11 w-full appearance-none rounded-xl border bg-background px-3.5 pr-10 text-sm font-medium transition-colors hover:border-foreground/30 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20 shadow-xs capitalize ${errors.category ? "border-destructive" : "border-input"}`}
                   >
-                    <option value="">Select a Category</option>
+                    <option value="">Select Category</option>
                     {topCategories.map((c) => (
                       <option key={c.id} value={c.id}>
                         {capitalizeWords(c.name)}
