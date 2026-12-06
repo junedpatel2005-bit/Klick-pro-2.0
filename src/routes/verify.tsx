@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Mail, Pencil, ArrowRight, ExternalLink, Clock, CheckCircle2 } from "lucide-react";
+import { Mail, Pencil, ArrowRight, ExternalLink, Clock, CheckCircle2, AlertCircle } from "lucide-react";
 
 function getEmailProviderInfo(email: string | null) {
   if (!email) {
@@ -32,6 +32,7 @@ export default function Verify() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const queryEmail = searchParams.get("email");
+  const verifyFirstNotice = searchParams.get("reason") === "verify-first";
 
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -200,6 +201,16 @@ export default function Verify() {
       footer={<>Need help? Check your spam or promotions folder. The link expires in 10 minutes.</>}
     >
       <div className="space-y-5">
+        {verifyFirstNotice && (
+          <div className="flex items-start gap-2.5 rounded-xl border border-amber-300 bg-amber-50 p-3.5 text-xs font-medium text-amber-900">
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+            <span>
+              Please confirm your email address first before completing your profile. Open the{" "}
+              <strong>Verify Email Address</strong> email in your inbox, or click{" "}
+              <strong>Resend</strong> below.
+            </span>
+          </div>
+        )}
         <div className="flex justify-center">
           <div className="grid h-16 w-16 place-items-center rounded-full bg-primary/10 text-primary ring-8 ring-primary/5">
             <Mail className="h-8 w-8" strokeWidth={1.8} />

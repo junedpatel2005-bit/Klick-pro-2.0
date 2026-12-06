@@ -527,7 +527,7 @@ export const EMAIL_TEMPLATE_REGISTRY: Record<string, EmailTemplateDefinition> = 
     defaultBodyText:
       "Hello {{prof_name}},\n\nWelcome to the Klick-Pro professional network! To start submitting quotes and proposals on client jobs, please complete your profile details and submit your verification documents.\n\nOur verification badge gives you higher visibility and builds instant trust with prospective clients.",
     defaultActionText: "Complete Your Profile",
-    defaultActionUrl: "/professional-profile",
+    defaultActionUrl: "/professional/setup",
     variables: [
       {
         key: "prof_name",

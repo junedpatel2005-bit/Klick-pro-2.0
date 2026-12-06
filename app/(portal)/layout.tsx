@@ -18,7 +18,7 @@ export default async function PortalLayout({ children }: Readonly<{ children: Re
     session = null;
   }
   if (!session) redirect("/login");
-  if (session.role !== "ADMIN" && !session.emailVerifiedAt) redirect("/verify");
+  if (session.role !== "ADMIN" && !session.emailVerifiedAt) redirect("/verify?reason=verify-first");
 
   const portalUser = {
     firstName: session.firstName,

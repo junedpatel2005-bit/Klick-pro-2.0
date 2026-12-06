@@ -24,7 +24,7 @@ export default async function ProfessionalSetupPage(props: {
       where: { id: session.userId },
       select: { emailVerifiedAt: true },
     });
-    if (!user?.emailVerifiedAt) redirect("/verify");
+    if (!user?.emailVerifiedAt) redirect("/verify?reason=verify-first");
   } catch {
     redirect("/login");
   }

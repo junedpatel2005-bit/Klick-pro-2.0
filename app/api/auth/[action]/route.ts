@@ -129,7 +129,7 @@ async function sendWelcomeToUserIfNeeded(user: {
       user.role === "PROFESSIONAL"
         ? "Welcome to the Klick-Pro professional network. Complete your profile and verification to start connecting with clients."
         : "Your Klick-Pro client account is ready. Post jobs and hire trusted professionals with escrow protection.",
-    href: user.role === "PROFESSIONAL" ? "/professional-profile" : "/post-job",
+    href: user.role === "PROFESSIONAL" ? "/professional/setup" : "/post-job",
     transactional: true,
     templateVariables: {
       user_name: welcomeName,
@@ -777,14 +777,11 @@ export async function POST(
         role: data.role,
       },
     });
-    // Registration notifications and verification emails are dispatched in the background
-    // so registration completes instantly and does not block or crash if SMTP is slow.
+    // Notify admins on signup; send the user's Welcome ("Complete Your Profile") email only
+    // after email verification completes so clicking it never bounces back to /verify.
     enqueueBackgroundJob(
       "notifications.new_account",
-      async () => {
-        await notifyAdminsOfNewAccount(user);
-        await sendWelcomeToUserIfNeeded(user);
-      },
+      () => notifyAdminsOfNewAccount(user),
       { userId: user.id },
     );
     const raw = await createEmailVerificationToken(user.id);
