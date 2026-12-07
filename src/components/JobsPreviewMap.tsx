@@ -1,6 +1,6 @@
 "use client";
 
-import { GoogleMap, Marker } from "@react-google-maps/api";
+import { GoogleMap, MarkerF } from "@react-google-maps/api";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { useGoogleMaps } from "@/components/GoogleMapsProvider";
 
@@ -81,7 +81,7 @@ export default function JobsPreviewMap({
         }}
       >
         {points.map((point, index) => (
-          <Marker
+          <MarkerF
             key={`${point[0]}-${point[1]}-${index}`}
             position={{ lat: point[0], lng: point[1] }}
           />

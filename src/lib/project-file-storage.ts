@@ -13,6 +13,8 @@ const localStorageRoot = path.join(process.cwd(), ".project-work-files");
 
 export const maxProjectFileSize = 15 * 1024 * 1024;
 export const maxProjectFiles = 10;
+export const maxJobAttachmentSize = 100 * 1024 * 1024;
+export const maxJobAttachments = 10;
 
 type FileStorageProvider = {
   put(storageKey: string, bytes: Uint8Array, contentType: string): Promise<void>;
@@ -177,6 +179,118 @@ export function createProjectStorageKey(projectId: number, fileName: string) {
 
 export function createVerificationStorageKey(userId: number, fileName: string) {
   return `verification/${userId}/${randomUUID()}${path.extname(fileName).toLowerCase()}`;
+}
+
+export function createJobAttachmentStorageKey(userId: number, fileName: string) {
+  const safeExt = path.extname(fileName).toLowerCase().replace(/[^.a-z0-9]/g, "");
+  return `jobs/${userId}/${randomUUID()}${safeExt}`;
+}
+
+const blockedJobExtensions = new Set([
+  ".exe",
+  ".bat",
+  ".cmd",
+  ".com",
+  ".msi",
+  ".scr",
+  ".pif",
+  ".vbs",
+  ".vbe",
+  ".js",
+  ".jse",
+  ".mjs",
+  ".cjs",
+  ".wsf",
+  ".wsh",
+  ".ps1",
+  ".psm1",
+  ".sh",
+  ".bash",
+  ".zsh",
+  ".csh",
+  ".dll",
+  ".sys",
+  ".cpl",
+  ".hta",
+  ".html",
+  ".htm",
+  ".xhtml",
+  ".swf",
+  ".php",
+  ".phtml",
+  ".asp",
+  ".aspx",
+  ".jsp",
+  ".lnk",
+  ".reg",
+  ".inf",
+]);
+
+const jobExtensionMimeMap: Record<string, string> = {
+  ".pdf": "application/pdf",
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".webp": "image/webp",
+  ".gif": "image/gif",
+  ".bmp": "image/bmp",
+  ".svg": "image/svg+xml",
+  ".mp4": "video/mp4",
+  ".m4v": "video/mp4",
+  ".webm": "video/webm",
+  ".mov": "video/quicktime",
+  ".avi": "video/x-msvideo",
+  ".mkv": "video/x-matroska",
+  ".mp3": "audio/mpeg",
+  ".wav": "audio/wav",
+  ".m4a": "audio/mp4",
+  ".ogg": "audio/ogg",
+  ".doc": "application/msword",
+  ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  ".xls": "application/vnd.ms-excel",
+  ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  ".ppt": "application/vnd.ms-powerpoint",
+  ".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+  ".csv": "text/csv",
+  ".txt": "text/plain",
+  ".rtf": "application/rtf",
+  ".json": "application/json",
+  ".zip": "application/zip",
+  ".rar": "application/vnd.rar",
+  ".7z": "application/x-7z-compressed",
+};
+
+export function inferJobAttachmentMime(fileName: string, reportedMime?: string | null): string {
+  const ext = path.extname(fileName).toLowerCase();
+  if (ext && jobExtensionMimeMap[ext]) {
+    return jobExtensionMimeMap[ext];
+  }
+  const clean = reportedMime?.trim().toLowerCase();
+  if (clean && !clean.includes("html") && !clean.includes("javascript")) {
+    return clean;
+  }
+  return "application/octet-stream";
+}
+
+export function validateJobAttachmentFile(file: File, bytes: Uint8Array): string | null {
+  const extension = path.extname(file.name).toLowerCase();
+  if (extension && blockedJobExtensions.has(extension)) {
+    return "Executable and web script files cannot be uploaded for security reasons.";
+  }
+  if (file.size <= 0) return "Empty files cannot be uploaded.";
+  if (file.size > maxJobAttachmentSize) return "Each file must be 100 MB or smaller.";
+  // Reject Windows PE (MZ) or Linux ELF executables regardless of renamed extension
+  if (
+    (bytes.length >= 2 && bytes[0] === 0x4d && bytes[1] === 0x5a) ||
+    (bytes.length >= 4 &&
+      bytes[0] === 0x7f &&
+      bytes[1] === 0x45 &&
+      bytes[2] === 0x4c &&
+      bytes[3] === 0x46)
+  ) {
+    return "Executable binary files are not permitted.";
+  }
+  return null;
 }
 
 export async function storeProjectFile(

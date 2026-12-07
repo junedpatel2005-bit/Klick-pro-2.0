@@ -43,6 +43,7 @@ import {
   Loader2,
 } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
+import { recordNavigationVisit } from "@/lib/navigation-history";
 import { CelebrationConfetti } from "@/components/CelebrationConfetti";
 import { toast } from "sonner";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -65,6 +66,10 @@ import {
   DisputeData,
   DisputeMessage,
 } from "@/components/ProjectDisputeCenter";
+import {
+  JobAttachmentsViewer,
+  type JobAttachmentItem,
+} from "@/components/JobAttachmentsViewer";
 import { formatReadableLabel, capitalizeWords, capitalizeFirst } from "@/lib/utils";
 
 type Person = { firstName: string | null; lastName: string | null } | null;
@@ -146,6 +151,7 @@ type Data = {
     locationAddress: string | null;
     locationLat: number | null;
     locationLng: number | null;
+    attachments?: JobAttachmentItem[];
   } | null;
   professional: Person;
   client: Person;
@@ -435,7 +441,8 @@ export default function SharedProjectTrackingPage() {
     const nextRelative = `${url.pathname}${url.search}${url.hash}`;
     const currentRelative = `${window.location.pathname}${window.location.search}${window.location.hash}`;
     if (nextRelative !== currentRelative) {
-      window.history.replaceState(null, "", nextRelative);
+      window.history.pushState(null, "", nextRelative);
+      recordNavigationVisit(nextRelative);
     }
   }, []);
 
@@ -2511,6 +2518,13 @@ export default function SharedProjectTrackingPage() {
                 </p>
               </section>
             )}
+
+            <JobAttachmentsViewer
+              attachments={data.job?.attachments ?? []}
+              canDownload
+              alwaysShow={false}
+              title="Job Brief Documents & Previews"
+            />
 
             {isClient && data.project.status !== "COMPLETED" && (
               <section className="relative overflow-hidden rounded-2xl border border-primary/20 bg-gradient-to-br from-primary/5 via-background to-card p-5 sm:p-6 shadow-soft">

@@ -1,8 +1,9 @@
 "use client";
 
-import { Circle, GoogleMap, Marker } from "@react-google-maps/api";
+import { GoogleMap, MarkerF } from "@react-google-maps/api";
 import { useMemo } from "react";
 import { useGoogleMaps } from "@/components/GoogleMapsProvider";
+import { MapRadiusCircle } from "@/components/MapRadiusCircle";
 
 export default function ProfessionalLocationMap({
   point,
@@ -11,6 +12,10 @@ export default function ProfessionalLocationMap({
 }) {
   const { isLoaded, isConfigured, hasError } = useGoogleMaps();
   const center = useMemo(() => ({ lat: point.lat, lng: point.lng }), [point.lat, point.lng]);
+  const circleOptions = useMemo<google.maps.CircleOptions>(
+    () => ({ strokeColor: "#2563eb", fillOpacity: 0.12, clickable: false }),
+    [],
+  );
 
   if (!isConfigured || hasError) {
     return (
@@ -37,12 +42,12 @@ export default function ProfessionalLocationMap({
           zoomControl: false,
         }}
       >
-        <Circle
+        <MapRadiusCircle
           center={center}
-          radius={1200}
-          options={{ strokeColor: "#2563eb", fillOpacity: 0.12 }}
+          radiusMeters={1200}
+          options={circleOptions}
         />
-        <Marker position={center} />
+        <MarkerF position={center} />
       </GoogleMap>
     </div>
   );

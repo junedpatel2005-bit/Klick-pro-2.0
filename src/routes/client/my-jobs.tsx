@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { usePersistedTab } from "@/lib/use-persisted-tab";
+import { replaceNavigationUrl } from "@/lib/navigation-history";
 import { toast } from "sonner";
 import {
   Archive,
@@ -14,6 +15,7 @@ import {
   CircleDollarSign,
   ClipboardList,
   MapPin,
+  Paperclip,
   Pencil,
   Plus,
   Search,
@@ -49,6 +51,7 @@ type Job = {
   createdAt: string;
   jobDate: string | null;
   agreedAmount?: number | null;
+  attachments?: Array<{ id: number }>;
   milestoneStats?: {
     total: number;
     completed: number;
@@ -155,7 +158,10 @@ export default function MyJobs() {
       }
 
       if (isParamPosted || isSessionPosted) {
-        if (isParamPosted) window.history.replaceState(null, "", "/my-jobs");
+        if (isParamPosted) {
+          window.history.replaceState(null, "", "/my-jobs");
+          replaceNavigationUrl("/my-jobs");
+        }
         toast.success("Job posted successfully!", {
           description: "Professionals in this category will be notified.",
           duration: 5000,
@@ -396,36 +402,38 @@ export default function MyJobs() {
       </section>
 
       <section className="mt-8">
-        <div className="flex flex-col justify-between gap-4 border-b border-border pb-5 sm:flex-row sm:items-center">
-          <div>
-            <h2 className="font-display text-lg font-bold tracking-tight text-foreground">Manage projects</h2>
-            <p className="mt-1 text-sm text-muted-foreground">
-              {loading
-                ? "Loading projects…"
-                : `${visible.length} ${visible.length === 1 ? "project" : "projects"} shown`}
-            </p>
-          </div>
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div className="relative flex-1 max-w-md">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                value={searchQuery}
-                onChange={(e) => {
-                  setSearchQuery(e.target.value);
-                  setCurrentPage(1);
-                }}
-                placeholder="Search your jobs by title, category, or city..."
-                className="pl-9"
-              />
+        <div className="space-y-4 border-b border-border pb-5">
+          <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+            <div className="shrink-0">
+              <h2 className="font-display text-lg font-bold tracking-tight text-foreground">
+                Manage projects
+              </h2>
+              <p className="mt-0.5 text-sm text-muted-foreground">
+                {loading
+                  ? "Loading projects…"
+                  : `${visible.length} ${visible.length === 1 ? "project" : "projects"} shown`}
+              </p>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-col gap-2.5 sm:flex-row sm:items-center md:flex-1 md:justify-end">
+              <div className="relative w-full sm:max-w-sm">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  value={searchQuery}
+                  onChange={(e) => {
+                    setSearchQuery(e.target.value);
+                    setCurrentPage(1);
+                  }}
+                  placeholder="Search your jobs by title, category, or city..."
+                  className="pl-9"
+                />
+              </div>
               <select
                 value={sortBy}
                 onChange={(e) => {
                   setSortBy(e.target.value as typeof sortBy);
                   setCurrentPage(1);
                 }}
-                className="h-9 rounded-lg border border-input bg-background px-3 text-sm"
+                className="h-10 shrink-0 rounded-lg border border-input bg-background px-3 text-sm"
               >
                 <option value="recent">Sort: Recently updated</option>
                 <option value="newest">Newest created</option>
@@ -434,16 +442,22 @@ export default function MyJobs() {
               </select>
             </div>
           </div>
-          <div className="flex max-w-full gap-1 overflow-x-auto rounded-xl border border-border bg-muted/50 p-1">
+
+          <div className="flex flex-wrap items-center gap-1 rounded-xl border border-border bg-muted/50 p-1 w-full sm:w-fit">
             {filters.map((filter) => (
               <button
                 key={filter.value}
+                type="button"
                 onClick={() => {
                   setStatus(filter.value);
                   setCurrentPage(1);
                 }}
                 aria-label={filter.label}
-                className={`flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-2 text-xs font-semibold transition-all sm:text-sm ${status === filter.value ? "bg-card text-primary shadow-soft" : "text-muted-foreground hover:text-foreground"}`}
+                className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer sm:text-sm ${
+                  status === filter.value
+                    ? "bg-card text-primary shadow-soft"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
               >
                 {filter.label}
               </button>
@@ -514,6 +528,13 @@ export default function MyJobs() {
                               year: "numeric",
                             })}
                           </span>
+                          {(job.attachments?.length ?? 0) > 0 && (
+                            <span className="inline-flex items-center gap-1 rounded-full border border-border/80 bg-muted/40 px-2 py-0.5 text-xs font-medium text-foreground/85">
+                              <Paperclip className="h-3 w-3 text-primary" />
+                              {job.attachments!.length}{" "}
+                              {job.attachments!.length === 1 ? "file" : "files"}
+                            </span>
+                          )}
                         </div>
                         {job.milestoneStats && job.milestoneStats.total > 0 && (
                           <div className="mt-2.5 flex flex-wrap items-center gap-2 text-xs">

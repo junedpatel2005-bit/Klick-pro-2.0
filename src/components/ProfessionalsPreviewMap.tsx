@@ -1,25 +1,42 @@
 "use client";
 
-import { GoogleMap, Marker } from "@react-google-maps/api";
+import { GoogleMap, MarkerF } from "@react-google-maps/api";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import type { ProfessionalDiscoveryResult } from "@/lib/types/professional-discovery";
 import { useGoogleMaps } from "@/components/GoogleMapsProvider";
+import { clampDisplayPointToRadius } from "@/lib/geo-client";
 
 export default function ProfessionalsPreviewMap({
   professionals,
+  userLocation,
+  userRadiusKm,
 }: {
   professionals: ProfessionalDiscoveryResult[];
+  userLocation?: { lat: number; lng: number } | null;
+  userRadiusKm?: number | null;
 }) {
   const { isLoaded, isConfigured, hasError } = useGoogleMaps();
   const pinned = useMemo(
     () =>
       professionals
-        .map((professional) => ({ id: professional.id, point: professional.displayPoint }))
+        .map((professional) => {
+          if (!professional.displayPoint) return null;
+          const point =
+            userLocation && userRadiusKm && userRadiusKm > 0
+              ? clampDisplayPointToRadius(
+                  professional.id,
+                  userLocation,
+                  professional.displayPoint,
+                  userRadiusKm,
+                  professional.approximateDistanceKm,
+                )
+              : professional.displayPoint;
+          return { id: professional.id, point };
+        })
         .filter(
-          (entry): entry is { id: string; point: { lat: number; lng: number } } =>
-            entry.point !== undefined,
+          (entry): entry is { id: string; point: { lat: number; lng: number } } => entry !== null,
         ),
-    [professionals],
+    [professionals, userLocation, userRadiusKm],
   );
   const points = useMemo(() => pinned.map((entry) => entry.point), [pinned]);
   const mapRef = useRef<google.maps.Map | null>(null);
@@ -37,7 +54,7 @@ export default function ProfessionalsPreviewMap({
       }
       const bounds = new google.maps.LatLngBounds();
       points.forEach((p) => bounds.extend(p));
-      map.fitBounds(bounds);
+      map.fitBounds(bounds, 12);
     },
     [points],
   );
@@ -58,7 +75,7 @@ export default function ProfessionalsPreviewMap({
     return <div className="h-full w-full animate-pulse rounded-xl bg-muted" />;
   }
 
-  if (points.length === 0) {
+  if (points.length === 0 && !userLocation) {
     return (
       <div className="pointer-events-none flex h-full w-full items-center justify-center overflow-hidden rounded-xl bg-muted text-sm text-muted-foreground">
         No mapped locations for these professionals.
@@ -74,8 +91,8 @@ export default function ProfessionalsPreviewMap({
           applyView(map);
         }}
         mapContainerStyle={{ width: "100%", height: "100%" }}
-        center={points[0]}
-        zoom={9}
+        center={points[0] ?? userLocation ?? { lat: 19.076, lng: 72.8777 }}
+        zoom={points.length > 0 ? 9 : 11}
         options={{
           disableDefaultUI: true,
           clickableIcons: false,
@@ -84,10 +101,11 @@ export default function ProfessionalsPreviewMap({
           scrollwheel: false,
           disableDoubleClickZoom: true,
           keyboardShortcuts: false,
+          minZoom: 4,
         }}
       >
         {pinned.map((entry) => (
-          <Marker key={entry.id} position={entry.point} />
+          <MarkerF key={entry.id} position={entry.point} />
         ))}
       </GoogleMap>
     </div>

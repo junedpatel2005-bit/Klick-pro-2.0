@@ -4,6 +4,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { fetchCurrentUser } from "@/lib/current-user";
 import { useEffect, useState } from "react";
 import { ArrowLeft } from "lucide-react";
+import { goBackSmart } from "@/lib/navigation-history";
 import { AppHeader } from "@/components/AppHeader";
 import { AppMobileNavigation, AppSidebar, type NavigationItem } from "@/components/AppNavigation";
 import {
@@ -56,21 +57,10 @@ export function AppShell({
       );
 
   const handleBack = () => {
-    if (backHref) {
-      router.push(backHref);
-      return;
-    }
-    if (
-      typeof window !== "undefined" &&
-      window.history.length > 2 &&
-      document.referrer &&
-      !document.referrer.includes("/signup") &&
-      !document.referrer.includes("/login")
-    ) {
-      router.back();
-    } else {
-      router.push(isProfessional ? "/professional/dashboard" : "/dashboard");
-    }
+    goBackSmart(
+      router,
+      backHref ?? (isProfessional ? "/professional/dashboard" : "/dashboard"),
+    );
   };
 
   const items = isProfessional ? professionalItems : clientItems;
@@ -109,7 +99,7 @@ export function AppShell({
           <button
             type="button"
             onClick={handleBack}
-            className="mb-5 inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground"
+            className="mb-5 inline-flex min-h-[40px] items-center gap-1.5 rounded-lg px-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground cursor-pointer"
           >
             <ArrowLeft className="h-4 w-4" />
             Back

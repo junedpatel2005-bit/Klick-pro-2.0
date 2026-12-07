@@ -5,6 +5,7 @@ import { attachLastActorRole } from "@/lib/project-request-actions";
 import { notifyJobPosted } from "@/lib/marketplace-notifications";
 import { emitRealtimeJobPosted } from "@/lib/realtime";
 import { encryptRouteToken, resolveRouteEntityId } from "@/lib/secure-link";
+import { cleanupJobStoredFiles, syncJobAttachments } from "@/lib/job-attachments-sync";
 import { z } from "zod";
 
 const milestoneInput = z.object({
@@ -48,6 +49,7 @@ const bodySchema = z.object({
   locationLat: z.coerce.number().min(-90).max(90).nullable().optional(),
   locationLng: z.coerce.number().min(-180).max(180).nullable().optional(),
   status: z.enum(["OPEN", "CLOSED"]).optional(),
+  attachmentIds: z.array(z.coerce.number().int().positive()).max(10).optional(),
   milestones: milestonesInput.optional(),
   mode: z.enum(["draft", "publish"]).optional(),
 });
@@ -158,7 +160,15 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
 
       include: {
         attachments: {
-          select: { id: true, fileName: true, fileType: true, fileSize: true, previewUrl: true },
+          select: {
+            id: true,
+            storedFileId: true,
+            fileName: true,
+            fileType: true,
+            fileSize: true,
+            previewUrl: true,
+          },
+          orderBy: { createdAt: "asc" },
         },
         milestones: {
           orderBy: { sortOrder: "asc" },
@@ -404,10 +414,25 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       }
     }
 
+    if (parsed.data.attachmentIds !== undefined) {
+      await syncJobAttachments(id, userId, parsed.data.attachmentIds);
+    }
+
     const job = await db.clientJob.update({
       where: { id },
       data: updateData,
       include: {
+        attachments: {
+          select: {
+            id: true,
+            storedFileId: true,
+            fileName: true,
+            fileType: true,
+            fileSize: true,
+            previewUrl: true,
+          },
+          orderBy: { createdAt: "asc" },
+        },
         milestones: {
           orderBy: { sortOrder: "asc" },
         },
@@ -441,6 +466,7 @@ export async function DELETE(
     if (!job) return NextResponse.json({ error: "Not found." }, { status: 404 });
     if (job.status !== "DRAFT")
       return NextResponse.json({ error: "Only drafts can be deleted." }, { status: 409 });
+    await cleanupJobStoredFiles(id);
     await db.clientJob.delete({ where: { id } });
     return NextResponse.json({ ok: true });
   } catch (error) {

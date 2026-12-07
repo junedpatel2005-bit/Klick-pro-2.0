@@ -337,16 +337,19 @@ model SavedProfessional {
 }
 
 model ClientJobAttachment {
-  id         Int       @id @default(autoincrement())
-  jobId      Int       @map("job_id")
-  fileName   String    @map("file_name")
-  fileType   String?   @map("file_type")
-  fileSize   Int?      @map("file_size")
-  previewUrl String?   @map("preview_url")
-  createdAt  DateTime  @default(now()) @map("created_at")
-  job        ClientJob @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  id           Int         @id @default(autoincrement())
+  jobId        Int         @map("job_id")
+  storedFileId Int?        @map("stored_file_id")
+  fileName     String      @map("file_name")
+  fileType     String?     @map("file_type")
+  fileSize     Int?        @map("file_size")
+  previewUrl   String?     @map("preview_url")
+  createdAt    DateTime    @default(now()) @map("created_at")
+  job          ClientJob   @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  storedFile   StoredFile? @relation(fields: [storedFileId], references: [id], onDelete: SetNull)
 
   @@index([jobId])
+  @@index([storedFileId])
   @@map("client_job_attachments")
 }
 
@@ -968,15 +971,16 @@ model PersonaWebhookEvent {
 }
 
 model StoredFile {
-  id         Int      @id @default(autoincrement())
-  ownerId    Int      @map("owner_id")
-  purpose    String
-  fileName   String   @map("file_name")
-  mimeType   String   @map("mime_type")
-  sizeBytes  Int      @map("size_bytes")
-  storageKey String   @unique @map("storage_key")
-  isPublic   Boolean  @default(false) @map("is_public")
-  createdAt  DateTime @default(now()) @map("created_at")
+  id             Int                   @id @default(autoincrement())
+  ownerId        Int                   @map("owner_id")
+  purpose        String
+  fileName       String                @map("file_name")
+  mimeType       String                @map("mime_type")
+  sizeBytes      Int                   @map("size_bytes")
+  storageKey     String                @unique @map("storage_key")
+  isPublic       Boolean               @default(false) @map("is_public")
+  createdAt      DateTime              @default(now()) @map("created_at")
+  jobAttachments ClientJobAttachment[]
 
   @@index([ownerId])
   @@map("stored_files")

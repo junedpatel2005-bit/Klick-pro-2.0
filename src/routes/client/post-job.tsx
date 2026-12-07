@@ -20,6 +20,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { AddressMapPicker } from "@/components/AddressMapPicker";
+import { JobDocumentsUploader } from "@/components/client/JobDocumentsUploader";
 import { PageActionLoading } from "@/components/PageActionLoading";
 import { ServiceTypeDropdown } from "@/components/ServiceTypeDropdown";
 import { Button } from "@/components/ui/button";
@@ -152,6 +153,7 @@ export default function PostJob() {
     });
   };
   const [workPaceHours, setWorkPaceHours] = useState<number>(8);
+  const [filesUploading, setFilesUploading] = useState(false);
   const calculatedDays = useMemo(
     () => calculateDaysFromHours(Number(form.totalJobHours), workPaceHours),
     [form.totalJobHours, workPaceHours],
@@ -345,6 +347,7 @@ export default function PostJob() {
           setForm({
             ...draftForm,
             jobDate: draftForm.jobDate || today,
+            attachments: Array.isArray(draftForm.attachments) ? draftForm.attachments : [],
             milestones: Array.isArray(draftForm.milestones) ? draftForm.milestones : [],
           });
           setPostingTiming(draftForm.jobDate && draftForm.jobDate > today ? "SCHEDULED" : "TODAY");
@@ -409,6 +412,32 @@ export default function PostJob() {
             locationDistrict: job.locationDistrict ?? "",
             locationLat: job.locationLat,
             locationLng: job.locationLng,
+            attachments: Array.isArray(job.attachments)
+              ? job.attachments
+                  .filter(
+                    (att: { storedFileId?: number | null; fileName?: string | null }) =>
+                      Boolean(att.fileName) && typeof att.storedFileId === "number",
+                  )
+                  .map(
+                    (att: {
+                      id?: number;
+                      storedFileId: number;
+                      fileName: string;
+                      fileType?: string | null;
+                      fileSize?: number | null;
+                      previewUrl?: string | null;
+                    }) => ({
+                      id: att.id,
+                      storedFileId: att.storedFileId,
+                      fileName: att.fileName,
+                      fileType: att.fileType ?? null,
+                      fileSize: att.fileSize ?? null,
+                      previewUrl:
+                        att.previewUrl ?? `/api/marketplace/job-files/${att.storedFileId}`,
+                      isDraftUpload: false,
+                    }),
+                  )
+              : [],
             milestones: Array.isArray(job.milestones)
               ? job.milestones.map(
                   (m: {
@@ -888,6 +917,11 @@ export default function PostJob() {
                 placeholder="Tell professionals what needs to be done..."
               />
             </Field>
+            <JobDocumentsUploader
+              attachments={form.attachments}
+              onChange={(next) => update("attachments", next)}
+              onUploadingChange={setFilesUploading}
+            />
           </div>
         )}
         {step === 1 && (
@@ -1580,6 +1614,15 @@ export default function PostJob() {
               onEdit={() => setStep(0)}
             />
             <Review
+              label="Documents & media"
+              value={
+                form.attachments.length > 0
+                  ? form.attachments.map((att) => att.fileName).join("\n")
+                  : "None attached"
+              }
+              onEdit={() => setStep(0)}
+            />
+            <Review
               label="Budget"
               value={
                 form.timingType === "HOURLY"
@@ -1673,14 +1716,15 @@ export default function PostJob() {
             <Button
               type="button"
               variant="outline"
-              disabled={saving}
+              disabled={saving || filesUploading}
               onClick={() => void save("draft")}
             >
-              {saving ? "Saving..." : "Save draft"}
+              {saving ? "Saving..." : filesUploading ? "Uploading files..." : "Save draft"}
             </Button>
             {step < 5 ? (
               <Button
                 type="button"
+                disabled={filesUploading}
                 onClick={() => {
                   if (clientCheck()) {
                     setStep(step + 1);
@@ -1688,10 +1732,14 @@ export default function PostJob() {
                   }
                 }}
               >
-                Continue
+                {filesUploading ? "Uploading..." : "Continue"}
               </Button>
             ) : (
-              <Button type="button" disabled={saving} onClick={() => void save("publish")}>
+              <Button
+                type="button"
+                disabled={saving || filesUploading}
+                onClick={() => void save("publish")}
+              >
                 {saving ? "Posting..." : "Post job"}
               </Button>
             )}

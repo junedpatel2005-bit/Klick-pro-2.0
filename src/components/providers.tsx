@@ -4,6 +4,7 @@ import { useState } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/sonner";
 import { GoogleMapsProvider } from "@/components/GoogleMapsProvider";
+import { NavigationHistoryTracker } from "@/components/NavigationHistoryTracker";
 import { NavigationProgressBar } from "@/components/NavigationProgressBar";
 
 // RealtimeNotifications is intentionally NOT mounted here: it belongs to the
@@ -25,6 +26,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
   return (
     <QueryClientProvider client={queryClient}>
       <GoogleMapsProvider>
+        <NavigationHistoryTracker />
         <NavigationProgressBar />
         {children}
         <Toaster

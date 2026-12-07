@@ -1,8 +1,8 @@
 "use client";
 
 import React, { useState, useEffect, useMemo } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { goBackSmart } from "@/lib/navigation-history";
 import {
   ArrowLeft,
   Mail,
@@ -236,7 +236,7 @@ export function AdminTemplateEditorStudio({ templateKey }: Props) {
           <h2 className="text-lg font-semibold">Template Not Found</h2>
         </div>
         <p className="text-sm text-red-700">{error || "Could not locate this email template."}</p>
-        <Button variant="outline" onClick={() => router.push("/admin/templates")}>
+        <Button variant="outline" onClick={() => goBackSmart(router, "/admin/templates")}>
           <ArrowLeft className="mr-2 h-4 w-4" />
           Back to Template Library
         </Button>
@@ -250,13 +250,14 @@ export function AdminTemplateEditorStudio({ templateKey }: Props) {
       <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between border-b border-slate-200/80 pb-4">
         {/* Left: Back Button & Title */}
         <div className="flex items-center gap-3.5 min-w-0">
-          <Link
-            href="/admin/templates"
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 hover:text-indigo-600 hover:border-indigo-200 transition shadow-2xs"
-            title="Back to Template Library"
+          <button
+            type="button"
+            onClick={() => goBackSmart(router, "/admin/templates")}
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 hover:text-indigo-600 hover:border-indigo-200 transition shadow-2xs cursor-pointer"
+            title="Back"
           >
             <ArrowLeft className="h-5 w-5" />
-          </Link>
+          </button>
 
           <div className="min-w-0">
             <div className="flex items-center gap-2.5 flex-wrap">

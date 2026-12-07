@@ -33,6 +33,10 @@ import {
   ChevronDown,
   ChevronUp,
   Loader2,
+  Clock,
+  Calendar,
+  ArrowRight,
+  Paperclip,
 } from "lucide-react";
 import { PageActionLoading } from "@/components/PageActionLoading";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -43,6 +47,7 @@ import { getAllStates, getDistrictsByState } from "@/lib/india-locations";
 import { getCityCoordinates } from "@/lib/city-coordinates";
 import { capitalizeWords, capitalizeFirst, formatReadableLabel } from "@/lib/utils";
 import { ServiceTypeDropdown } from "@/components/ServiceTypeDropdown";
+import { CityAutocompleteInput } from "@/components/CityAutocompleteInput";
 import { PaginationControl } from "@/components/ui/pagination-control";
 
 const ProfessionalJobsMap = dynamic(() => import("@/components/ProfessionalJobsMap"), {
@@ -121,6 +126,7 @@ type JobListItem = {
   clientVerified: boolean;
   createdAt: string;
   proposalCount: number;
+  attachmentCount?: number;
 };
 
 type RequestItem = {
@@ -191,10 +197,19 @@ function ProfessionalJobsContent() {
   const [proposals, setProposals] = useState<RequestItem[]>([]);
   const [offers, setOffers] = useState<RequestItem[]>([]);
   const [expandedRequestIds, setExpandedRequestIds] = useState<Set<number>>(new Set());
+  const [requestKindTab, setRequestKindTab] = useState<"all" | "proposals" | "offers">("all");
+  const [requestStatusFilter, setRequestStatusFilter] = useState<
+    "ALL" | "ACTION" | "AWAITING" | "ACCEPTED" | "DECLINED"
+  >("ALL");
   const [view, setView] = usePersistedTab<"all" | "saved" | "proposals" | "offers">(
     ["all", "saved", "proposals", "offers"] as const,
     "all",
   );
+  useEffect(() => {
+    if (view === "offers") {
+      setRequestKindTab("offers");
+    }
+  }, [view]);
   const jobs = view === "saved" ? savedJobs : openJobs;
   const savedIds = useMemo(() => new Set(savedJobs.map((job) => job.id)), [savedJobs]);
   const [categories, setCategories] = useState<MarketplaceCategory[]>([]);
@@ -211,6 +226,7 @@ function ProfessionalJobsContent() {
   const [verifiedOnly, setVerifiedOnly] = useState(false);
   const [nearMe, setNearMe] = useState(false);
   const [distanceFromGps, setDistanceFromGps] = useState(false);
+  const [pinDropped, setPinDropped] = useState(false);
   const [userLocation, setUserLocation] = useState<[number, number] | null>(null);
   const [serviceLocation, setServiceLocation] = useState<[number, number] | null>(null);
   const [locating, setLocating] = useState(false);
@@ -309,6 +325,31 @@ function ProfessionalJobsContent() {
 
   const [focusedJobId, setFocusedJobId] = useState<number | null>(null);
 
+  function resetRadiusFilter() {
+    setNearMe(false);
+    setDistanceFromGps(false);
+    setPinDropped(false);
+    setUserLocation(null);
+    setLocationError(null);
+    setRadiusKm(DEFAULT_NEAR_ME_RADIUS_KM);
+    setFocusedJobId(null);
+  }
+
+  function handleSelectView(nextView: "all" | "saved" | "proposals" | "offers") {
+    setView(nextView);
+    setFocusedJobId(null);
+    setRequestStatusFilter("ALL");
+    if (nextView === "proposals") {
+      setRequestKindTab("all");
+    } else if (nextView === "offers") {
+      setRequestKindTab("offers");
+    }
+    if (nextView !== "all") {
+      resetRadiusFilter();
+    }
+    setCurrentPage(1);
+  }
+
   function showJobLocation(jobId: number) {
     setSelectedJobId(jobId);
     setFocusedJobId(jobId);
@@ -323,6 +364,8 @@ function ProfessionalJobsContent() {
   }, [showMap, focusedJobId]);
 
   function toggleNearMe(checked: boolean = true) {
+    setFocusedJobId(null);
+    setPinDropped(false);
     setNearMe(checked);
     setLocationError(null);
     if (!checked) {
@@ -375,11 +418,13 @@ function ProfessionalJobsContent() {
   }
 
   function useServiceLocation() {
+    setFocusedJobId(null);
+    setPinDropped(false);
     setLocationError(null);
     const cityCoord = getCityCoordinates(city || district);
     const targetLoc: [number, number] = serviceLocation ?? (cityCoord ? [cityCoord.lat, cityCoord.lng] : [19.076, 72.8777]);
     setUserLocation(targetLoc);
-    setDistanceFromGps(!serviceLocation);
+    setDistanceFromGps(false);
     setNearMe(true);
     setShowMap(true);
     if (serviceLocation) {
@@ -591,10 +636,10 @@ function ProfessionalJobsContent() {
     const budgetCap = maxBudget.trim() ? Number(maxBudget) : null;
 
     const withLiveDistance = jobs.map((job) => {
-      // Preserve accurate server distance when using profile serviceLocation unless user switched to live GPS
+      // Preserve accurate server distance when using profile serviceLocation unless user switched to live GPS or dropped a pin
       if (
         !nearMe ||
-        (!distanceFromGps && job.distanceKm !== null) ||
+        (!distanceFromGps && !pinDropped && job.distanceKm !== null) ||
         !userLocation ||
         job.locationLat === null ||
         job.locationLng === null
@@ -686,6 +731,7 @@ function ProfessionalJobsContent() {
     verifiedOnly,
     nearMe,
     distanceFromGps,
+    pinDropped,
     locating,
     userLocation,
     radiusKm,
@@ -816,33 +862,27 @@ function ProfessionalJobsContent() {
             <h1 className="text-3xl font-bold tracking-tight">
               {view === "saved"
                 ? "Saved jobs"
-                : view === "proposals"
-                  ? "My proposals"
-                  : view === "offers"
-                    ? "Hire requests"
-                    : "Find jobs"}
+                : view === "proposals" || view === "offers"
+                  ? "Proposals & hire requests"
+                  : "Find jobs"}
             </h1>
-            {view === "proposals" ? (
+            {view === "proposals" || view === "offers" ? (
               <p className="mt-1 text-sm text-muted-foreground">
-                {`${proposals.length} proposal${proposals.length === 1 ? "" : "s"} sent`}
-              </p>
-            ) : view === "offers" ? (
-              <p className="mt-1 text-sm text-muted-foreground">
-                {`${offers.length} hire request${offers.length === 1 ? "" : "s"} received`}
+                {`${proposals.length} proposal${proposals.length === 1 ? "" : "s"} sent · ${offers.length} hire request${offers.length === 1 ? "" : "s"} received`}
               </p>
             ) : null}
           </div>
           <div className="flex flex-wrap gap-1 rounded-xl border border-border bg-muted/50 p-1">
             <button
               type="button"
-              onClick={() => setView("all")}
+              onClick={() => handleSelectView("all")}
               className={`rounded-lg px-3 py-2 text-sm font-semibold transition-all ${view === "all" ? "bg-card text-primary shadow-soft" : "text-muted-foreground hover:text-foreground"}`}
             >
               All jobs
             </button>
             <button
               type="button"
-              onClick={() => setView("saved")}
+              onClick={() => handleSelectView("saved")}
               className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-semibold transition-all ${view === "saved" ? "bg-card text-primary shadow-soft" : "text-muted-foreground hover:text-foreground"}`}
             >
               <Heart className="h-3.5 w-3.5" />
@@ -850,294 +890,487 @@ function ProfessionalJobsContent() {
             </button>
             <button
               type="button"
-              onClick={() => setView("proposals")}
-              className={`rounded-lg px-3 py-2 text-sm font-semibold transition-all ${view === "proposals" ? "bg-card text-primary shadow-soft" : "text-muted-foreground hover:text-foreground"}`}
+              onClick={() => handleSelectView("proposals")}
+              className={`rounded-lg px-3 py-2 text-sm font-semibold transition-all ${
+                view === "proposals" || view === "offers"
+                  ? "bg-card text-primary shadow-soft"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
             >
-              My Proposals ({proposals.length})
-            </button>
-            <button
-              type="button"
-              onClick={() => setView("offers")}
-              className={`rounded-lg px-3 py-2 text-sm font-semibold transition-all ${view === "offers" ? "bg-card text-primary shadow-soft" : "text-muted-foreground hover:text-foreground"}`}
-            >
-              Hire Requests ({offers.length})
+              Proposals & Requests ({proposals.length + offers.length})
             </button>
           </div>
         </div>
 
         {view === "proposals" || view === "offers" ? (
-          <div className="space-y-3">
-            {(view === "proposals" ? proposals : offers).map((item) => {
-              const isExpanded = expandedRequestIds.has(item.id);
-              return (
-                <article
-                  key={item.id}
-                  className={`rounded-2xl border bg-card p-4 shadow-soft transition-all ${
-                    item.status === "ACCEPTED"
-                      ? "border-emerald-500/40 bg-emerald-50/10 dark:bg-emerald-950/10"
-                      : item.status === "REJECTED"
-                        ? "border-destructive/30 bg-destructive/5"
-                        : item.lastActorRole === "CLIENT"
-                          ? "border-amber-500/40 bg-amber-50/20 dark:bg-amber-950/10"
-                          : "border-border"
-                  }`}
-                >
-                  <div className="flex flex-col gap-3">
-                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border/60 pb-3">
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <h3 className="truncate text-base font-semibold text-foreground">
-                            {capitalizeWords(item.jobTitle)}
-                          </h3>
-                          <span
-                            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
-                              item.status === "ACCEPTED"
-                                ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300"
-                                : item.status === "REJECTED"
-                                  ? "bg-destructive/10 text-destructive"
-                                  : item.lastActorRole === "CLIENT"
-                                    ? "bg-amber-100 text-amber-800 dark:bg-amber-950/50 dark:text-amber-300"
-                                    : "bg-blue-100 text-blue-800 dark:bg-blue-950/50 dark:text-blue-300"
-                            }`}
-                          >
-                            {item.status === "ACCEPTED" ? (
-                              <>
-                                <Check className="h-3 w-3" /> Accepted · Active Project
-                              </>
-                            ) : item.status === "REJECTED" ? (
-                              <>
-                                <X className="h-3 w-3" /> Declined
-                              </>
-                            ) : item.lastActorRole === "CLIENT" ? (
-                              <>
-                                <ArrowUpDown className="h-3 w-3" /> Action Required · Client
-                                Response
-                              </>
-                            ) : (
-                              "Awaiting Client Decision"
-                            )}
-                          </span>
-                        </div>
-                        <p className="mt-1 text-xs text-muted-foreground">
-                          {view === "proposals"
-                            ? `Submitted to ${capitalizeWords(item.clientName)}`
-                            : `Direct Hire from ${capitalizeWords(item.clientName)}`}
-                        </p>
-                      </div>
+          (() => {
+            type TaggedRequest = RequestItem & { kind: "proposal" | "offer" };
+            const allTagged: TaggedRequest[] = [
+              ...proposals.map((item) => ({ ...item, kind: "proposal" as const })),
+              ...offers.map((item) => ({ ...item, kind: "offer" as const })),
+            ].sort(
+              (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
+            );
+            const activeItems: TaggedRequest[] =
+              requestKindTab === "proposals"
+                ? proposals.map((item) => ({ ...item, kind: "proposal" as const }))
+                : requestKindTab === "offers"
+                  ? offers.map((item) => ({ ...item, kind: "offer" as const }))
+                  : allTagged;
 
-                      {/* Pricing badge */}
-                      <div className="text-right">
-                        {item.hourlyRate && item.totalJobHours ? (
-                          <div>
-                            <div className="text-xs font-semibold text-foreground">
-                              ₹{item.hourlyRate.toLocaleString("en-IN")}/hr × {item.totalJobHours}{" "}
-                              hrs
-                            </div>
-                            <div className="text-xs font-bold text-primary">
-                              Total: ₹{item.bidAmount.toLocaleString("en-IN")}
-                            </div>
-                          </div>
-                        ) : (
-                          <div className="text-sm font-bold text-foreground">
-                            ₹{item.bidAmount.toLocaleString("en-IN")}{" "}
-                            <span className="text-[10px] font-normal text-muted-foreground">
-                              (Fixed)
-                            </span>
-                          </div>
-                        )}
-                        <div className="text-[11px] text-muted-foreground">
-                          Timeline: {item.duration || "Standard"}
-                        </div>
-                      </div>
-                    </div>
+            const statusCounts = {
+              ALL: activeItems.length,
+              ACTION: activeItems.filter(
+                (item) => item.status === "PENDING" && item.lastActorRole === "CLIENT",
+              ).length,
+              AWAITING: activeItems.filter(
+                (item) => item.status === "PENDING" && item.lastActorRole !== "CLIENT",
+              ).length,
+              ACCEPTED: activeItems.filter((item) => item.status === "ACCEPTED").length,
+              DECLINED: activeItems.filter((item) => item.status === "REJECTED").length,
+            };
+            const visibleItems = activeItems.filter((item) => {
+              if (requestStatusFilter === "ALL") return true;
+              if (requestStatusFilter === "ACTION") {
+                return item.status === "PENDING" && item.lastActorRole === "CLIENT";
+              }
+              if (requestStatusFilter === "AWAITING") {
+                return item.status === "PENDING" && item.lastActorRole !== "CLIENT";
+              }
+              if (requestStatusFilter === "ACCEPTED") return item.status === "ACCEPTED";
+              return item.status === "REJECTED";
+            });
+            const kindTabs: Array<{
+              key: "all" | "proposals" | "offers";
+              label: string;
+              count: number;
+            }> = [
+              { key: "all", label: "All", count: allTagged.length },
+              { key: "proposals", label: "My Proposals", count: proposals.length },
+              { key: "offers", label: "Hire Requests", count: offers.length },
+            ];
+            const filterTabs: Array<{
+              key: "ALL" | "ACTION" | "AWAITING" | "ACCEPTED" | "DECLINED";
+              label: string;
+              count: number;
+            }> = [
+              { key: "ALL", label: "All statuses", count: statusCounts.ALL },
+              ...(statusCounts.ACTION > 0
+                ? [{ key: "ACTION" as const, label: "Action Required", count: statusCounts.ACTION }]
+                : []),
+              { key: "AWAITING", label: "Awaiting", count: statusCounts.AWAITING },
+              { key: "ACCEPTED", label: "Accepted", count: statusCounts.ACCEPTED },
+              ...(statusCounts.DECLINED > 0
+                ? [{ key: "DECLINED" as const, label: "Declined", count: statusCounts.DECLINED }]
+                : []),
+            ];
 
-                    {/* Pitch / Cover Letter */}
-                    {item.coverLetter && (
-                      <div className="rounded-xl border border-border/70 bg-background/60 p-3 text-xs">
-                        <div className="flex items-center justify-between">
-                          <span className="font-semibold uppercase tracking-wider text-[10px] text-muted-foreground">
-                            {item.lastActorRole === "CLIENT" && item.status === "PENDING"
-                              ? "Client Note"
-                              : "Proposal Pitch"}
-                          </span>
-                          {item.coverLetter.length > 120 && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setExpandedRequestIds((prev) => {
-                                  const next = new Set(prev);
-                                  if (next.has(item.id)) next.delete(item.id);
-                                  else next.add(item.id);
-                                  return next;
-                                });
-                              }}
-                              className="text-[11px] font-medium text-primary hover:underline flex items-center gap-0.5"
-                            >
-                              {isExpanded ? (
-                                <>
-                                  Less <ChevronUp className="h-3 w-3" />
-                                </>
-                              ) : (
-                                <>
-                                  More <ChevronDown className="h-3 w-3" />
-                                </>
-                              )}
-                            </button>
-                          )}
-                        </div>
-                        <p
-                          className={`mt-1 text-xs text-foreground whitespace-pre-wrap ${
-                            !isExpanded && item.coverLetter.length > 120 ? "line-clamp-2" : ""
+            return (
+              <div className="space-y-3.5">
+                <div className="flex flex-col gap-2.5 rounded-2xl border border-border/75 bg-card px-3.5 py-2.5 shadow-xs sm:flex-row sm:items-center sm:justify-between">
+                  {/* Primary Category Tabs: All / My Proposals / Hire Requests */}
+                  <div className="inline-flex flex-wrap items-center gap-1 rounded-xl bg-muted/60 p-1">
+                    {kindTabs.map((tab) => {
+                      const active = requestKindTab === tab.key;
+                      return (
+                        <button
+                          key={tab.key}
+                          type="button"
+                          onClick={() => {
+                            setRequestKindTab(tab.key);
+                            setRequestStatusFilter("ALL");
+                            if (view === "offers" && tab.key !== "offers") {
+                              setView("proposals");
+                            } else if (tab.key === "offers") {
+                              setView("offers");
+                            }
+                          }}
+                          className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-all cursor-pointer ${
+                            active
+                              ? "bg-card text-primary shadow-xs"
+                              : "text-muted-foreground hover:text-foreground"
                           }`}
                         >
-                          {capitalizeFirst(item.coverLetter)}
-                        </p>
-                      </div>
-                    )}
+                          <span>{tab.label}</span>
+                          <span
+                            className={`rounded-full px-1.5 py-0.5 text-[10px] leading-none tabular-nums ${
+                              active ? "bg-primary/10 text-primary" : "bg-background/80 text-muted-foreground"
+                            }`}
+                          >
+                            {tab.count}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
 
-                    {/* The 4 Action Buttons + View Job */}
-                    <div className="flex flex-wrap items-center gap-2 pt-1">
-                      {/* Button 1: Accept */}
-                      {item.status === "PENDING" && item.lastActorRole === "CLIENT" ? (
-                        <Button
-                          size="sm"
-                          className="bg-emerald-600 hover:bg-emerald-700 text-white font-medium shadow-sm h-8 px-3 text-xs"
-                          disabled={offerBusyId === item.id}
-                          onClick={() => void respondToOffer(item, "accept")}
-                        >
-                          <Check className="h-3.5 w-3.5 mr-1" />
-                          {offerBusyId === item.id ? "Working…" : "Accept"}
-                        </Button>
-                      ) : item.status === "ACCEPTED" ? (
-                        <Button
-                          size="sm"
-                          disabled
-                          variant="outline"
-                          className="border-emerald-500/30 text-emerald-600 bg-emerald-500/10 h-8 px-3 text-xs"
-                        >
-                          <Check className="h-3.5 w-3.5 mr-1" /> Accepted
-                        </Button>
-                      ) : (
-                        <Button
-                          size="sm"
-                          disabled
-                          variant="outline"
-                          className="text-muted-foreground opacity-50 h-8 px-3 text-xs"
-                        >
-                          <Check className="h-3.5 w-3.5 mr-1" /> Accept
-                        </Button>
-                      )}
+                  {/* Compact Status Filter Pills + Count */}
+                  {activeItems.length > 0 && (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {filterTabs.map((tab) => {
+                        const active = requestStatusFilter === tab.key;
+                        return (
+                          <button
+                            key={tab.key}
+                            type="button"
+                            onClick={() => setRequestStatusFilter(tab.key)}
+                            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold transition-all cursor-pointer ${
+                              active
+                                ? "bg-primary text-primary-foreground shadow-xs"
+                                : "bg-muted/60 text-muted-foreground hover:bg-muted hover:text-foreground"
+                            }`}
+                          >
+                            <span>{tab.label}</span>
+                            <span
+                              className={`tabular-nums ${
+                                active ? "text-primary-foreground/90" : "text-foreground/70"
+                              }`}
+                            >
+                              {tab.count}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
 
-                      {/* Button 2: Reject / Decline */}
-                      {item.status === "PENDING" && item.lastActorRole === "CLIENT" ? (
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          className="text-destructive border-destructive/30 hover:bg-destructive/10 h-8 px-3 text-xs"
-                          disabled={offerBusyId === item.id}
-                          onClick={() => void respondToOffer(item, "reject")}
-                        >
-                          <X className="h-3.5 w-3.5 mr-1" /> Decline
-                        </Button>
-                      ) : item.status === "REJECTED" ? (
-                        <Button
-                          size="sm"
-                          disabled
-                          variant="outline"
-                          className="text-destructive/60 border-destructive/20 h-8 px-3 text-xs"
-                        >
-                          <X className="h-3.5 w-3.5 mr-1" /> Declined
-                        </Button>
-                      ) : (
-                        <Button
-                          size="sm"
-                          disabled
-                          variant="outline"
-                          className="text-muted-foreground opacity-50 h-8 px-3 text-xs"
-                        >
-                          <X className="h-3.5 w-3.5 mr-1" /> Decline
-                        </Button>
-                      )}
+                <div className="grid gap-3 md:grid-cols-2">
+                  {visibleItems.map((item) => {
+                    const isExpanded = expandedRequestIds.has(item.id);
+                    const isAccepted = item.status === "ACCEPTED";
+                    const isRejected = item.status === "REJECTED";
+                    const needsAction = item.status === "PENDING" && item.lastActorRole === "CLIENT";
+                    const formattedClient = capitalizeWords(item.clientName || "Client");
+                    const clientInitial = formattedClient.charAt(0).toUpperCase() || "C";
+                    const createdLabel = item.createdAt
+                      ? new Date(item.createdAt).toLocaleDateString("en-IN", {
+                          day: "numeric",
+                          month: "short",
+                        })
+                      : "";
 
-                      {/* Button 3: Negotiate */}
-                      {item.status === "PENDING" && item.lastActorRole === "CLIENT" ? (
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          className="hover:bg-muted font-medium h-8 px-3 text-xs"
-                          disabled={offerBusyId === item.id}
-                          onClick={() => openNegotiate(item)}
-                        >
-                          <ArrowUpDown className="h-3.5 w-3.5 mr-1" /> Counter
-                        </Button>
-                      ) : item.status === "PENDING" && item.lastActorRole === "PROFESSIONAL" ? (
-                        <Button
-                          asChild
-                          variant="outline"
-                          size="sm"
-                          className="hover:bg-muted font-medium h-8 px-3 text-xs"
-                        >
-                          <Link href={`/professional/job/${item.jobToken ?? item.jobId}`}>
-                            <ArrowUpDown className="h-3.5 w-3.5 mr-1" /> Modify
-                          </Link>
-                        </Button>
-                      ) : (
-                        <Button
-                          size="sm"
-                          disabled
-                          variant="outline"
-                          className="text-muted-foreground opacity-50 h-8 px-3 text-xs"
-                        >
-                          <ArrowUpDown className="h-3.5 w-3.5 mr-1" /> Negotiate
-                        </Button>
-                      )}
+                    const topAccentClass = isAccepted
+                      ? "bg-emerald-500"
+                      : isRejected
+                        ? "bg-destructive/60"
+                        : needsAction
+                          ? "bg-amber-500"
+                          : "bg-primary";
 
-                      {/* Button 4: Work */}
-                      {item.status === "ACCEPTED" && item.projectId ? (
-                        <Button
-                          size="sm"
-                          asChild
-                          className="bg-primary hover:bg-primary/90 text-primary-foreground font-medium shadow-sm h-8 px-3 text-xs"
-                        >
-                          <Link href={`/project/${item.projectToken ?? item.projectId}/tracking`}>
-                            <Briefcase className="h-3.5 w-3.5 mr-1" /> Work{" "}
-                            <ExternalLink className="h-3 w-3 ml-1 opacity-70" />
-                          </Link>
-                        </Button>
-                      ) : (
-                        <Button
-                          size="sm"
-                          disabled
-                          variant="outline"
-                          className="text-muted-foreground opacity-50 cursor-not-allowed h-8 px-3 text-xs"
-                          title="Work begins after acceptance"
-                        >
-                          <Briefcase className="h-3.5 w-3.5 mr-1" /> Work
-                        </Button>
-                      )}
+                    const cardBorderClass = isAccepted
+                      ? "border-emerald-500/35 hover:border-emerald-500/60"
+                      : isRejected
+                        ? "border-border/70 opacity-90"
+                        : needsAction
+                          ? "border-amber-500/45 hover:border-amber-500/75"
+                          : "border-border/80 hover:border-primary/40";
 
-                      {/* View Job Link */}
+                    const statusBadgeClass = isAccepted
+                      ? "border-emerald-500/25 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+                      : isRejected
+                        ? "border-destructive/20 bg-destructive/10 text-destructive"
+                        : needsAction
+                          ? "border-amber-500/30 bg-amber-500/10 text-amber-800 dark:text-amber-300"
+                          : "border-primary/20 bg-primary/10 text-primary";
+
+                    return (
+                      <article
+                        key={`${item.kind}-${item.id}`}
+                        className={`group flex h-full flex-col justify-between overflow-hidden rounded-xl border bg-card shadow-xs transition-all hover:shadow-md ${cardBorderClass}`}
+                      >
+                        <div className={`h-0.5 w-full ${topAccentClass}`} />
+
+                        <div className="flex flex-1 flex-col justify-between gap-2.5 p-3.5 sm:p-4">
+                          <div className="space-y-2">
+                            {/* Top Row: Status + Source tag + Inline Price */}
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span
+                                  className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold ${statusBadgeClass}`}
+                                >
+                                  <span
+                                    className={`h-1.5 w-1.5 rounded-full ${
+                                      isAccepted
+                                        ? "bg-emerald-500"
+                                        : isRejected
+                                          ? "bg-destructive"
+                                          : needsAction
+                                            ? "bg-amber-500 animate-pulse"
+                                            : "bg-primary"
+                                    }`}
+                                  />
+                                  {isAccepted
+                                    ? "Accepted"
+                                    : isRejected
+                                      ? "Declined"
+                                      : needsAction
+                                        ? "Action Required"
+                                        : "Awaiting Client"}
+                                </span>
+                                {requestKindTab === "all" && (
+                                  <span className="rounded-md border border-border/70 bg-muted/50 px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
+                                    {item.kind === "offer" ? "Hire Request" : "Proposal"}
+                                  </span>
+                                )}
+                              </div>
+
+                              <div className="text-right shrink-0">
+                                {item.hourlyRate && item.totalJobHours ? (
+                                  <div className="flex items-baseline justify-end gap-1.5">
+                                    <span className="font-display text-sm font-bold text-foreground tabular-nums">
+                                      ₹{item.bidAmount.toLocaleString("en-IN")}
+                                    </span>
+                                    <span className="text-[11px] text-muted-foreground tabular-nums">
+                                      (₹{item.hourlyRate.toLocaleString("en-IN")}/hr)
+                                    </span>
+                                  </div>
+                                ) : (
+                                  <div className="flex items-baseline justify-end gap-1">
+                                    <span className="font-display text-sm font-bold text-foreground tabular-nums">
+                                      ₹{item.bidAmount.toLocaleString("en-IN")}
+                                    </span>
+                                    <span className="text-[10px] font-medium text-muted-foreground">
+                                      Fixed
+                                    </span>
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+
+                            {/* Title + Compact Meta Line */}
+                            <div>
+                              <h3 className="line-clamp-1 font-display text-sm sm:text-[15px] font-semibold leading-snug text-foreground transition-colors group-hover:text-primary">
+                                {capitalizeWords(item.jobTitle)}
+                              </h3>
+                              <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-muted-foreground">
+                                <span className="inline-flex items-center gap-1.5">
+                                  <span className="grid h-4 w-4 shrink-0 place-items-center rounded-full bg-primary/10 text-[9px] font-bold text-primary">
+                                    {clientInitial}
+                                  </span>
+                                  <span>
+                                    {item.kind === "offer" ? "From " : "To "}
+                                    <span className="font-medium text-foreground/85">
+                                      {formattedClient}
+                                    </span>
+                                  </span>
+                                </span>
+                                <span className="h-1 w-1 rounded-full bg-border" />
+                                <span className="inline-flex items-center gap-1">
+                                  <Clock className="h-3 w-3 opacity-75" />
+                                  {capitalizeFirst(item.duration || "Standard")}
+                                </span>
+                                {createdLabel && (
+                                  <>
+                                    <span className="h-1 w-1 rounded-full bg-border" />
+                                    <span className="inline-flex items-center gap-1">
+                                      <Calendar className="h-3 w-3 opacity-75" />
+                                      {createdLabel}
+                                    </span>
+                                  </>
+                                )}
+                              </div>
+                            </div>
+
+                            {/* Compact Pitch / Client Note */}
+                            {item.coverLetter && (
+                              <div className="flex items-start justify-between gap-2 rounded-lg border-l-2 border-primary/35 bg-muted/35 px-2.5 py-1.5 text-xs">
+                                <p
+                                  className={`leading-relaxed text-foreground/80 whitespace-pre-wrap break-words ${
+                                    !isExpanded && item.coverLetter.length > 85 ? "line-clamp-1" : ""
+                                  }`}
+                                >
+                                  <span className="font-semibold text-muted-foreground mr-1.5">
+                                    {needsAction ? "Note:" : "Pitch:"}
+                                  </span>
+                                  {capitalizeFirst(item.coverLetter)}
+                                </p>
+                                {item.coverLetter.length > 85 && (
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      setExpandedRequestIds((prev) => {
+                                        const next = new Set(prev);
+                                        if (next.has(item.id)) next.delete(item.id);
+                                        else next.add(item.id);
+                                        return next;
+                                      });
+                                    }}
+                                    className="shrink-0 text-[11px] font-semibold text-primary hover:underline cursor-pointer"
+                                  >
+                                    {isExpanded ? "Less" : "More"}
+                                  </button>
+                                )}
+                              </div>
+                            )}
+                          </div>
+
+                          {/* Compact Contextual Action Footer */}
+                          <div className="flex flex-wrap items-center justify-between gap-1.5 border-t border-border/50 pt-2.5">
+                            {needsAction ? (
+                              <>
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <Button
+                                    size="sm"
+                                    className="h-7 bg-emerald-600 px-2.5 text-xs font-semibold text-white shadow-xs hover:bg-emerald-700"
+                                    disabled={offerBusyId === item.id}
+                                    onClick={() => void respondToOffer(item, "accept")}
+                                  >
+                                    <Check className="mr-1 h-3 w-3" />
+                                    {offerBusyId === item.id ? "Working…" : "Accept"}
+                                  </Button>
+                                  <Button
+                                    variant="outline"
+                                    size="sm"
+                                    className="h-7 px-2.5 text-xs font-medium hover:bg-muted"
+                                    disabled={offerBusyId === item.id}
+                                    onClick={() => openNegotiate(item)}
+                                  >
+                                    <ArrowUpDown className="mr-1 h-3 w-3" /> Counter
+                                  </Button>
+                                  <Button
+                                    variant="outline"
+                                    size="sm"
+                                    className="h-7 border-destructive/30 px-2 text-xs text-destructive hover:bg-destructive/10"
+                                    disabled={offerBusyId === item.id}
+                                    onClick={() => void respondToOffer(item, "reject")}
+                                  >
+                                    <X className="mr-1 h-3 w-3" /> Decline
+                                  </Button>
+                                </div>
+                                <Button
+                                  asChild
+                                  variant="ghost"
+                                  size="sm"
+                                  className="ml-auto h-7 px-2 text-xs font-semibold text-muted-foreground hover:text-foreground"
+                                >
+                                  <Link href={`/professional/job/${item.jobToken ?? item.jobId}`}>
+                                    View Job <ArrowRight className="ml-1 h-3 w-3" />
+                                  </Link>
+                                </Button>
+                              </>
+                            ) : isAccepted ? (
+                              <>
+                                {item.projectId ? (
+                                  <Button
+                                    size="sm"
+                                    asChild
+                                    className="h-7 bg-primary px-3 text-xs font-semibold text-primary-foreground shadow-xs hover:bg-primary/90"
+                                  >
+                                    <Link
+                                      href={`/project/${item.projectToken ?? item.projectId}/tracking`}
+                                    >
+                                      <Briefcase className="mr-1 h-3 w-3" />
+                                      Open Workspace
+                                      <ExternalLink className="ml-1 h-2.5 w-2.5 opacity-75" />
+                                    </Link>
+                                  </Button>
+                                ) : (
+                                  <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700 dark:text-emerald-300">
+                                    <Check className="h-3 w-3" /> Accepted · Setting up workspace
+                                  </span>
+                                )}
+                                <Button
+                                  asChild
+                                  variant="outline"
+                                  size="sm"
+                                  className="ml-auto h-7 px-2.5 text-xs font-medium"
+                                >
+                                  <Link href={`/professional/job/${item.jobToken ?? item.jobId}`}>
+                                    View Job <ArrowRight className="ml-1 h-3 w-3" />
+                                  </Link>
+                                </Button>
+                              </>
+                            ) : item.status === "PENDING" ? (
+                              <>
+                                <Button
+                                  asChild
+                                  variant="outline"
+                                  size="sm"
+                                  className="h-7 px-2.5 text-xs font-medium hover:bg-muted"
+                                >
+                                  <Link href={`/professional/job/${item.jobToken ?? item.jobId}`}>
+                                    <ArrowUpDown className="mr-1 h-3 w-3" /> Modify Offer
+                                  </Link>
+                                </Button>
+                                <Button
+                                  asChild
+                                  variant="ghost"
+                                  size="sm"
+                                  className="ml-auto h-7 px-2 text-xs font-semibold text-muted-foreground hover:text-foreground"
+                                >
+                                  <Link href={`/professional/job/${item.jobToken ?? item.jobId}`}>
+                                    View Job <ArrowRight className="ml-1 h-3 w-3" />
+                                  </Link>
+                                </Button>
+                              </>
+                            ) : (
+                              <>
+                                <span className="text-xs font-medium text-muted-foreground">
+                                  Offer closed
+                                </span>
+                                <Button
+                                  asChild
+                                  variant="outline"
+                                  size="sm"
+                                  className="ml-auto h-7 px-2.5 text-xs font-medium"
+                                >
+                                  <Link href={`/professional/job/${item.jobToken ?? item.jobId}`}>
+                                    View Job <ArrowRight className="ml-1 h-3 w-3" />
+                                  </Link>
+                                </Button>
+                              </>
+                            )}
+                          </div>
+                        </div>
+                      </article>
+                    );
+                  })}
+
+                  {activeItems.length === 0 ? (
+                    <div className="md:col-span-2 rounded-2xl border border-dashed border-border bg-card/60 px-6 py-10 text-center">
+                      <p className="font-display text-base font-semibold text-foreground">
+                        {requestKindTab === "offers"
+                          ? "No hire requests yet"
+                          : requestKindTab === "proposals"
+                            ? "No proposals sent yet"
+                            : "No proposals or hire requests yet"}
+                      </p>
+                      <p className="mt-1 text-sm text-muted-foreground">
+                        {requestKindTab === "offers"
+                          ? "Clients will reach out here when they invite you directly to a job."
+                          : "Browse open jobs and submit your first proposal to get started."}
+                      </p>
                       <Button
-                        asChild
+                        type="button"
                         variant="outline"
                         size="sm"
-                        className="ml-auto h-8 px-2.5 text-xs"
+                        className="mt-4"
+                        onClick={() => handleSelectView("all")}
                       >
-                        <Link href={`/professional/job/${item.jobToken ?? item.jobId}`}>View Job</Link>
+                        Browse Open Jobs
                       </Button>
                     </div>
-                  </div>
-                </article>
-              );
-            })}
-            {(view === "proposals" ? proposals : offers).length === 0 && (
-              <div className="rounded-2xl border border-dashed border-border bg-background px-6 py-10 text-center text-sm text-muted-foreground">
-                {view === "proposals"
-                  ? "You haven't sent any proposals yet. Browse open jobs to get started."
-                  : "No clients have invited you to a job yet."}
+                  ) : visibleItems.length === 0 ? (
+                    <div className="md:col-span-2 rounded-2xl border border-dashed border-border bg-card/60 px-6 py-8 text-center">
+                      <p className="text-sm text-muted-foreground">
+                        No items match this status filter.
+                      </p>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="mt-3"
+                        onClick={() => setRequestStatusFilter("ALL")}
+                      >
+                        Show all ({activeItems.length})
+                      </Button>
+                    </div>
+                  ) : null}
+                </div>
               </div>
-            )}
-          </div>
+            );
+          })()
         ) : (
           <div className="grid gap-6 lg:grid-cols-[260px_1fr]">
             <aside className="h-fit rounded-2xl border border-border bg-card p-5 lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto">
@@ -1181,23 +1414,19 @@ function ProfessionalJobsContent() {
                         view === "saved" ? "fill-rose-500 text-rose-500" : "text-rose-500"
                       }`}
                     />
-                    Saved jobs
+                    Saved jobs ({savedJobs.length})
                   </span>
                   <input
                     type="checkbox"
                     checked={view === "saved"}
                     onChange={(event) => {
+                      resetRadiusFilter();
                       setView(event.target.checked ? "saved" : "all");
                       setCurrentPage(1);
                     }}
                     className="h-4 w-4 rounded border-border accent-rose-500"
                   />
                 </label>
-                {savedJobs.length > 0 && (
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    {savedJobs.length} {savedJobs.length === 1 ? "job" : "jobs"} saved in your list
-                  </p>
-                )}
               </div>
 
               <FilterSection title="Service type">
@@ -1283,6 +1512,9 @@ function ProfessionalJobsContent() {
                   onChange={(event) => {
                     setState(event.target.value);
                     setDistrict("");
+                    if (nearMe) {
+                      resetRadiusFilter();
+                    }
                     setCurrentPage(1);
                   }}
                   className="h-10 w-full rounded-xl border border-input bg-background px-3 text-sm"
@@ -1298,6 +1530,9 @@ function ProfessionalJobsContent() {
                   value={district}
                   onChange={(event) => {
                     setDistrict(event.target.value);
+                    if (nearMe) {
+                      resetRadiusFilter();
+                    }
                     setCurrentPage(1);
                   }}
                   disabled={!state}
@@ -1313,14 +1548,16 @@ function ProfessionalJobsContent() {
               </FilterSection>
 
               <FilterSection title="City">
-                <Input
-                  className="rounded-xl text-sm"
+                <CityAutocompleteInput
                   value={city}
-                  onChange={(event) => {
-                    setCity(event.target.value);
+                  stateFilter={state}
+                  onChange={(nextCity) => {
+                    setCity(nextCity);
+                    if (nearMe) {
+                      resetRadiusFilter();
+                    }
                     setCurrentPage(1);
                   }}
-                  placeholder="e.g., Mumbai, Surat, Ahmedabad, Bengaluru"
                 />
               </FilterSection>
 
@@ -1329,22 +1566,34 @@ function ProfessionalJobsContent() {
                   <div className="flex flex-col gap-2">
                     <Button
                       type="button"
-                      variant="outline"
+                      variant={nearMe && userLocation && distanceFromGps && !pinDropped ? "default" : "outline"}
                       size="sm"
-                      className="h-9 w-full justify-center gap-2 rounded-xl text-xs font-medium hover:border-primary/50 hover:bg-primary/5 hover:text-primary transition-all shadow-xs"
+                      className="h-9 w-full justify-center gap-2 rounded-xl text-xs font-medium transition-all shadow-xs"
                       onClick={() => toggleNearMe(true)}
                     >
-                      <LocateFixed className="h-3.5 w-3.5 text-primary" />
+                      <LocateFixed
+                        className={`h-3.5 w-3.5 ${
+                          nearMe && userLocation && distanceFromGps && !pinDropped
+                            ? "text-primary-foreground"
+                            : "text-primary"
+                        }`}
+                      />
                       Current Location
                     </Button>
                     <Button
                       type="button"
-                      variant="outline"
+                      variant={nearMe && userLocation && !distanceFromGps && !pinDropped ? "default" : "outline"}
                       size="sm"
-                      className="h-9 w-full justify-center gap-2 rounded-xl text-xs font-medium hover:border-primary/50 hover:bg-primary/5 hover:text-primary transition-all shadow-xs"
+                      className="h-9 w-full justify-center gap-2 rounded-xl text-xs font-medium transition-all shadow-xs"
                       onClick={useServiceLocation}
                     >
-                      <Home className="h-3.5 w-3.5 text-primary" />
+                      <Home
+                        className={`h-3.5 w-3.5 ${
+                          nearMe && userLocation && !distanceFromGps && !pinDropped
+                            ? "text-primary-foreground"
+                            : "text-primary"
+                        }`}
+                      />
                       Service Location
                     </Button>
                   </div>
@@ -1356,7 +1605,13 @@ function ProfessionalJobsContent() {
                     <div className="flex items-center justify-between text-muted-foreground">
                       <span>Center:</span>
                       <span className="max-w-[140px] truncate font-semibold text-foreground">
-                        {nearMe && userLocation ? "Location Active" : "Pick Location"}
+                        {nearMe && userLocation
+                          ? pinDropped
+                            ? "Dropped Pin"
+                            : distanceFromGps
+                              ? "Current Location (GPS)"
+                              : "Service Location"
+                          : "Pick Location"}
                       </span>
                     </div>
                   </div>
@@ -1394,6 +1649,7 @@ function ProfessionalJobsContent() {
                           value={radiusKm}
                           onChange={(event) => {
                             const val = Number(event.target.value);
+                            setFocusedJobId(null);
                             setRadiusKm(val);
                             setNearMe(true);
                             setShowMap(true);
@@ -1650,9 +1906,18 @@ function ProfessionalJobsContent() {
                       <ProfessionalJobsMap
                         center={mapCenter}
                         jobs={displayedMapJobs}
-                        radiusKm={nearMe ? radiusKm : null}
-                        userLocation={nearMe && userLocation ? userLocation : null}
+                        radiusKm={focusedJob ? null : nearMe ? radiusKm : null}
+                        userLocation={focusedJob ? null : nearMe && userLocation ? userLocation : null}
                         onSelectJob={setSelectedJobId}
+                        onOpenJob={(job) => router.push(`/professional/job/${job.jobToken ?? job.id}`)}
+                        onDropPin={(lat, lng) => {
+                          setFocusedJobId(null);
+                          setPinDropped(true);
+                          setDistanceFromGps(true);
+                          setUserLocation([lat, lng]);
+                          setNearMe(true);
+                          toast.success("Search pin dropped on map");
+                        }}
                       />
                       {nearMe && displayedMapJobs.length === 0 && (
                         <div className="pointer-events-none absolute bottom-4 left-1/2 z-10 -translate-x-1/2 rounded-full bg-card/90 px-4 py-1.5 text-xs font-medium text-muted-foreground shadow-md backdrop-blur border border-border">
@@ -1716,6 +1981,13 @@ function ProfessionalJobsContent() {
                                 <span className="rounded-md border border-border/70 bg-background px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
                                   {pricing.typeBadge}
                                 </span>
+                                {(job.attachmentCount ?? 0) > 0 && (
+                                  <span className="inline-flex items-center gap-1 rounded-md border border-primary/25 bg-primary/5 px-2 py-0.5 text-[11px] font-medium text-primary">
+                                    <Paperclip className="h-3 w-3" />
+                                    {job.attachmentCount}{" "}
+                                    {job.attachmentCount === 1 ? "file" : "files"}
+                                  </span>
+                                )}
                               </div>
 
                               <button

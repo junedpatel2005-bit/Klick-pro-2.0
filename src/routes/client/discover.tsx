@@ -15,6 +15,7 @@ import type { MarketplaceCategory, MarketplaceProfessional } from "@/lib/types/m
 import type { ProfessionalDiscoveryResponse } from "@/lib/types/professional-discovery";
 import { Home, LocateFixed, Map, SlidersHorizontal, Search, Heart, ChevronDown } from "lucide-react";
 import { ServiceTypeDropdown } from "@/components/ServiceTypeDropdown";
+import { CityAutocompleteInput } from "@/components/CityAutocompleteInput";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -84,6 +85,7 @@ function DiscoverContent() {
   const [debouncedDistanceKm, setDebouncedDistanceKm] = useState<number | "">("");
   const [originLat, setOriginLat] = useState<number | null>(null);
   const [originLng, setOriginLng] = useState<number | null>(null);
+  const [locationSource, setLocationSource] = useState<"gps" | "primary" | "city" | "pin" | null>(null);
   const [verifiedOnly, setVerifiedOnly] = useState(false);
   const [showMap, setShowMap] = useState(false);
   const [selectedPoint, setSelectedPoint] = useState<{ lat: number; lng: number } | null>(null);
@@ -184,6 +186,8 @@ function DiscoverContent() {
   }, [results, showSavedOnly, savedIds]);
 
   function requestMyLocation() {
+    setSelectedProfessionalId(null);
+    setSelectedPoint(null);
     setShowMap(true);
     if (!navigator.geolocation) {
       toast.error("Location is not supported in this browser.");
@@ -196,6 +200,7 @@ function DiscoverContent() {
         setDebouncedCity("");
         setOriginLat(position.coords.latitude);
         setOriginLng(position.coords.longitude);
+        setLocationSource("gps");
         setDistanceKm((current) => (current === "" ? 25 : current));
         setShowMap(true);
         setPage(1);
@@ -217,6 +222,7 @@ function DiscoverContent() {
         }
         setOriginLat(fallback.lat);
         setOriginLng(fallback.lng);
+        setLocationSource("city");
         setDistanceKm((current) => (current === "" ? 25 : current));
         setShowMap(true);
         setPage(1);
@@ -232,6 +238,8 @@ function DiscoverContent() {
 
   async function requestPrimaryAddress() {
     try {
+      setSelectedProfessionalId(null);
+      setSelectedPoint(null);
       setShowMap(true);
       toast.info("Looking up your primary address...");
       const profileResponse = await fetch("/api/profile");
@@ -258,6 +266,7 @@ function DiscoverContent() {
       setDebouncedCity("");
       setOriginLat(location.lat);
       setOriginLng(location.lon);
+      setLocationSource("primary");
       setDistanceKm((current) => (current === "" ? 25 : current));
       setShowMap(true);
       setPage(1);
@@ -475,6 +484,8 @@ function DiscoverContent() {
                 setDistanceKm("");
                 setOriginLat(null);
                 setOriginLng(null);
+                setLocationSource(null);
+                userLocationRef.current = null;
                 setShowSavedOnly(false);
                 setVerifiedOnly(false);
                 setPage(1);
@@ -484,29 +495,27 @@ function DiscoverContent() {
             </button>
           </div>
 
-          <div className="mb-5 rounded-xl border border-border bg-background/50 p-3">
-            <label className="flex items-center justify-between text-sm cursor-pointer select-none">
-              <span className="flex items-center gap-2 font-medium">
+          <div className="mb-5 rounded-xl border border-border bg-background/50 px-2.5 py-2.5">
+            <label className="flex items-center justify-between gap-1.5 text-xs font-medium cursor-pointer select-none">
+              <span className="flex min-w-0 items-center gap-1.5 whitespace-nowrap">
                 <Heart
-                  className={`h-4 w-4 ${showSavedOnly ? "fill-rose-500 text-rose-500" : "text-muted-foreground"}`}
+                  className={`h-3.5 w-3.5 shrink-0 ${showSavedOnly ? "fill-rose-500 text-rose-500" : "text-muted-foreground"}`}
                 />
-                Saved professionals
+                <span>Saved professionals ({savedIds.length})</span>
               </span>
               <input
                 type="checkbox"
                 checked={showSavedOnly}
                 onChange={(e) => {
                   setShowSavedOnly(e.target.checked);
+                  setDistanceKm("");
+                  setSelectedProfessionalId(null);
+                  setSelectedPoint(null);
                   setPage(1);
                 }}
-                className="h-4 w-4 rounded border-border accent-rose-500"
+                className="h-4 w-4 shrink-0 rounded border-border accent-rose-500"
               />
             </label>
-            {savedIds.length > 0 && (
-              <p className="mt-1 text-xs text-muted-foreground">
-                {savedIds.length} {savedIds.length === 1 ? "professional" : "professionals"} saved in your favorites
-              </p>
-            )}
           </div>
 
           <FilterSection title="Service type">
@@ -594,6 +603,11 @@ function DiscoverContent() {
                 onChange={(event) => {
                   setState(event.target.value);
                   setDistrict("");
+                  setOriginLat(null);
+                  setOriginLng(null);
+                  setLocationSource(null);
+                  setDistanceKm("");
+                  userLocationRef.current = null;
                   setPage(1);
                 }}
                 className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
@@ -609,6 +623,11 @@ function DiscoverContent() {
                 value={district}
                 onChange={(event) => {
                   setDistrict(event.target.value);
+                  setOriginLat(null);
+                  setOriginLng(null);
+                  setLocationSource(null);
+                  setDistanceKm("");
+                  userLocationRef.current = null;
                   setPage(1);
                 }}
                 disabled={!state}
@@ -625,26 +644,32 @@ function DiscoverContent() {
           </FilterSection>
 
           <FilterSection title="City">
-            <Input
+            <CityAutocompleteInput
               className="text-sm"
               value={city}
-              onChange={(event) => {
-                const val = event.target.value;
+              stateFilter={state}
+              onChange={(val) => {
                 setCity(val);
+                setDistanceKm("");
+                setSelectedProfessionalId(null);
+                setSelectedPoint(null);
                 if (!val.trim()) {
                   setOriginLat(null);
                   setOriginLng(null);
-                  setDistanceKm("");
+                  setLocationSource(null);
                   userLocationRef.current = null;
                 } else {
                   const coords = getCityCoordinates(val);
                   if (coords) {
                     setOriginLat(coords.lat);
                     setOriginLng(coords.lng);
+                    setLocationSource("city");
                     userLocationRef.current = coords;
-                    if (distanceKm === "") {
-                      setDistanceKm(25);
-                    }
+                  } else {
+                    setOriginLat(null);
+                    setOriginLng(null);
+                    setLocationSource(null);
+                    userLocationRef.current = null;
                   }
                 }
                 setPage(1);
@@ -658,22 +683,34 @@ function DiscoverContent() {
               <div className="flex flex-col gap-2">
                 <Button
                   type="button"
-                  variant="outline"
+                  variant={originLat !== null && originLng !== null && locationSource === "gps" ? "default" : "outline"}
                   size="sm"
-                  className="h-9 w-full justify-center gap-2 rounded-xl text-xs font-medium hover:border-primary/50 hover:bg-primary/5 hover:text-primary transition-all shadow-xs"
+                  className="h-9 w-full justify-center gap-2 rounded-xl text-xs font-medium transition-all shadow-xs"
                   onClick={requestMyLocation}
                 >
-                  <LocateFixed className="h-3.5 w-3.5 text-primary" />
+                  <LocateFixed
+                    className={`h-3.5 w-3.5 ${
+                      originLat !== null && originLng !== null && locationSource === "gps"
+                        ? "text-primary-foreground"
+                        : "text-primary"
+                    }`}
+                  />
                   Current Location
                 </Button>
                 <Button
                   type="button"
-                  variant="outline"
+                  variant={originLat !== null && originLng !== null && locationSource === "primary" ? "default" : "outline"}
                   size="sm"
-                  className="h-9 w-full justify-center gap-2 rounded-xl text-xs font-medium hover:border-primary/50 hover:bg-primary/5 hover:text-primary transition-all shadow-xs"
+                  className="h-9 w-full justify-center gap-2 rounded-xl text-xs font-medium transition-all shadow-xs"
                   onClick={() => void requestPrimaryAddress()}
                 >
-                  <Home className="h-3.5 w-3.5 text-primary" />
+                  <Home
+                    className={`h-3.5 w-3.5 ${
+                      originLat !== null && originLng !== null && locationSource === "primary"
+                        ? "text-primary-foreground"
+                        : "text-primary"
+                    }`}
+                  />
                   Primary Address
                 </Button>
               </div>
@@ -684,9 +721,15 @@ function DiscoverContent() {
                   <span>Center:</span>
                   <span className="font-semibold text-foreground truncate max-w-[140px]">
                     {originLat !== null && originLng !== null
-                      ? city.trim()
-                        ? capitalizeWords(city.trim())
-                        : "Location Active"
+                      ? locationSource === "gps"
+                        ? "Current Location (GPS)"
+                        : locationSource === "primary"
+                          ? "Primary Address"
+                          : locationSource === "pin"
+                            ? "Dropped Pin"
+                            : city.trim()
+                              ? capitalizeWords(city.trim())
+                              : "Location Active"
                       : "Pick City or GPS"}
                   </span>
                 </div>
@@ -723,6 +766,8 @@ function DiscoverContent() {
                       max={100}
                       value={distanceKm === "" ? 25 : distanceKm}
                       onChange={(e) => {
+                        setSelectedProfessionalId(null);
+                        setSelectedPoint(null);
                         if (originLat === null || originLng === null) {
                           const fallback = getCityCoordinates(city || district);
                           if (!fallback) {
@@ -731,6 +776,7 @@ function DiscoverContent() {
                           }
                           setOriginLat(fallback.lat);
                           setOriginLng(fallback.lng);
+                          setLocationSource("city");
                           userLocationRef.current = fallback;
                         }
                         setDistanceKm(Number(e.target.value));
@@ -751,7 +797,7 @@ function DiscoverContent() {
                   </div>
                 </div>
 
-                {distanceKm !== "" && (
+                {(distanceKm !== "" || (originLat !== null && originLng !== null)) && (
                   <button
                     type="button"
                     className="pt-1 text-xs text-muted-foreground hover:text-destructive hover:underline"
@@ -759,6 +805,9 @@ function DiscoverContent() {
                       setDistanceKm("");
                       setOriginLat(null);
                       setOriginLng(null);
+                      setLocationSource(null);
+                      setSelectedProfessionalId(null);
+                      setSelectedPoint(null);
                       userLocationRef.current = null;
                       setPage(1);
                     }}
@@ -913,6 +962,9 @@ function DiscoverContent() {
               }`}
               onClick={() => {
                 setShowSavedOnly((prev) => !prev);
+                setDistanceKm("");
+                setSelectedProfessionalId(null);
+                setSelectedPoint(null);
                 setPage(1);
               }}
             >
@@ -980,6 +1032,12 @@ function DiscoverContent() {
                           )
                         : (results?.professionals ?? [])
                     }
+                    userLocation={
+                      originLat !== null && originLng !== null
+                        ? { lat: originLat, lng: originLng }
+                        : null
+                    }
+                    userRadiusKm={distanceKm !== "" ? Number(distanceKm) : null}
                   />
                 </div>
               </div>
@@ -1012,6 +1070,19 @@ function DiscoverContent() {
                   onClearSelected={() => {
                     setSelectedProfessionalId(null);
                     setSelectedPoint(null);
+                  }}
+                  onDropPin={(lat, lng) => {
+                    setSelectedProfessionalId(null);
+                    setSelectedPoint(null);
+                    setCity("");
+                    setDebouncedCity("");
+                    setOriginLat(lat);
+                    setOriginLng(lng);
+                    setLocationSource("pin");
+                    setDistanceKm((current) => (current === "" ? 25 : current));
+                    userLocationRef.current = { lat, lng };
+                    setPage(1);
+                    toast.success("Search pin dropped on map");
                   }}
                 />
               </Suspense>

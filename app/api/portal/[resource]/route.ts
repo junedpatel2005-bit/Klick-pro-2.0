@@ -1019,19 +1019,29 @@ export async function GET(
           ...visibleSavedJobs.map((favorite) => favorite.job.id),
         ]),
       ];
-      const proposalCounts = feedJobIds.length
-        ? await db.projectRequest.groupBy({
-            by: ["jobId"],
-            where: {
-              jobId: { in: feedJobIds },
-              origin: "PROFESSIONAL_PROPOSAL",
-              status: { in: ["PENDING", "ACCEPTED"] },
-            },
-            _count: { _all: true },
-          })
-        : [];
+      const [proposalCounts, attachmentCounts] = feedJobIds.length
+        ? await Promise.all([
+            db.projectRequest.groupBy({
+              by: ["jobId"],
+              where: {
+                jobId: { in: feedJobIds },
+                origin: "PROFESSIONAL_PROPOSAL",
+                status: { in: ["PENDING", "ACCEPTED"] },
+              },
+              _count: { _all: true },
+            }),
+            db.clientJobAttachment.groupBy({
+              by: ["jobId"],
+              where: { jobId: { in: feedJobIds } },
+              _count: { _all: true },
+            }),
+          ])
+        : [[], []];
       const proposalCountMap = new Map(
         proposalCounts.map((entry) => [entry.jobId, entry._count._all]),
+      );
+      const attachmentCountMap = new Map(
+        attachmentCounts.map((entry) => [entry.jobId, entry._count._all]),
       );
 
       // One grouped read instead of an aggregate per completed project.
@@ -1084,6 +1094,7 @@ export async function GET(
               clientVerified: job.user.isVerified ?? false,
               createdAt: job.createdAt.toISOString(),
               proposalCount: proposalCountMap.get(job.id) ?? 0,
+              attachmentCount: attachmentCountMap.get(job.id) ?? 0,
             };
           }),
         savedJobs: visibleSavedJobs
@@ -1124,6 +1135,7 @@ export async function GET(
               clientVerified: favorite.job.user.isVerified ?? false,
               createdAt: favorite.job.createdAt.toISOString(),
               proposalCount: proposalCountMap.get(favorite.job.id) ?? 0,
+              attachmentCount: attachmentCountMap.get(favorite.job.id) ?? 0,
             };
           }),
         proposals: visibleProposals.map((request) => {
@@ -1451,6 +1463,16 @@ export async function GET(
             hourlyRate: true,
             timingType: true,
             paymentMethod: true,
+            attachments: {
+              select: {
+                id: true,
+                fileName: true,
+                fileType: true,
+                fileSize: true,
+                previewUrl: true,
+              },
+              orderBy: { createdAt: "asc" },
+            },
           },
         }),
         db.user.findUnique({

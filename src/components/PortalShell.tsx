@@ -3,9 +3,9 @@
 import { createContext, useContext, useEffect, useState } from "react";
 import { fetchCurrentUser } from "@/lib/current-user";
 import dynamic from "next/dynamic";
-import { usePathname } from "next/navigation";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
+import { goBackSmart } from "@/lib/navigation-history";
 import { AppHeader } from "@/components/AppHeader";
 import { SitewideAnnouncementBanner } from "@/components/SitewideAnnouncementBanner";
 import { ImpersonationModeBanner } from "@/components/ImpersonationModeBanner";
@@ -118,8 +118,10 @@ export function PortalShell({
           {pathname !== "/dashboard" && pathname !== "/professional/dashboard" && (
             <button
               type="button"
-              onClick={() => router.back()}
-              className="mb-5 inline-flex min-h-[40px] items-center gap-1.5 rounded-lg px-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+              onClick={() =>
+                goBackSmart(router, isProfessional ? "/professional/dashboard" : "/dashboard")
+              }
+              className="mb-5 inline-flex min-h-[40px] items-center gap-1.5 rounded-lg px-2 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground cursor-pointer"
             >
               <ArrowLeft className="h-4 w-4" />
               Back

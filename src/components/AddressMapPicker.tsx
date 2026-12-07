@@ -52,7 +52,14 @@ export function AddressMapPicker({
   suppressSearchValue?: string;
 }) {
   const [results, setResults] = useState<Result[]>([]);
-  const [point, setPoint] = useState<[number, number]>([20.5937, 78.9629]);
+  const [point, setPoint] = useState<[number, number]>(
+    coordinates && Number.isFinite(coordinates[0]) && Number.isFinite(coordinates[1])
+      ? coordinates
+      : [20.5937, 78.9629],
+  );
+  const [hasCoordinates, setHasCoordinates] = useState<boolean>(
+    Boolean(coordinates && Number.isFinite(coordinates[0]) && Number.isFinite(coordinates[1])),
+  );
   const [searchStatus, setSearchStatus] = useState("");
   const [pinStatus, setPinStatus] = useState("");
   const [searching, setSearching] = useState(false);
@@ -62,6 +69,7 @@ export function AddressMapPicker({
   // Track the address that was selected by user or resolved from pin to prevent unwanted dropdowns
   const lastSelectedAddressRef = useRef<string>(value);
   const autoHideTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const hasCenteredFromInitialValueRef = useRef(false);
 
   const clearAutoHideTimer = useCallback(() => {
     if (autoHideTimerRef.current) {
@@ -84,8 +92,37 @@ export function AddressMapPicker({
   useEffect(() => {
     if (coordinates && Number.isFinite(coordinates[0]) && Number.isFinite(coordinates[1])) {
       setPoint(coordinates);
+      setHasCoordinates(true);
     }
   }, [coordinates]);
+
+  // When an existing address is pre-filled without coordinates (e.g. Client Profile edit),
+  // silently center the map pin on it once without opening the suggestion dropdown.
+  useEffect(() => {
+    if (
+      hasCenteredFromInitialValueRef.current ||
+      coordinates ||
+      value.trim().length < 5 ||
+      value === suppressSearchValue
+    ) {
+      return;
+    }
+    hasCenteredFromInitialValueRef.current = true;
+    const controller = new AbortController();
+    void fetch(`/api/geocode?q=${encodeURIComponent(value.trim())}`, {
+      signal: controller.signal,
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((d: { results?: Result[] } | null) => {
+        const first = d?.results?.[0];
+        if (first && Number.isFinite(first.lat) && Number.isFinite(first.lon)) {
+          setPoint([first.lat, first.lon]);
+          setHasCoordinates(true);
+        }
+      })
+      .catch(() => undefined);
+    return () => controller.abort();
+  }, [coordinates, value, suppressSearchValue]);
 
   useEffect(() => {
     // If the value matches the address that was just selected, resolved from pin, or picked from saved locations, do NOT search or show dropdown
@@ -151,6 +188,7 @@ export function AddressMapPicker({
       onChange(item.address);
       if (onManualAddressChange) onManualAddressChange(item.address);
       setPoint([item.lat, item.lon]);
+      setHasCoordinates(true);
       onCoordinatesChange?.(item.lat, item.lon);
       const matched = matchIndiaLocation(item.state, item.district);
       onLocationChange?.(matched.state, item.city || item.district || matched.district);
@@ -192,6 +230,7 @@ export function AddressMapPicker({
 
   async function resolve(lat: number, lon: number) {
     setPoint([lat, lon]);
+    setHasCoordinates(true);
     onCoordinatesChange?.(lat, lon);
     setPinStatus("Finding address…");
     try {
@@ -223,7 +262,12 @@ export function AddressMapPicker({
       <div className="flex flex-col gap-3">
         {/* 1. Map comes FIRST */}
         <div className="overflow-hidden rounded-xl border border-border">
-          <GoogleMapView point={point} onPointChange={resolve} radiusKm={radiusKm} />
+          <GoogleMapView
+            point={point}
+            onPointChange={resolve}
+            radiusKm={radiusKm}
+            hasCoordinates={hasCoordinates}
+          />
         </div>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="text-xs text-muted-foreground">
@@ -339,7 +383,12 @@ export function AddressMapPicker({
   return (
     <div className="flex flex-col gap-3">
       <div className="order-2">
-        <GoogleMapView point={point} onPointChange={resolve} radiusKm={radiusKm} />
+        <GoogleMapView
+          point={point}
+          onPointChange={resolve}
+          radiusKm={radiusKm}
+          hasCoordinates={hasCoordinates}
+        />
       </div>
       <p className="order-2 text-sm text-muted-foreground">
         Click or drag the pin on the map to set the exact job location.

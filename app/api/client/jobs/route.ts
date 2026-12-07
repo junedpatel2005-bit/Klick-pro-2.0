@@ -5,6 +5,7 @@ import { sessionCookie, verifySession } from "@/lib/auth";
 import { notifyJobPosted } from "@/lib/marketplace-notifications";
 import { emitRealtimeJobPosted } from "@/lib/realtime";
 import { encryptRouteToken } from "@/lib/secure-link";
+import { syncJobAttachments } from "@/lib/job-attachments-sync";
 
 const milestoneInput = z.object({
   title: z.string().trim().min(1, "Enter a milestone title.").max(160),
@@ -46,6 +47,7 @@ const jobInput = z.object({
   locationDistrict: z.string().trim().max(100).nullable().optional(),
   locationLat: z.coerce.number().min(-90).max(90).nullable().optional(),
   locationLng: z.coerce.number().min(-180).max(180).nullable().optional(),
+  attachmentIds: z.array(z.coerce.number().int().positive()).max(10).optional().default([]),
   milestones: milestonesInput.optional().default([]),
   mode: z.enum(["draft", "publish"]),
 });
@@ -157,6 +159,10 @@ export async function GET(request: NextRequest) {
     const jobs = await db.clientJob.findMany({
       where: { userId: user.id },
       include: {
+        attachments: {
+          select: { id: true, storedFileId: true, fileName: true, fileType: true, fileSize: true, previewUrl: true },
+          orderBy: { createdAt: "asc" },
+        },
         milestones: {
           orderBy: { sortOrder: "asc" },
         },
@@ -320,7 +326,7 @@ export async function POST(request: NextRequest) {
       sortOrder: index,
     }));
 
-    const job = await db.clientJob.create({
+    const createdJob = await db.clientJob.create({
       data: {
         userId: user.id,
         ...normalizedJob,
@@ -335,6 +341,31 @@ export async function POST(request: NextRequest) {
         },
       },
     });
+
+    if (parsed.data.attachmentIds.length > 0) {
+      await syncJobAttachments(createdJob.id, user.id, parsed.data.attachmentIds);
+    }
+
+    const job =
+      (await db.clientJob.findUnique({
+        where: { id: createdJob.id },
+        include: {
+          attachments: {
+            select: {
+              id: true,
+              storedFileId: true,
+              fileName: true,
+              fileType: true,
+              fileSize: true,
+              previewUrl: true,
+            },
+            orderBy: { createdAt: "asc" },
+          },
+          milestones: {
+            orderBy: { sortOrder: "asc" },
+          },
+        },
+      })) ?? createdJob;
 
     if (job.status === "OPEN") {
       emitRealtimeJobPosted({

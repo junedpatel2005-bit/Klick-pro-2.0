@@ -875,6 +875,88 @@ const locationGroups = [
 
 export const getAllStates = (): string[] => locationGroups.map((item) => item.name);
 
+const EXTRA_CITIES = [
+  "Ahmedabad",
+  "Ahmednagar",
+  "Navi Mumbai",
+  "Greater Noida",
+  "Noida",
+  "Gurgaon",
+  "Gurugram",
+  "Vapi",
+  "Navsari",
+  "Bharuch",
+  "Secunderabad",
+  "Kochi",
+  "Pimpri-Chinchwad",
+  "Kalyan",
+  "Dombivli",
+  "Vasai-Virar",
+  "Mira-Bhayandar",
+  "Panvel",
+  "Ujjain",
+  "Siliguri",
+  "Durgapur",
+  "Asansol",
+  "Rourkela",
+  "Jamshedpur",
+  "Dhanbad",
+  "Bokaro",
+  "Bhilai",
+  "Bilaspur",
+  "Guwahati",
+  "Mangalore",
+  "Mangaluru",
+  "Mysore",
+  "Mysuru",
+  "Hubli",
+  "Hubballi",
+  "Trichy",
+  "Tiruchirappalli",
+  "Salem",
+  "Madurai",
+  "Coimbatore",
+  "Vijayawada",
+  "Tirupati",
+  "Rajahmundry",
+  "Guntur",
+  "Warangal",
+  "Nellore",
+  "Roorkee",
+  "Haldwani",
+  "Rishikesh",
+  "Shimla",
+  "Manali",
+  "Panaji",
+  "Margao",
+  "Imphal",
+  "Shillong",
+  "Gangtok",
+  "Agartala",
+  "Aizawl",
+  "Kohima",
+  "Itanagar",
+  "Port Blair",
+  "Daman",
+  "Silvassa",
+];
+
+let cachedCities: string[] | null = null;
+export const getAllCitiesAndDistricts = (): string[] => {
+  if (cachedCities) return cachedCities;
+  const set = new Set<string>();
+  for (const group of locationGroups) {
+    for (const d of group.districts) {
+      set.add(d);
+    }
+  }
+  for (const c of EXTRA_CITIES) {
+    set.add(c);
+  }
+  cachedCities = Array.from(set).sort((a, b) => a.localeCompare(b));
+  return cachedCities;
+};
+
 /**
  * Matches raw state/district strings from Google's geocoding response
  * (e.g. "Pune District") against this list's canonical names.

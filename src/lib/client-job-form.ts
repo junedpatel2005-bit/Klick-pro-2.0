@@ -8,6 +8,16 @@ export type JobFormMilestone = {
   validityDays?: number;
 };
 
+export type JobFormAttachment = {
+  id?: number;
+  storedFileId: number;
+  fileName: string;
+  fileType: string | null;
+  fileSize: number | null;
+  previewUrl: string | null;
+  isDraftUpload?: boolean;
+};
+
 export type JobFormState = {
   title: string;
   category: string;
@@ -28,6 +38,7 @@ export type JobFormState = {
   locationDistrict: string;
   locationLat: number | null;
   locationLng: number | null;
+  attachments: JobFormAttachment[];
   milestones: JobFormMilestone[];
 };
 
@@ -60,6 +71,7 @@ export const emptyJobForm: JobFormState = {
   locationDistrict: "",
   locationLat: null,
   locationLng: null,
+  attachments: [],
   milestones: [],
 };
 
@@ -275,6 +287,14 @@ export type ApiJobRecord = {
   locationDistrict?: string | null;
   locationLat?: number | null;
   locationLng?: number | null;
+  attachments?: Array<{
+    id?: number;
+    storedFileId?: number | null;
+    fileName?: string | null;
+    fileType?: string | null;
+    fileSize?: number | null;
+    previewUrl?: string | null;
+  }>;
   milestones?: Array<{
     id?: number;
     title?: string | null;
@@ -316,6 +336,19 @@ export function mapApiJobToFormState(
       locationDistrict: job.locationDistrict ?? "",
       locationLat: job.locationLat ?? null,
       locationLng: job.locationLng ?? null,
+      attachments: Array.isArray(job.attachments)
+        ? job.attachments
+            .filter((att) => Boolean(att.fileName) && typeof att.storedFileId === "number")
+            .map((att) => ({
+              id: att.id,
+              storedFileId: att.storedFileId!,
+              fileName: att.fileName ?? "attachment",
+              fileType: att.fileType ?? null,
+              fileSize: att.fileSize ?? null,
+              previewUrl: att.previewUrl ?? `/api/marketplace/job-files/${att.storedFileId}`,
+              isDraftUpload: false,
+            }))
+        : [],
       milestones: Array.isArray(job.milestones)
         ? job.milestones.map((m) => ({
             id: m.id,
@@ -366,6 +399,9 @@ export function buildJobSavePayload(
     deadline: form.deadline || null,
     locationLabel: form.locationLabel || null,
     locationAddress: form.locationAddress || null,
+    attachmentIds: form.attachments
+      .map((att) => att.storedFileId)
+      .filter((id): id is number => typeof id === "number" && id > 0),
     milestones: form.milestones
       .filter((m) => m.title.trim())
       .map((m) => ({

@@ -11,8 +11,6 @@ import {
   MapPin,
   Calendar,
   IndianRupee,
-  FileText,
-  Paperclip,
   AlertTriangle,
   Search,
   Star,
@@ -44,6 +42,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { AppShell } from "@/components/AppShell";
+import { JobAttachmentsViewer } from "@/components/JobAttachmentsViewer";
 import { PageActionLoading } from "@/components/PageActionLoading";
 import { EditJobModal } from "@/components/client/EditJobModal";
 import {
@@ -319,13 +318,6 @@ function daysUntilDeadline(deadline: string | null): number | null {
   if (!deadline) return null;
   const diffMs = new Date(deadline).getTime() - Date.now();
   return diffMs <= 0 ? 0 : Math.ceil(diffMs / (1000 * 60 * 60 * 24));
-}
-
-function formatFileSize(bytes: number | null) {
-  if (!bytes) return "Unknown size";
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
 export default function JobDetails({
@@ -1401,48 +1393,29 @@ export default function JobDetails({
               </section>
             )}
 
-            {/* Attachments */}
-            {job.attachments && job.attachments.length > 0 && (
-              <section className="rounded-2xl border border-border/80 bg-card p-6 shadow-xs">
-                <h2 className="flex items-center gap-2 font-display text-base font-bold tracking-tight text-foreground">
-                  <Paperclip className="h-4 w-4 text-primary" />
-                  Attachments ({job.attachments.length})
-                </h2>
-                <div className="mt-3 space-y-2">
-                  {job.attachments.map((attachment) => (
-                    <div
-                      key={attachment.id}
-                      className="flex items-center justify-between rounded-xl border border-border/80 p-3 transition-colors hover:bg-muted/40"
-                    >
-                      <div className="flex items-center gap-3">
-                        <FileText className="h-4 w-4 text-muted-foreground" />
-                        <div>
-                          <p className="text-sm font-medium">{attachment.fileName}</p>
-                          <p className="text-xs text-muted-foreground">
-                            {attachment.fileType ? `${attachment.fileType.toUpperCase()} • ` : ""}
-                            {formatFileSize(attachment.fileSize)}
-                          </p>
-                        </div>
-                      </div>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        disabled={!attachment.previewUrl}
-                        asChild={Boolean(attachment.previewUrl)}
-                      >
-                        {attachment.previewUrl ? (
-                          <a href={attachment.previewUrl} target="_blank" rel="noreferrer">
-                            Download
-                          </a>
-                        ) : (
-                          "Download"
-                        )}
-                      </Button>
-                    </div>
-                  ))}
-                </div>
-              </section>
-            )}
+            {/* Attachments & Live Previews (Always Shown) */}
+            <JobAttachmentsViewer
+              attachments={job.attachments ?? []}
+              canDownload={
+                isOwner ||
+                acceptedProjectId !== null ||
+                ownProposalProjectId !== null ||
+                ownProposal?.status === "ACCEPTED"
+              }
+              alwaysShow
+              headerAction={
+                isOwner && job.status !== "CLOSED" ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setEditJobOpen(true)}
+                  >
+                    Manage files
+                  </Button>
+                ) : null
+              }
+            />
 
             {/* Project Location */}
             {(job.locationAddress || (job.locationLat !== null && job.locationLng !== null)) && (

@@ -31,9 +31,10 @@ export function approximateAddress(address: string | null): string | null {
   if (!address) return null;
   const parts = address
     .split(",")
-    .map((part) => part.trim())
-    .filter(Boolean);
-  if (parts.length <= 2) return parts[parts.length - 1] ?? null;
+    .map((part) => part.replace(/\b\d{6}\b/g, "").trim())
+    .filter((part) => part.length > 0 && !/^(india|bharat)$/i.test(part));
+  if (parts.length === 0) return null;
+  if (parts.length === 1) return parts[0] ?? null;
   return parts.slice(-2).join(", ");
 }
 

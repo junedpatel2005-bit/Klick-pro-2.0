@@ -1,8 +1,9 @@
 "use client";
 
-import { GoogleMap, Marker, Circle } from "@react-google-maps/api";
-import { useEffect, useRef } from "react";
+import { GoogleMap, MarkerF } from "@react-google-maps/api";
+import { useEffect, useMemo, useRef } from "react";
 import { useGoogleMaps } from "@/components/GoogleMapsProvider";
+import { MapRadiusCircle } from "@/components/MapRadiusCircle";
 
 const containerStyle: React.CSSProperties = {
   width: "100%",
@@ -14,14 +15,30 @@ export default function GoogleAddressMap({
   point,
   onPointChange,
   radiusKm,
+  hasCoordinates = true,
 }: {
   point: [number, number];
   onPointChange: (lat: number, lon: number) => void;
   radiusKm?: number | null;
+  hasCoordinates?: boolean;
 }) {
   const { isLoaded, isConfigured, hasError } = useGoogleMaps();
   const pointChangeRef = useRef(onPointChange);
   const mapRef = useRef<google.maps.Map | null>(null);
+  const [lat, lng] = point;
+  const centerLiteral = useMemo(() => ({ lat, lng }), [lat, lng]);
+  const circleOptions = useMemo<google.maps.CircleOptions>(
+    () => ({
+      fillColor: "#0284c7",
+      fillOpacity: 0.16,
+      strokeColor: "#0284c7",
+      strokeOpacity: 0.8,
+      strokeWeight: 2,
+      clickable: false,
+      zIndex: 1,
+    }),
+    [],
+  );
 
   useEffect(() => {
     pointChangeRef.current = onPointChange;
@@ -29,9 +46,12 @@ export default function GoogleAddressMap({
 
   useEffect(() => {
     if (!mapRef.current) return;
-    if (radiusKm && radiusKm > 0 && point[0] && point[1]) {
-      const lat = point[0];
-      const lng = point[1];
+    if (!hasCoordinates) {
+      mapRef.current.panTo(centerLiteral);
+      mapRef.current.setZoom(5);
+      return;
+    }
+    if (radiusKm && radiusKm > 0 && lat && lng) {
       const latDelta = (radiusKm * 1.1) / 111.32;
       const cosLat = Math.cos((lat * Math.PI) / 180);
       const lngDelta = (radiusKm * 1.1) / (111.32 * (Math.abs(cosLat) > 0.001 ? cosLat : 1));
@@ -40,11 +60,11 @@ export default function GoogleAddressMap({
         { lat: lat + latDelta, lng: lng + lngDelta },
       );
       mapRef.current.fitBounds(bounds);
-    } else if (point[0] && point[1]) {
-      mapRef.current.panTo({ lat: point[0], lng: point[1] });
+    } else if (lat && lng) {
+      mapRef.current.panTo(centerLiteral);
       mapRef.current.setZoom(13);
     }
-  }, [radiusKm, point]);
+  }, [radiusKm, lat, lng, centerLiteral, hasCoordinates]);
 
   if (!isConfigured || hasError) {
     return (
@@ -68,9 +88,7 @@ export default function GoogleAddressMap({
     <GoogleMap
       onLoad={(map) => {
         mapRef.current = map;
-        if (radiusKm && radiusKm > 0 && point[0] && point[1]) {
-          const lat = point[0];
-          const lng = point[1];
+        if (hasCoordinates && radiusKm && radiusKm > 0 && lat && lng) {
           const latDelta = (radiusKm * 1.1) / 111.32;
           const cosLat = Math.cos((lat * Math.PI) / 180);
           const lngDelta = (radiusKm * 1.1) / (111.32 * (Math.abs(cosLat) > 0.001 ? cosLat : 1));
@@ -82,8 +100,8 @@ export default function GoogleAddressMap({
         }
       }}
       mapContainerStyle={containerStyle}
-      center={{ lat: point[0], lng: point[1] }}
-      zoom={point ? (radiusKm && radiusKm <= 12 ? 12 : radiusKm && radiusKm <= 35 ? 11 : 11) : 5}
+      center={centerLiteral}
+      zoom={!hasCoordinates ? 5 : radiusKm && radiusKm <= 12 ? 12 : radiusKm && radiusKm <= 35 ? 11 : 13}
       options={{
         gestureHandling: "greedy",
         clickableIcons: false,
@@ -94,8 +112,8 @@ export default function GoogleAddressMap({
         }
       }}
     >
-      <Marker
-        position={{ lat: point[0], lng: point[1] }}
+      <MarkerF
+        position={centerLiteral}
         draggable
         onDragEnd={(event) => {
           if (event.latLng) {
@@ -103,19 +121,11 @@ export default function GoogleAddressMap({
           }
         }}
       />
-      {radiusKm && radiusKm > 0 ? (
-        <Circle
-          center={{ lat: point[0], lng: point[1] }}
-          radius={radiusKm * 1000}
-          options={{
-            fillColor: "#0284c7",
-            fillOpacity: 0.16,
-            strokeColor: "#0284c7",
-            strokeOpacity: 0.8,
-            strokeWeight: 2,
-            clickable: false,
-            zIndex: 1,
-          }}
+      {hasCoordinates && radiusKm && radiusKm > 0 ? (
+        <MapRadiusCircle
+          center={centerLiteral}
+          radiusMeters={radiusKm * 1000}
+          options={circleOptions}
         />
       ) : null}
     </GoogleMap>

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { goBackSmart } from "@/lib/navigation-history";
 import { AdminPagination } from "@/components/admin/AdminPagination";
 import {
   ArrowLeft,
@@ -211,12 +212,13 @@ export default function AdminUserDetailPage() {
         <p className="mt-1 text-sm text-slate-500">
           {error || "Could not find the requested user."}
         </p>
-        <Link
-          href="/admin/users"
-          className="mt-5 inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-indigo-500"
+        <button
+          type="button"
+          onClick={() => goBackSmart(router, "/admin/users")}
+          className="mt-5 inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-indigo-500 cursor-pointer"
         >
           <ArrowLeft className="h-4 w-4" /> Back to Users
-        </Link>
+        </button>
       </div>
     );
   }
@@ -237,12 +239,13 @@ export default function AdminUserDetailPage() {
     <div className="space-y-6 pb-12">
       {/* Top Breadcrumb & Navigation */}
       <div className="flex items-center justify-between">
-        <Link
-          href="/admin/users"
-          className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-500 hover:text-indigo-600 transition"
+        <button
+          type="button"
+          onClick={() => goBackSmart(router, "/admin/users")}
+          className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-slate-500 hover:text-indigo-600 transition cursor-pointer"
         >
-          <ArrowLeft className="h-4 w-4" /> Back to User Management
-        </Link>
+          <ArrowLeft className="h-4 w-4" /> Back
+        </button>
       </div>
 
       {/* Action Notification Banner */}

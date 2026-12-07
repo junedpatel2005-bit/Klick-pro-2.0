@@ -19,6 +19,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { AddressMapPicker } from "@/components/AddressMapPicker";
+import { JobDocumentsUploader } from "@/components/client/JobDocumentsUploader";
 import { ServiceTypeDropdown } from "@/components/ServiceTypeDropdown";
 import { Button } from "@/components/ui/button";
 import {
@@ -92,6 +93,7 @@ export function EditJobModal({
   const [message, setMessage] = useState("");
   const [locationSearch, setLocationSearch] = useState("");
   const [savedSearchAddress, setSavedSearchAddress] = useState("");
+  const [filesUploading, setFilesUploading] = useState(false);
 
   const today = useMemo(() => new Date().toISOString().slice(0, 10), []);
   const tomorrow = useMemo(() => new Date(Date.now() + 86400000).toISOString().slice(0, 10), []);
@@ -639,6 +641,12 @@ export function EditJobModal({
                     placeholder="Tell professionals what needs to be done..."
                   />
                 </ModalField>
+
+                <JobDocumentsUploader
+                  attachments={form.attachments}
+                  onChange={(next) => update("attachments", next)}
+                  onUploadingChange={setFilesUploading}
+                />
               </section>
 
               {/* 2. BUDGET & SCHEDULE SECTION */}
@@ -1244,6 +1252,16 @@ export function EditJobModal({
                   </div>
                   <div className="sm:col-span-2">
                     <ReviewRow
+                      label="Documents & Media"
+                      value={
+                        form.attachments.length > 0
+                          ? form.attachments.map((att) => att.fileName).join(", ")
+                          : "None attached"
+                      }
+                    />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <ReviewRow
                       label="Milestones"
                       value={
                         form.milestones.length > 0
@@ -1280,7 +1298,7 @@ export function EditJobModal({
               <Button
                 type="button"
                 variant="outline"
-                disabled={loading || saving}
+                disabled={loading || saving || filesUploading}
                 onClick={() => void handleSave("draft")}
               >
                 {savingMode === "draft" ? "Saving draft…" : "Save draft"}
@@ -1288,7 +1306,7 @@ export function EditJobModal({
             )}
             <Button
               type="button"
-              disabled={loading || saving}
+              disabled={loading || saving || filesUploading}
               onClick={() => void handleSave("publish")}
               className="gap-1.5"
             >

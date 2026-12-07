@@ -1,11 +1,13 @@
 "use client";
 
-import { GoogleMap, InfoWindow, Marker, Circle } from "@react-google-maps/api";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { GoogleMap, InfoWindowF, MarkerF } from "@react-google-maps/api";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { BadgeCheck, MapPin, Star } from "lucide-react";
 import type { ProfessionalDiscoveryResult } from "@/lib/types/professional-discovery";
 import { useGoogleMaps } from "@/components/GoogleMapsProvider";
+import { MapRadiusCircle } from "@/components/MapRadiusCircle";
+import { clampDisplayPointToRadius, haversineDistanceKm } from "@/lib/geo-client";
 import { capitalizeWords } from "@/lib/utils";
 
 export default function ProfessionalDiscoveryMap({
@@ -15,6 +17,7 @@ export default function ProfessionalDiscoveryMap({
   userLocation,
   userRadiusKm,
   onClearSelected,
+  onDropPin,
 }: {
   professionals: ProfessionalDiscoveryResult[];
   selectedProfessionalId?: string | null;
@@ -22,9 +25,11 @@ export default function ProfessionalDiscoveryMap({
   userLocation?: { lat: number; lng: number } | null;
   userRadiusKm?: number | null;
   onClearSelected?: () => void;
+  onDropPin?: (lat: number, lng: number) => void;
 }) {
   const { isLoaded, isConfigured, hasError } = useGoogleMaps();
   const router = useRouter();
+  const [dropPinMode, setDropPinMode] = useState(false);
 
   const selectedPro = selectedProfessionalId
     ? (professionals.find((p) => String(p.id) === String(selectedProfessionalId)) ?? null)
@@ -32,7 +37,10 @@ export default function ProfessionalDiscoveryMap({
 
   // When a professional is selected from their card, show only that professional's marker on the map.
   // Otherwise, show all professionals.
-  const displayedProfessionals = selectedPro ? [selectedPro] : professionals;
+  const displayedProfessionals = useMemo(
+    () => (selectedPro ? [selectedPro] : professionals),
+    [selectedPro, professionals],
+  );
 
   const points = displayedProfessionals
     .map((professional) => professional.displayPoint)
@@ -47,27 +55,81 @@ export default function ProfessionalDiscoveryMap({
     selectedProfessionalId ?? (selectedPoint ? findProAtPoint(professionals, selectedPoint) : null),
   );
 
-  // Synchronize active professional popup and center whenever selectedProfessionalId or selectedPoint changes
+  const userLat = userLocation?.lat ?? null;
+  const userLng = userLocation?.lng ?? null;
+  const userLocationLiteral = useMemo(
+    () => (userLat !== null && userLng !== null ? { lat: userLat, lng: userLng } : null),
+    [userLat, userLng],
+  );
+  const circleOptions = useMemo<google.maps.CircleOptions>(
+    () => ({
+      fillColor: "#3b82f6",
+      fillOpacity: 0.15,
+      strokeColor: "#2563eb",
+      strokeOpacity: 0.8,
+      strokeWeight: 2,
+      clickable: false,
+      zIndex: 0,
+    }),
+    [],
+  );
+
+  // Synchronize active professional popup whenever card selection changes
   useEffect(() => {
     if (selectedProfessionalId) {
       setActiveProfessionalId(selectedProfessionalId);
     } else if (selectedPoint) {
       const foundId = findProAtPoint(professionals, selectedPoint);
       setActiveProfessionalId(foundId);
+    } else {
+      setActiveProfessionalId(null);
     }
   }, [selectedProfessionalId, selectedPoint, professionals]);
 
+  // Clear pinned InfoWindow when search origin or radius changes so applyView fits the new radius
+  useEffect(() => {
+    if (!selectedProfessionalId && !selectedPoint) {
+      setActiveProfessionalId(null);
+    }
+  }, [userLat, userLng, userRadiusKm, selectedProfessionalId, selectedPoint]);
+
+  const resolvedDisplayedProfessionals = useMemo(
+    () =>
+      displayedProfessionals.map((professional) => {
+        if (
+          !professional.displayPoint ||
+          !userLocationLiteral ||
+          !userRadiusKm ||
+          userRadiusKm <= 0
+        ) {
+          return professional;
+        }
+        return {
+          ...professional,
+          displayPoint: clampDisplayPointToRadius(
+            professional.id,
+            userLocationLiteral,
+            professional.displayPoint,
+            userRadiusKm,
+            professional.approximateDistanceKm,
+          ),
+        };
+      }),
+    [displayedProfessionals, userLocationLiteral, userRadiusKm],
+  );
+
   const activeProfessional =
-    professionals.find(
+    resolvedDisplayedProfessionals.find(
       (professional) => professional.id === activeProfessionalId,
     ) ??
+    resolvedDisplayedProfessionals.find((p) => String(p.id) === String(selectedProfessionalId)) ??
     selectedPro ??
     null;
 
   const applyView = useCallback(
     (map: google.maps.Map) => {
       const targetPoint =
-        selectedPro?.displayPoint ?? activeProfessional?.displayPoint ?? selectedPoint;
+        activeProfessional?.displayPoint ?? selectedPro?.displayPoint ?? selectedPoint;
 
       if (targetPoint) {
         map.panTo(targetPoint);
@@ -75,20 +137,18 @@ export default function ProfessionalDiscoveryMap({
         return;
       }
 
-      if (userLocation && userRadiusKm && userRadiusKm > 0) {
+      if (userLocationLiteral && userRadiusKm && userRadiusKm > 0) {
         // Calculate bounding box for any radius from 1 to 100+ km
         const latDelta = userRadiusKm / 111.32;
-        const latRad = (userLocation.lat * Math.PI) / 180;
+        const latRad = (userLocationLiteral.lat * Math.PI) / 180;
         const cosLat = Math.cos(latRad);
         const lngDelta = cosLat !== 0 ? userRadiusKm / (111.32 * Math.abs(cosLat)) : latDelta;
 
         const bounds = new google.maps.LatLngBounds(
-          new google.maps.LatLng(userLocation.lat - latDelta, userLocation.lng - lngDelta),
-          new google.maps.LatLng(userLocation.lat + latDelta, userLocation.lng + lngDelta),
+          new google.maps.LatLng(userLocationLiteral.lat - latDelta, userLocationLiteral.lng - lngDelta),
+          new google.maps.LatLng(userLocationLiteral.lat + latDelta, userLocationLiteral.lng + lngDelta),
         );
 
-        // Include any discovered professionals within or around the circle
-        points.forEach((p) => bounds.extend(p));
         map.fitBounds(bounds);
         return;
       }
@@ -100,12 +160,12 @@ export default function ProfessionalDiscoveryMap({
         return;
       }
 
-      if (userLocation) {
-        map.setCenter(userLocation);
+      if (userLocationLiteral) {
+        map.setCenter(userLocationLiteral);
         map.setZoom(12);
       }
     },
-    [selectedPro, activeProfessional, selectedPoint, points, userLocation, userRadiusKm],
+    [selectedPro, activeProfessional, selectedPoint, points, userLocationLiteral, userRadiusKm],
   );
 
   useEffect(() => {
@@ -128,6 +188,20 @@ export default function ProfessionalDiscoveryMap({
 
   return (
     <div className="relative h-[520px] w-full overflow-hidden rounded-2xl border">
+      {!selectedPro && onDropPin && (
+        <button
+          type="button"
+          onClick={() => setDropPinMode((prev) => !prev)}
+          className={`absolute top-3 left-3 z-10 inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold shadow-md backdrop-blur-md border transition cursor-pointer ${
+            dropPinMode
+              ? "border-primary bg-primary text-primary-foreground"
+              : "border-border bg-card/95 text-foreground hover:bg-muted"
+          }`}
+        >
+          <MapPin className="h-3.5 w-3.5" />
+          <span>{dropPinMode ? "Click on map to drop pin" : "Drop pin on map"}</span>
+        </button>
+      )}
       {selectedPro && (
         <div className="absolute top-3 left-3 z-10 flex items-center gap-2.5 rounded-2xl bg-card/80 px-4 py-2 text-xs font-semibold shadow-xl backdrop-blur-md border border-primary/20 ring-1 ring-primary/10">
           <div className="flex h-7 w-7 items-center justify-center rounded-xl bg-primary/15 text-primary">
@@ -150,27 +224,52 @@ export default function ProfessionalDiscoveryMap({
           )}
         </div>
       )}
-      {userRadiusKm && userRadiusKm > 0 && userLocation && (
+      {userRadiusKm && userRadiusKm > 0 && userLocationLiteral && !selectedPro && (
         <div className="absolute top-3 right-3 z-10 flex items-center gap-2 rounded-xl bg-card/90 px-3 py-1.5 text-xs font-semibold shadow-md backdrop-blur-md border border-primary/20 text-foreground ring-1 ring-primary/10">
           <span className="h-2 w-2 rounded-full bg-blue-500 animate-pulse" />
           <span>Radius: {userRadiusKm} km</span>
         </div>
       )}
+      {resolvedDisplayedProfessionals.length === 0 &&
+        userRadiusKm &&
+        userRadiusKm > 0 &&
+        userLocationLiteral &&
+        !selectedPro && (
+          <div className="pointer-events-none absolute bottom-3 left-1/2 z-10 -translate-x-1/2 whitespace-nowrap rounded-full border border-border bg-card/95 px-3.5 py-1.5 text-xs font-medium text-muted-foreground shadow-md backdrop-blur-md">
+            No professionals found within {userRadiusKm} km — drag slider to expand radius
+          </div>
+        )}
       <GoogleMap
         onLoad={(map) => {
           mapRef.current = map;
           applyView(map);
         }}
+        onClick={(event) => {
+          if (dropPinMode && onDropPin && event.latLng) {
+            onDropPin(event.latLng.lat(), event.latLng.lng());
+            setDropPinMode(false);
+          }
+        }}
         mapContainerStyle={{ width: "100%", height: "100%" }}
         center={initialPoint}
         zoom={selectedPro ? 14 : points.length > 0 ? 6 : 3}
-        options={{ mapTypeControl: false, streetViewControl: false }}
+        options={{
+          mapTypeControl: false,
+          streetViewControl: false,
+          draggableCursor: dropPinMode ? "crosshair" : undefined,
+        }}
       >
-        {userLocation && (
+        {userLocationLiteral && !selectedPro && (
           <>
-            <Marker
-              position={userLocation}
-              title="Your location"
+            <MarkerF
+              position={userLocationLiteral}
+              title="Search center (drag to move pin)"
+              draggable={Boolean(onDropPin)}
+              onDragEnd={(event) => {
+                if (onDropPin && event.latLng) {
+                  onDropPin(event.latLng.lat(), event.latLng.lng());
+                }
+              }}
               icon={
                 typeof google !== "undefined"
                   ? {
@@ -185,27 +284,19 @@ export default function ProfessionalDiscoveryMap({
               }
             />
             {userRadiusKm && userRadiusKm > 0 && (
-              <Circle
-                center={userLocation}
-                radius={userRadiusKm * 1000}
-                options={{
-                  fillColor: "#3b82f6",
-                  fillOpacity: 0.15,
-                  strokeColor: "#2563eb",
-                  strokeOpacity: 0.8,
-                  strokeWeight: 2,
-                  clickable: false,
-                  zIndex: 0,
-                }}
+              <MapRadiusCircle
+                center={userLocationLiteral}
+                radiusMeters={userRadiusKm * 1000}
+                options={circleOptions}
               />
             )}
           </>
         )}
-        {displayedProfessionals.map((professional) => {
+        {resolvedDisplayedProfessionals.map((professional) => {
           const point = professional.displayPoint;
           if (!point) return null;
           return (
-            <Marker
+            <MarkerF
               key={professional.id}
               position={point}
               onClick={() => {
@@ -215,15 +306,19 @@ export default function ProfessionalDiscoveryMap({
           );
         })}
         {activeProfessional?.displayPoint ? (
-          <InfoWindow
+          <InfoWindowF
             key={activeProfessional.id}
             position={activeProfessional.displayPoint}
             onCloseClick={() => {
               setActiveProfessionalId(null);
             }}
+            options={{
+              pixelOffset:
+                typeof google !== "undefined" ? new google.maps.Size(0, -38) : undefined,
+            }}
           >
             <ProfessionalTooltipContent professional={activeProfessional} />
-          </InfoWindow>
+          </InfoWindowF>
         ) : null}
       </GoogleMap>
     </div>
@@ -238,42 +333,59 @@ function ProfessionalTooltipContent({
   const router = useRouter();
   const goToProfile = () => router.push(`/pro/${professional.profileToken ?? professional.id}`);
   return (
-    <div
-      role="button"
-      tabIndex={0}
-      onClick={goToProfile}
-      onKeyDown={(event) => {
-        if (event.key === "Enter" || event.key === " ") {
-          event.preventDefault();
-          goToProfile();
-        }
-      }}
-      className="w-56 cursor-pointer space-y-1.5 whitespace-normal break-words p-1 text-slate-900"
-    >
-      <div className="flex items-center gap-1.5">
-        <span className="font-semibold text-sm">{capitalizeWords(professional.name)}</span>
-        {professional.verified && <BadgeCheck className="h-4 w-4 shrink-0 text-emerald-600" />}
-      </div>
-      <p className="text-xs text-slate-600 font-medium">{capitalizeWords(professional.title)}</p>
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-600">
-        <span className="inline-flex items-center gap-1 font-semibold text-amber-600">
+    <div className="w-64 space-y-2 whitespace-normal break-words p-1 text-slate-900">
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <div className="flex items-center gap-1.5">
+            <span className="font-bold text-sm text-slate-900 truncate">
+              {capitalizeWords(professional.name)}
+            </span>
+            {professional.verified && <BadgeCheck className="h-4 w-4 shrink-0 text-emerald-600" />}
+          </div>
+          <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500 truncate">
+            {capitalizeWords(professional.title)}
+          </p>
+        </div>
+        <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-amber-50 border border-amber-200 px-2 py-0.5 text-[11px] font-semibold text-amber-700">
           <Star className="h-3 w-3 fill-amber-500 text-amber-500" />
           {professional.rating.toFixed(1)}
-          <span className="font-normal text-slate-500">({professional.reviewCount})</span>
+          <span className="font-normal text-amber-600/80">({professional.reviewCount})</span>
         </span>
-        {professional.location && (
-          <span className="inline-flex items-center gap-1">
-            <MapPin className="h-3 w-3 text-slate-400" /> {capitalizeWords(professional.location)}
-          </span>
-        )}
       </div>
-      <div className="flex items-center justify-between pt-1 border-t border-slate-100">
+
+      {(professional.location || professional.approximateDistanceKm != null) && (
+        <div className="flex items-start gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs text-slate-800">
+          <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-blue-600" />
+          <div className="min-w-0">
+            {professional.location && (
+              <p className="font-semibold text-slate-900 leading-snug">
+                {capitalizeWords(professional.location)}
+              </p>
+            )}
+            {professional.approximateDistanceKm != null && (
+              <p className="text-[11px] font-medium text-blue-700">
+                {professional.approximateDistanceKm < 1
+                  ? "< 1 km away"
+                  : `${professional.approximateDistanceKm.toFixed(1)} km away`}
+              </p>
+            )}
+          </div>
+        </div>
+      )}
+
+      <div className="flex items-center justify-between border-t border-slate-100 pt-1.5">
         <p className="text-sm font-bold text-slate-900">
-          {professional.hourlyRate === null ? "Contact for rate" : `₹${professional.hourlyRate}/hr`}
+          {professional.hourlyRate === null
+            ? "Contact for rate"
+            : `₹${professional.hourlyRate.toLocaleString("en-IN")}/hr`}
         </p>
-        <span className="text-[11px] font-semibold text-primary hover:underline">
+        <button
+          type="button"
+          onClick={goToProfile}
+          className="text-xs font-semibold text-blue-600 hover:underline cursor-pointer"
+        >
           View profile &rarr;
-        </span>
+        </button>
       </div>
     </div>
   );
@@ -294,20 +406,9 @@ function findProAtPoint(
       } => entry.point !== undefined,
     )
     .reduce<{ id: string; distance: number } | null>((acc, entry) => {
-      const distance = haversine(entry.point, point);
+      const distance = haversineDistanceKm(entry.point.lat, entry.point.lng, point.lat, point.lng);
       if (!acc || distance < acc.distance) return { id: entry.professional.id, distance };
       return acc;
     }, null);
   return closest?.id ?? null;
-}
-
-function haversine(a: { lat: number; lng: number }, b: { lat: number; lng: number }): number {
-  const toRad = (n: number) => (n * Math.PI) / 180;
-  const R = 6371;
-  const dLat = toRad(b.lat - a.lat);
-  const dLng = toRad(b.lng - a.lng);
-  const lat1 = toRad(a.lat);
-  const lat2 = toRad(b.lat);
-  const x = Math.sin(dLat / 2) ** 2 + Math.sin(dLng / 2) ** 2 * Math.cos(lat1) * Math.cos(lat2);
-  return 2 * R * Math.asin(Math.sqrt(x));
 }

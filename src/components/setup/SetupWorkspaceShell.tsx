@@ -1,8 +1,9 @@
 "use client";
 
-import Link from "next/link";
+import { useRouter } from "next/navigation";
 import type { ReactNode, RefObject, SelectHTMLAttributes } from "react";
 import { ArrowLeft, Camera, Check, ChevronDown, Loader2 } from "lucide-react";
+import { goBackSmart } from "@/lib/navigation-history";
 import { Logo } from "@/components/Logo";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -43,6 +44,7 @@ export function SetupWorkspaceShell({
   sidebar: ReactNode;
   children: ReactNode;
 }) {
+  const router = useRouter();
   return (
     <div className="min-h-screen bg-[#f6f8fb] text-foreground dark:bg-background">
       {showSetupReminder ? (
@@ -69,13 +71,14 @@ export function SetupWorkspaceShell({
             >
               {skippingSetup ? "Skipping..." : "Skip for now"}
             </button>
-            <Link
-              href={backHref}
-              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border/80 bg-background px-3 text-xs font-medium text-foreground transition-colors hover:bg-muted sm:text-sm"
+            <button
+              type="button"
+              onClick={() => goBackSmart(router, backHref)}
+              className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border/80 bg-background px-3 text-xs font-medium text-foreground transition-colors hover:bg-muted sm:text-sm cursor-pointer"
             >
               <ArrowLeft className="h-4 w-4 text-muted-foreground" strokeWidth={1.75} />
               Back
-            </Link>
+            </button>
           </div>
         </div>
       </header>

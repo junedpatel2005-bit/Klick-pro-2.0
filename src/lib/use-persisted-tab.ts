@@ -1,11 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { recordNavigationVisit } from "@/lib/navigation-history";
 
 /**
  * Keeps a tab or section filter synchronized with a URL query parameter (default: `"tab"`).
- * Switching sections updates the URL via `history.replaceState` without scrolling or reloading,
- * and browser reloads restore the active section instead of falling back to the default.
+ * Switching sections pushes onto browser history via `history.pushState` without scrolling
+ * or reloading, so both browser Back and in-app Back return to the previous tab/page cleanly.
  */
 export function usePersistedTab<T extends string>(
   validTabs: readonly T[],
@@ -47,7 +48,8 @@ export function usePersistedTab<T extends string>(
       const nextRelative = `${url.pathname}${url.search}${url.hash}`;
       const currentRelative = `${window.location.pathname}${window.location.search}${window.location.hash}`;
       if (nextRelative !== currentRelative) {
-        window.history.replaceState(null, "", nextRelative);
+        window.history.pushState(null, "", nextRelative);
+        recordNavigationVisit(nextRelative);
       }
     },
     [defaultTab, paramName],

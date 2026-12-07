@@ -1,8 +1,8 @@
 "use client";
 
 import React, { useState, useEffect, useMemo, useRef } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { goBackSmart } from "@/lib/navigation-history";
 import {
   ArrowLeft,
   Smartphone,
@@ -251,7 +251,7 @@ export function AdminSmsTemplateStudio({ templateKey }: Props) {
         <Button
           variant="outline"
           className="mt-4"
-          onClick={() => router.push("/admin/sms-templates")}
+          onClick={() => goBackSmart(router, "/admin/sms-templates")}
         >
           <ArrowLeft className="mr-2 h-4 w-4" />
           Back to templates
@@ -266,13 +266,14 @@ export function AdminSmsTemplateStudio({ templateKey }: Props) {
       <header className="sticky top-0 z-30 border-b border-slate-200 bg-white/95 backdrop-blur-md">
         <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3 sm:px-6">
           <div className="flex items-center gap-4">
-            <Link
-              href="/admin/sms-templates"
-              className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-100 transition-colors"
-              title="Back to SMS templates"
+            <button
+              type="button"
+              onClick={() => goBackSmart(router, "/admin/sms-templates")}
+              className="flex h-9 w-9 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
+              title="Back"
             >
               <ArrowLeft className="h-4 w-4" />
-            </Link>
+            </button>
 
             <div>
               <div className="flex items-center gap-2">
