@@ -16,6 +16,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { getAllStates, getDistrictsByState } from "@/lib/india-locations";
 import { capitalizeWords } from "@/lib/utils";
+import { invalidateCurrentUser } from "@/lib/current-user";
 import { toast } from "sonner";
 
 type AccountData = {
@@ -203,6 +204,8 @@ export function ClientProfileSetup() {
         setError(result?.error ?? "Unable to save your client profile.");
         return;
       }
+      invalidateCurrentUser();
+      window.dispatchEvent(new Event("servio:profile-updated"));
       toast.success(isEdit ? "Profile updated" : "Profile saved");
       router.push("/dashboard");
     } catch (err) {

@@ -5,10 +5,12 @@ import { useRouter } from "next/navigation";
 import { ClipboardEvent, FormEvent, KeyboardEvent, useEffect, useRef, useState } from "react";
 import { ArrowRight, Loader2 } from "lucide-react";
 import { AuthLayout } from "@/components/AuthLayout";
+import { PasswordRequirements } from "@/components/PasswordRequirements";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { countryCodes } from "@/lib/country-codes";
+import { getFirstPasswordError } from "@/lib/password-validation";
 import { isValidPhoneNumber, phoneValidationMessage } from "@/lib/phone-validation";
 import { cn } from "@/lib/utils";
 
@@ -245,8 +247,9 @@ function PhoneTab() {
   async function submitNewPassword(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!resetToken) return;
-    if (password.length < 8) {
-      setError("Password must be at least 8 characters.");
+    const passwordError = getFirstPasswordError(password);
+    if (passwordError) {
+      setError(passwordError);
       return;
     }
     if (password !== confirmPassword) {
@@ -290,6 +293,7 @@ function PhoneTab() {
             value={password}
             onChange={(event) => setPassword(event.target.value)}
           />
+          <PasswordRequirements password={password} />
         </div>
         <div className="space-y-1.5">
           <Label htmlFor="confirm-new-password">Confirm password</Label>

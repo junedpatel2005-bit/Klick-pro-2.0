@@ -124,10 +124,16 @@ function createS3Provider(): FileStorageProvider {
 
 let storageProvider: FileStorageProvider | undefined;
 
+function shouldUseS3Storage() {
+  const provider = process.env.FILE_STORAGE_PROVIDER?.trim().toLowerCase();
+  if (provider === "s3") return true;
+  if (provider === "local") return false;
+  return Boolean(process.env.FILE_STORAGE_BUCKET?.trim());
+}
+
 function getStorageProvider() {
   if (!storageProvider) {
-    storageProvider =
-      process.env.FILE_STORAGE_PROVIDER === "s3" ? createS3Provider() : createLocalProvider();
+    storageProvider = shouldUseS3Storage() ? createS3Provider() : createLocalProvider();
   }
   return storageProvider;
 }

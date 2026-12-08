@@ -11,10 +11,12 @@ import { Label } from "@/components/ui/label";
 import { CheckCircle2, Loader2 } from "lucide-react";
 import { FullPageLogoLoader } from "@/components/FullPageLogoLoader";
 import { LegalConsentDialog, LegalDocumentDialog } from "@/components/LegalDocumentDialog";
+import { PasswordRequirements } from "@/components/PasswordRequirements";
 import { invalidateCurrentUser } from "@/lib/current-user";
 import { isValidEmailFormat } from "@/lib/email-validation";
 import { buildGoogleOAuthStartUrl, sanitizeAuthNextPath } from "@/lib/google-auth-client";
 import type { LegalDocumentKey } from "@/lib/legal-content";
+import { getFirstPasswordError } from "@/lib/password-validation";
 
 function SignupContent() {
   const router = useRouter();
@@ -173,13 +175,8 @@ function SignupContent() {
       const cachedErr = emailErrorCacheRef.current.get(email.toLowerCase());
       if (cachedErr) nextErrors.email = cachedErr;
     }
-    if (!password) nextErrors.password = "Password is required.";
-    else if (password.length < 8) nextErrors.password = "Password must be at least 8 characters.";
-    else if (!/[A-Z]/.test(password))
-      nextErrors.password = "Password must include an uppercase letter.";
-    else if (!/[a-z]/.test(password))
-      nextErrors.password = "Password must include a lowercase letter.";
-    else if (!/\d/.test(password)) nextErrors.password = "Password must include a number.";
+    const passwordError = getFirstPasswordError(password);
+    if (passwordError) nextErrors.password = passwordError;
     if (!draft.confirmPassword) nextErrors.confirmPassword = "Please confirm your password.";
     else if (password !== draft.confirmPassword) {
       nextErrors.confirmPassword = "Passwords do not match.";
@@ -480,29 +477,32 @@ function SignupContent() {
             }}
             onBlur={() => void checkEmail(draft.email, true)}
           />
-          <Field
-            id="password"
-            name="password"
-            label="Password"
-            placeholder="At least 8 characters"
-            type={showPassword ? "text" : "password"}
-            required
-            disabled={pending}
-            error={fieldErrors.password}
-            value={draft.password}
-            onValueChange={(value) => {
-              setDraft({ ...draft, password: value });
-              setFieldErrors((current) => {
-                const next = { ...current };
-                delete next.password;
-                return next;
-              });
-            }}
-            trailingAction={{
-              label: showPassword ? "Hide password" : "Show password",
-              onClick: () => setShowPassword((current) => !current),
-            }}
-          />
+          <div className="space-y-2.5">
+            <Field
+              id="password"
+              name="password"
+              label="Password"
+              placeholder="At least 8 characters"
+              type={showPassword ? "text" : "password"}
+              required
+              disabled={pending}
+              error={fieldErrors.password}
+              value={draft.password}
+              onValueChange={(value) => {
+                setDraft({ ...draft, password: value });
+                setFieldErrors((current) => {
+                  const next = { ...current };
+                  delete next.password;
+                  return next;
+                });
+              }}
+              trailingAction={{
+                label: showPassword ? "Hide password" : "Show password",
+                onClick: () => setShowPassword((current) => !current),
+              }}
+            />
+            <PasswordRequirements password={draft.password} />
+          </div>
           <Field
             id="confirm-password"
             name="confirmPassword"

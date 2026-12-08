@@ -5,9 +5,11 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { FormEvent, Suspense, useState } from "react";
 import { ArrowRight, Loader2 } from "lucide-react";
 import { AuthLayout } from "@/components/AuthLayout";
+import { PasswordRequirements } from "@/components/PasswordRequirements";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { getFirstPasswordError } from "@/lib/password-validation";
 
 function ResetPasswordContent() {
   const router = useRouter();
@@ -24,12 +26,9 @@ function ResetPasswordContent() {
       setError("Reset token is missing or invalid. Please request a new password reset link.");
       return;
     }
-    if (password.length < 8) {
-      setError("Password must be at least 8 characters.");
-      return;
-    }
-    if (!/[A-Z]/.test(password) || !/[a-z]/.test(password) || !/\d/.test(password)) {
-      setError("Password must include an uppercase letter, a lowercase letter, and a number.");
+    const passwordError = getFirstPasswordError(password);
+    if (passwordError) {
+      setError(passwordError);
       return;
     }
     if (password !== confirmation) {
@@ -60,7 +59,7 @@ function ResetPasswordContent() {
   return (
     <AuthLayout
       title="Choose a new password"
-      subtitle="Use at least 8 characters, including upper- and lowercase letters and a number."
+      subtitle="Use at least 8 characters, including uppercase, lowercase, a number, and a special character."
       hideAside
       footer={
         <Link href="/login" className="text-primary hover:underline">
@@ -90,6 +89,7 @@ function ResetPasswordContent() {
             value={password}
             onChange={(e) => setPassword(e.target.value)}
           />
+          <PasswordRequirements password={password} />
         </div>
         <div className="space-y-1.5">
           <Label htmlFor="confirmation">Confirm password</Label>

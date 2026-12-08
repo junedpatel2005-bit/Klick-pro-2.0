@@ -51,6 +51,9 @@ export default function Login() {
     if (errParam === "use-password-login") {
       window.requestAnimationFrame(() => passwordRef.current?.focus());
     }
+    if (params.get("verified") === "1") {
+      setNotice("Your email is already verified. Please log in to continue.");
+    }
     const requestedPath = params.get("next");
     let reminderTimeout: number | undefined;
     if (

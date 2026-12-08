@@ -18,6 +18,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { getAllStates, getDistrictsByState } from "@/lib/india-locations";
 import type { MarketplaceCategory } from "@/lib/types/marketplace";
 import { capitalizeFirst, capitalizeWords, cn } from "@/lib/utils";
+import { invalidateCurrentUser } from "@/lib/current-user";
 import { toast } from "sonner";
 
 const serviceOptions = [
@@ -322,6 +323,8 @@ export function ProfessionalProfileSetup() {
       setError(result?.error ?? "Unable to save your professional profile.");
       return;
     }
+    invalidateCurrentUser();
+    window.dispatchEvent(new Event("servio:profile-updated"));
     toast.success(isEdit ? "Profile updated" : "Profile saved");
     router.push(isEdit ? "/professional-profile" : "/professional/dashboard");
   }

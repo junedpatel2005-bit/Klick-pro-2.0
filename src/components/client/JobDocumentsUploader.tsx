@@ -146,10 +146,13 @@ export function JobDocumentsUploader({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <label className="text-sm font-medium text-foreground flex items-center gap-1.5">
           <Paperclip className="h-4 w-4 text-primary" />
-          Reference documents, photos &amp; videos (optional)
+          <span>Documents, photos &amp; videos</span>
+          <span className="rounded-full border border-border bg-muted/60 px-2 py-0.5 text-[11px] font-semibold text-muted-foreground">
+            Optional
+          </span>
         </label>
         <span className="text-xs text-muted-foreground tabular-nums">
-          {attachments.length}/{MAX_FILES} files · Any safe format, up to 100 MB each
+          {attachments.length}/{MAX_FILES} files · Skip if not needed
         </span>
       </div>
 

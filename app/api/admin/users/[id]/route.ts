@@ -3,6 +3,11 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { sessionCookie, verifySession } from "@/lib/auth";
 import { encryptRouteToken, resolveRouteEntityId } from "@/lib/secure-link";
+import {
+  deleteUserAndAllRelatedData,
+  getUserDeletionPreview,
+} from "@/lib/admin-user-deletion";
+import { logServerError } from "@/lib/server-logger";
 
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const token = request.cookies.get(sessionCookie)?.value;
@@ -70,6 +75,11 @@ export async function DELETE(
     const userId = resolveRouteEntityId(id, "user", { allowNumeric: true });
     if (!userId)
       return NextResponse.json({ error: "Invalid user." }, { status: 400 });
+    if (request.nextUrl.searchParams.get("deletePreview") === "1") {
+      const preview = await getUserDeletionPreview(userId);
+      if (!preview) return NextResponse.json({ error: "User not found." }, { status: 404 });
+      return NextResponse.json({ preview });
+    }
     if (userId === adminSession.userId) {
       return NextResponse.json(
         { error: "Administrators cannot delete their own account." },
@@ -89,11 +99,17 @@ export async function DELETE(
         { status: 403 },
       );
     }
-    await db.user.delete({ where: { id: userId } });
-    return NextResponse.json({ ok: true });
-  } catch {
+    const deleted = await deleteUserAndAllRelatedData(userId, adminSession.userId);
+    if (!deleted) {
+      return NextResponse.json({ error: "User not found." }, { status: 404 });
+    }
+    return NextResponse.json({ ok: true, deleted });
+  } catch (error) {
+    logServerError("admin.user.delete.failed", error, {
+      requestId: request.headers.get("x-request-id"),
+    });
     return NextResponse.json(
-      { error: "Unable to delete account. It may have related records." },
+      { error: "Unable to delete account and related records. Please try again." },
       { status: 500 },
     );
   }
@@ -109,6 +125,11 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     const userId = resolveRouteEntityId(id, "user", { allowNumeric: true });
     if (!userId)
       return NextResponse.json({ error: "Invalid user." }, { status: 400 });
+    if (request.nextUrl.searchParams.get("deletePreview") === "1") {
+      const preview = await getUserDeletionPreview(userId);
+      if (!preview) return NextResponse.json({ error: "User not found." }, { status: 404 });
+      return NextResponse.json({ preview });
+    }
     const user = await db.user.findUnique({
       where: { id: userId },
       select: {

@@ -103,7 +103,11 @@ export async function POST(request: NextRequest) {
         { status: 409 },
       );
   }
-  const profilePhotoUrl = data.profilePhotoUrl || null;
+  const existing = await db.clientProfile.findFirst({ where: { userId: user.id } });
+  const profilePhotoUrl =
+    data.profilePhotoUrl && data.profilePhotoUrl.trim().length > 0
+      ? data.profilePhotoUrl.trim()
+      : existing?.profilePhotoUrl || user.avatarUrl || null;
   const fullName = `${data.firstName} ${data.lastName}`;
   const profileData = {
     fullName,
@@ -111,7 +115,6 @@ export async function POST(request: NextRequest) {
     address: data.address,
     profilePhotoUrl,
   };
-  const existing = await db.clientProfile.findFirst({ where: { userId: user.id } });
   const primaryLocation = await db.$transaction(async (tx) => {
     const profile = existing
       ? await tx.clientProfile.update({ where: { id: existing.id }, data: profileData })

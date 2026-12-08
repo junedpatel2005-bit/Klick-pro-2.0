@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { randomUUID } from "node:crypto";
+import path from "node:path";
 import sharp from "sharp";
 import { db } from "@/lib/db";
 import { sessionCookie, verifySession } from "@/lib/auth";
@@ -9,6 +10,8 @@ import {
   removeProjectFile,
   storeProjectFile,
 } from "@/lib/project-file-storage";
+
+export const runtime = "nodejs";
 
 const allowedTypes = new Map([
   ["image/jpeg", ".jpg"],
@@ -129,14 +132,33 @@ export async function POST(request: NextRequest) {
   const storageKey = `avatars/${session.userId}/${randomUUID()}${extension}`;
   await storeProjectFile(storageKey, new Uint8Array(sanitizedBuffer), file.type);
   const avatarUrl = `/api/profile/avatar?key=${encodeURIComponent(storageKey)}`;
+  const safeFileName = path.basename(file.name || `avatar${extension}`).slice(0, 220) || `avatar${extension}`;
   try {
-    await db.user.update({ where: { id: session.userId }, data: { avatarUrl } });
-    if (session.role === "CLIENT") {
-      await db.clientProfile.updateMany({
-        where: { userId: session.userId },
-        data: { profilePhotoUrl: avatarUrl },
+    await db.$transaction(async (tx) => {
+      await tx.storedFile.create({
+        data: {
+          ownerId: session.userId,
+          purpose: "profile-avatar",
+          fileName: safeFileName,
+          mimeType: file.type,
+          sizeBytes: sanitizedBuffer.byteLength,
+          storageKey,
+          isPublic: true,
+        },
       });
-    }
+      await tx.user.update({ where: { id: session.userId }, data: { avatarUrl } });
+      if (session.role === "CLIENT") {
+        await tx.clientProfile.updateMany({
+          where: { userId: session.userId },
+          data: { profilePhotoUrl: avatarUrl },
+        });
+      }
+      if (previousStorageKey && previousStorageKey !== storageKey) {
+        await tx.storedFile.deleteMany({
+          where: { storageKey: previousStorageKey },
+        });
+      }
+    });
   } catch (error) {
     await removeProjectFile(storageKey).catch(() => undefined);
     throw error;

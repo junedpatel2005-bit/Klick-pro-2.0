@@ -5,6 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { goBackSmart } from "@/lib/navigation-history";
 import { AdminPagination } from "@/components/admin/AdminPagination";
+import { DeleteUserConfirmModal } from "@/components/admin/DeleteUserConfirmModal";
 import {
   ArrowLeft,
   Briefcase,
@@ -125,7 +126,6 @@ export default function AdminUserDetailPage() {
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [toggling, setToggling] = useState(false);
-  const [deleting, setDeleting] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
 
   const loadUser = useCallback(async () => {
@@ -169,21 +169,6 @@ export default function AdminUserDetailPage() {
       setMessage(err instanceof Error ? err.message : "Update failed.");
     } finally {
       setToggling(false);
-    }
-  };
-
-  const handleDeleteUser = async () => {
-    if (!user) return;
-    setDeleting(true);
-    try {
-      const res = await fetch(`/api/v1/admin/users/${user.id}`, { method: "DELETE" });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || "Unable to delete user.");
-      router.push("/admin/users");
-    } catch (err) {
-      setMessage(err instanceof Error ? err.message : "Delete failed.");
-      setShowDeleteConfirm(false);
-      setDeleting(false);
     }
   };
 
@@ -727,36 +712,28 @@ export default function AdminUserDetailPage() {
         </div>
       </div>
 
-      {/* Confirmation Modal for Delete */}
-      {showDeleteConfirm && (
-        <div className="fixed inset-0 z-50 grid place-items-center bg-slate-900/40 backdrop-blur-xs p-4">
-          <div className="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl">
-            <h2 className="font-display text-lg font-bold text-slate-900">Delete Account?</h2>
-            <p className="mt-2 text-sm text-slate-600 leading-relaxed">
-              Are you sure you want to delete {capitalizeWords(`${user.firstName} ${user.lastName}`)}? This action cannot
-              be undone and will remove all their account records.
-            </p>
-            <div className="mt-6 flex justify-end gap-3">
-              <Button
-                variant="outline"
-                className="border-slate-200 bg-white text-slate-700"
-                onClick={() => setShowDeleteConfirm(false)}
-                disabled={deleting}
-              >
-                Cancel
-              </Button>
-              <Button
-                variant="outline"
-                className="border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100"
-                onClick={handleDeleteUser}
-                disabled={deleting}
-              >
-                {deleting ? "Deleting…" : "Confirm Delete"}
-              </Button>
-            </div>
-          </div>
-        </div>
-      )}
+      {/* Rich Delete Impact Confirmation Modal */}
+      <DeleteUserConfirmModal
+        open={showDeleteConfirm}
+        user={
+          user
+            ? {
+                id: user.id,
+                firstName: user.firstName,
+                lastName: user.lastName,
+                email: user.email,
+                phone: user.phone,
+                role: user.role,
+                isActive: user.isActive,
+              }
+            : null
+        }
+        onClose={() => setShowDeleteConfirm(false)}
+        onDeleted={() => {
+          setShowDeleteConfirm(false);
+          router.push("/admin/users");
+        }}
+      />
     </div>
   );
 }

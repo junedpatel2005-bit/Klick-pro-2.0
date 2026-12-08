@@ -34,8 +34,15 @@ import { hasValidEmailDomain } from "@/lib/email-domain-check";
 import { isValidEmailFormat } from "@/lib/email-validation";
 import { getSafeRedirectUrl } from "@/lib/safe-redirect";
 import { capitalizeWords } from "@/lib/utils";
+import { PASSWORD_POLICY_SUMMARY, SPECIAL_CHAR_REGEX } from "@/lib/password-validation";
 
-const passwordSchema = z.string().min(8).regex(/[A-Z]/).regex(/[a-z]/).regex(/\d/);
+const passwordSchema = z
+  .string()
+  .min(8, "Password must be at least 8 characters.")
+  .regex(/[A-Z]/, "Password must include an uppercase letter.")
+  .regex(/[a-z]/, "Password must include a lowercase letter.")
+  .regex(/\d/, "Password must include a number.")
+  .regex(SPECIAL_CHAR_REGEX, "Password must include a special character.");
 const registerSchema = z.object({
   firstName: z.string().min(1).max(80),
   lastName: z.string().min(1).max(80),
@@ -496,6 +503,14 @@ export async function GET(
       response.cookies.set("servio_google_oauth", "", { httpOnly: true, path: "/", maxAge: 0 });
       if (createdAccount) {
         response.cookies.set("klick_skip_setup", "", { path: "/", maxAge: 0 });
+      } else if (oauthIntent === "register") {
+        response.cookies.set("klick_oauth_notice", "already-registered-use-login", {
+          httpOnly: false,
+          secure: process.env.NODE_ENV === "production",
+          sameSite: "lax",
+          path: "/",
+          maxAge: 120,
+        });
       }
       return response;
     } catch (err) {
@@ -804,7 +819,7 @@ export async function POST(
     const response = NextResponse.json(
       {
         success: true,
-        redirect: `/verify?email=${encodeURIComponent(user.email)}`,
+        redirect: `/verify?email=${encodeURIComponent(user.email)}&sent=1`,
         email: user.email,
       },
       { status: 201 },
@@ -1361,6 +1376,68 @@ export async function POST(
       });
 
       if (updated.count === 0) {
+        const existingToken = await db.apiToken.findUnique({
+          where: { tokenHash: hashed },
+          select: { userId: true, kind: true, usedAt: true },
+        });
+        if (existingToken?.kind === "EMAIL_VERIFICATION" && existingToken.usedAt) {
+          const verifiedUser = await db.user.findUnique({
+            where: { id: existingToken.userId },
+            select: {
+              id: true,
+              role: true,
+              emailVerifiedAt: true,
+              isActive: true,
+              lastLoginAt: true,
+              professionalCategory: true,
+              professionalLatitude: true,
+              professionalLongitude: true,
+            },
+          });
+          if (verifiedUser?.isActive && verifiedUser.emailVerifiedAt) {
+            const currentToken = request.cookies.get(sessionCookie)?.value;
+            let isSameSignedInUser = false;
+            if (currentToken) {
+              try {
+                const currentSession = await verifySession(currentToken);
+                isSameSignedInUser = currentSession.userId === verifiedUser.id;
+              } catch {
+                isSameSignedInUser = false;
+              }
+            }
+            if (isSameSignedInUser) {
+              const skipSetupCookie = request.cookies.get("klick_skip_setup")?.value === "1";
+              const hasClientProfile =
+                verifiedUser.role !== "CLIENT" ||
+                Boolean(
+                  await db.clientProfile.findFirst({
+                    where: { userId: verifiedUser.id },
+                    select: { id: true },
+                  }),
+                );
+              const defaultRedirect = getAuthRedirect(
+                verifiedUser,
+                hasClientProfile,
+                skipSetupCookie,
+              );
+              const safeRedirect = getSafeRedirectUrl(
+                parsed.data.redirect,
+                defaultRedirect,
+                verifiedUser.role,
+              );
+              return NextResponse.json({
+                success: true,
+                alreadyVerified: true,
+                redirect: safeRedirect,
+              });
+            }
+            return NextResponse.json({
+              success: true,
+              alreadyVerified: true,
+              redirect: "/login?verified=1",
+            });
+          }
+        }
         return safe("This verification link is invalid or has expired.", 400);
       }
 
@@ -1432,7 +1509,7 @@ export async function POST(
       const tokenValid = z.string().min(32).safeParse(body?.token).success;
       return safe(
         tokenValid
-          ? "Password must be at least 8 characters and include an uppercase letter, a lowercase letter, and a number."
+          ? PASSWORD_POLICY_SUMMARY
           : "Invalid or expired link.",
       );
     }

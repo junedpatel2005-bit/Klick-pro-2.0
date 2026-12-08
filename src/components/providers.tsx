@@ -6,6 +6,7 @@ import { Toaster } from "@/components/ui/sonner";
 import { GoogleMapsProvider } from "@/components/GoogleMapsProvider";
 import { NavigationHistoryTracker } from "@/components/NavigationHistoryTracker";
 import { NavigationProgressBar } from "@/components/NavigationProgressBar";
+import { OAuthToastListener } from "@/components/OAuthToastListener";
 
 // RealtimeNotifications is intentionally NOT mounted here: it belongs to the
 // signed-in surfaces only (PortalShell, AdminPortal). Mounting it globally kept
@@ -35,6 +36,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
           duration={4500}
           closeButton
         />
+        <OAuthToastListener />
       </GoogleMapsProvider>
     </QueryClientProvider>
   );

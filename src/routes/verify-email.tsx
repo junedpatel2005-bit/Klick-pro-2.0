@@ -1,14 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import { AlertCircle, CheckCircle2, Clock, Loader2, ShieldCheck } from "lucide-react";
 import { AuthLayout } from "@/components/AuthLayout";
 import { Button } from "@/components/ui/button";
+import { invalidateCurrentUser } from "@/lib/current-user";
 
 function VerifyEmailContent() {
-  const router = useRouter();
   const params = useSearchParams();
   const token = params.get("token");
   const redirectParam = params.get("redirect") || params.get("next");
@@ -16,6 +16,8 @@ function VerifyEmailContent() {
   const [status, setStatus] = useState<"ready" | "verifying" | "success" | "error">(
     token ? "ready" : "error",
   );
+  const [alreadyVerified, setAlreadyVerified] = useState(false);
+  const [redirectTarget, setRedirectTarget] = useState("/dashboard");
   const [error, setError] = useState<string | null>(
     token ? null : "This verification link is invalid or has expired.",
   );
@@ -37,9 +39,13 @@ function VerifyEmailContent() {
       });
 
       const body = await response.text();
-      let result: { error?: string; redirect?: string } = {};
+      let result: { error?: string; redirect?: string; alreadyVerified?: boolean } = {};
       try {
-        result = JSON.parse(body) as { error?: string; redirect?: string };
+        result = JSON.parse(body) as {
+          error?: string;
+          redirect?: string;
+          alreadyVerified?: boolean;
+        };
       } catch {
         result.error = `Verification request failed (${response.status}).`;
       }
@@ -50,10 +56,13 @@ function VerifyEmailContent() {
         return;
       }
 
-      setStatus("success");
+      invalidateCurrentUser();
       const target = result.redirect ?? "/dashboard";
+      setAlreadyVerified(Boolean(result.alreadyVerified));
+      setRedirectTarget(target);
+      setStatus("success");
       setTimeout(() => {
-        router.replace(target);
+        window.location.assign(target);
       }, 1200);
     } catch {
       setStatus("error");
@@ -64,8 +73,12 @@ function VerifyEmailContent() {
   if (status === "success") {
     return (
       <AuthLayout
-        title="Email confirmed!"
-        subtitle="Your email address has been verified successfully."
+        title={alreadyVerified ? "Email already verified!" : "Email confirmed!"}
+        subtitle={
+          alreadyVerified
+            ? "Your email address was already confirmed."
+            : "Your email address has been verified successfully."
+        }
         hideAside
         footer={
           <Link href="/login" className="text-primary hover:underline">
@@ -78,9 +91,18 @@ function VerifyEmailContent() {
             <CheckCircle2 className="h-8 w-8 text-emerald-600" />
           </div>
           <div>
-            <p className="text-base font-semibold text-foreground">Verification successful!</p>
+            <p className="text-base font-semibold text-foreground">
+              {alreadyVerified ? "You're all set!" : "Verification successful!"}
+            </p>
             <p className="mt-1 text-sm text-muted-foreground">Redirecting you to your account…</p>
           </div>
+          <Button
+            type="button"
+            className="h-10 px-5"
+            onClick={() => window.location.assign(redirectTarget)}
+          >
+            Continue now
+          </Button>
         </div>
       </AuthLayout>
     );
@@ -104,7 +126,7 @@ function VerifyEmailContent() {
             <p className="text-sm text-destructive">{error}</p>
           </div>
           <Button asChild className="h-11 w-full font-medium">
-            <Link href="/verify">Request a new verification link</Link>
+            <Link href="/verify?reason=expired">Request a new verification link</Link>
           </Button>
         </div>
       </AuthLayout>

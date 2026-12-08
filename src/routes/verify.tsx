@@ -4,9 +4,11 @@ import { AuthLayout } from "@/components/AuthLayout";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { useEffect, useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
-import { Mail, Pencil, ArrowRight, ExternalLink, Clock, CheckCircle2, AlertCircle } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { Mail, Pencil, ArrowRight, ExternalLink, Clock, CheckCircle2, AlertCircle, Loader2 } from "lucide-react";
+import { invalidateCurrentUser } from "@/lib/current-user";
+import { isValidEmailFormat } from "@/lib/email-validation";
 
 function getEmailProviderInfo(email: string | null) {
   if (!email) {
@@ -29,10 +31,10 @@ function getEmailProviderInfo(email: string | null) {
 }
 
 export default function Verify() {
-  const router = useRouter();
   const searchParams = useSearchParams();
   const queryEmail = searchParams.get("email");
   const verifyFirstNotice = searchParams.get("reason") === "verify-first";
+  const justSent = searchParams.get("sent") === "1";
 
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -43,9 +45,15 @@ export default function Verify() {
   const [emailError, setEmailError] = useState<string | null>(null);
   const [emailMessage, setEmailMessage] = useState<string | null>(null);
   const [resending, setResending] = useState(false);
+  const [updatingEmail, setUpdatingEmail] = useState(false);
   const [emailVerified, setEmailVerified] = useState(false);
-  const [resendCooldown, setResendCooldown] = useState(verifyFirstNotice ? 0 : 60);
+  const [resendCooldown, setResendCooldown] = useState(justSent ? 60 : 0);
   const [manualEmail, setManualEmail] = useState("");
+  const userEmailRef = useRef<string | null>(queryEmail);
+
+  useEffect(() => {
+    userEmailRef.current = userEmail;
+  }, [userEmail]);
 
   const provider = getEmailProviderInfo(userEmail);
 
@@ -68,13 +76,14 @@ export default function Verify() {
         const result = (await response.json()) as {
           user?: { email?: string; emailVerifiedAt?: string | null; role?: string };
         };
-        if (result.user?.email && !userEmail) {
+        if (result.user?.email && !userEmailRef.current) {
           setUserEmail(result.user.email);
         }
         if (result.user?.role) {
           setUserRole(result.user.role);
         }
         if (result.user?.emailVerifiedAt) {
+          invalidateCurrentUser();
           setEmailVerified(true);
         }
       } catch {
@@ -110,18 +119,25 @@ export default function Verify() {
       window.clearTimeout(timer);
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [userEmail]);
+  }, []);
+
+  const verifiedTarget =
+    userRole === "ADMIN"
+      ? "/admin"
+      : userRole === "PROFESSIONAL"
+        ? "/professional/setup?profileSetup=1"
+        : userRole === "CLIENT"
+          ? "/client/setup?profileSetup=1"
+          : "/dashboard";
 
   // When email becomes verified, automatically navigate to profile setup
   useEffect(() => {
-    if (!emailVerified) return;
-    const target =
-      userRole === "CLIENT" ? "/client/setup?profileSetup=1" : "/professional/setup?profileSetup=1";
+    if (!emailVerified || !userRole) return;
     const timer = window.setTimeout(() => {
-      router.push(target);
+      window.location.assign(verifiedTarget);
     }, 1500);
     return () => window.clearTimeout(timer);
-  }, [emailVerified, userRole, router]);
+  }, [emailVerified, userRole, verifiedTarget]);
 
   if (emailVerified) {
     return (
@@ -136,6 +152,13 @@ export default function Verify() {
               Redirecting you to your account setup…
             </p>
           </div>
+          <Button
+            type="button"
+            className="h-10 px-5"
+            onClick={() => window.location.assign(verifiedTarget)}
+          >
+            Continue now
+          </Button>
         </div>
       </AuthLayout>
     );
@@ -146,6 +169,10 @@ export default function Verify() {
     const targetEmail = (userEmail ?? manualEmail).trim();
     if (!targetEmail) {
       setError("Please enter your registered email address first.");
+      return;
+    }
+    if (!isValidEmailFormat(targetEmail)) {
+      setError("Enter a valid email address.");
       return;
     }
     setError(null);
@@ -175,28 +202,44 @@ export default function Verify() {
   }
 
   async function updateEmail() {
-    setEmailError(null);
-    setEmailMessage(null);
-    const response = await fetch("/api/v1/auth/update-email", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ email: newEmail.trim() }),
-    });
-    const result = (await response.json()) as {
-      error?: string;
-      fields?: Record<string, string>;
-      message?: string;
-      email?: string;
-    };
-    if (!response.ok) {
-      setEmailError(result.fields?.email ?? result.error ?? "Unable to update email.");
+    if (updatingEmail) return;
+    const trimmed = newEmail.trim();
+    if (!trimmed || !isValidEmailFormat(trimmed)) {
+      setEmailError("Enter a valid email address.");
       return;
     }
-    const updated = result.email ?? newEmail.trim();
-    setUserEmail(updated);
-    setEditingEmail(false);
-    setEmailMessage(result.message ?? "Email updated. A new confirmation link has been sent.");
-    setResendCooldown(60);
+    setEmailError(null);
+    setEmailMessage(null);
+    setError(null);
+    setMessage(null);
+    setUpdatingEmail(true);
+    try {
+      const response = await fetch("/api/v1/auth/update-email", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ email: trimmed }),
+      });
+      const result = (await response.json()) as {
+        error?: string;
+        fields?: Record<string, string>;
+        message?: string;
+        email?: string;
+      };
+      if (!response.ok) {
+        setEmailError(result.fields?.email ?? result.error ?? "Unable to update email.");
+        return;
+      }
+      const updated = result.email ?? trimmed;
+      invalidateCurrentUser();
+      setUserEmail(updated);
+      setEditingEmail(false);
+      setEmailMessage(result.message ?? "Email updated. A new confirmation link has been sent.");
+      setResendCooldown(60);
+    } catch {
+      setEmailError("Unable to update your email right now. Please check your connection.");
+    } finally {
+      setUpdatingEmail(false);
+    }
   }
 
   return (
@@ -208,8 +251,8 @@ export default function Verify() {
     >
       <div className="space-y-5">
         {verifyFirstNotice && (
-          <div className="flex items-start gap-2.5 rounded-xl border border-amber-300 bg-amber-50 p-3.5 text-xs font-medium text-amber-900">
-            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+          <div className="flex items-start gap-2.5 rounded-xl border border-amber-300 bg-amber-50 p-3.5 text-xs font-medium text-amber-900 dark:border-amber-800/60 dark:bg-amber-950/50 dark:text-amber-200">
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
             <span>
               Please confirm your email address first before completing your profile. Open the{" "}
               <strong>Verify Email Address</strong> email in your inbox, or click{" "}
@@ -324,12 +367,12 @@ export default function Verify() {
           </div>
 
           {!editingEmail && emailMessage && (
-            <p className="rounded-lg bg-emerald-50 px-3 py-2 text-center text-sm font-medium text-emerald-700">
+            <p className="rounded-lg bg-emerald-500/10 px-3 py-2 text-center text-sm font-medium text-emerald-700 dark:text-emerald-300">
               {emailMessage}
             </p>
           )}
           {message && (
-            <p className="rounded-lg bg-emerald-50 px-3 py-2 text-center text-sm font-medium text-emerald-700">
+            <p className="rounded-lg bg-emerald-500/10 px-3 py-2 text-center text-sm font-medium text-emerald-700 dark:text-emerald-300">
               {message}
             </p>
           )}
@@ -341,6 +384,7 @@ export default function Verify() {
             <Input
               id="new-email"
               type="email"
+              disabled={updatingEmail}
               value={newEmail}
               onChange={(event) => {
                 setNewEmail(event.target.value);
@@ -350,12 +394,28 @@ export default function Verify() {
               className="w-full"
             />
             {emailError && <p className="text-sm text-destructive">{emailError}</p>}
-            {emailMessage && <p className="text-sm text-emerald-600">{emailMessage}</p>}
             <div className="flex flex-wrap gap-2 pt-1">
-              <Button type="button" onClick={() => void updateEmail()} className="grow">
-                Update email
+              <Button
+                type="button"
+                disabled={updatingEmail}
+                onClick={() => void updateEmail()}
+                className="grow"
+              >
+                {updatingEmail ? (
+                  <span className="inline-flex items-center gap-2">
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    Updating…
+                  </span>
+                ) : (
+                  "Update email"
+                )}
               </Button>
-              <Button type="button" variant="outline" onClick={() => setEditingEmail(false)}>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={updatingEmail}
+                onClick={() => setEditingEmail(false)}
+              >
                 Cancel
               </Button>
             </div>

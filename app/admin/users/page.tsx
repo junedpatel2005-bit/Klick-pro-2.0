@@ -25,6 +25,7 @@ import {
 import { ENABLE_ADMIN_EXTRA_SECTION } from "@/config/extra-features";
 import { Button } from "@/components/ui/button";
 import { AdminPagination } from "@/components/admin/AdminPagination";
+import { DeleteUserConfirmModal } from "@/components/admin/DeleteUserConfirmModal";
 import { capitalizeWords } from "@/lib/utils";
 
 type User = {
@@ -496,14 +497,6 @@ export default function AdminUsersPage() {
     );
   };
 
-  const deleteUser = async (user: User) => {
-    const response = await fetch(`/api/v1/admin/users/${user.id}`, { method: "DELETE" });
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) return setMessage(data.error ?? "Unable to delete account.");
-    setUsers((current) => current.filter((item) => item.id !== user.id));
-    setMessage(`${user.firstName} ${user.lastName}'s account was deleted.`);
-  };
-
   const handleImpersonate = async (user: User) => {
     try {
       const response = await fetch("/api/admin/extra/impersonate", {
@@ -775,14 +768,12 @@ export default function AdminUsersPage() {
         )}
       </div>
 
-      {/* Confirmation Modal */}
-      {confirmAction && (
+      {/* Toggle Status Modal */}
+      {confirmAction && confirmAction.kind === "toggle" && (
         <div className="fixed inset-0 z-50 grid place-items-center bg-slate-900/40 backdrop-blur-xs p-4">
           <div className="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl">
             <h2 className="font-display text-lg font-bold text-slate-900">
-              {confirmAction.kind === "delete"
-                ? "Delete account?"
-                : `${confirmAction.user.isActive ? "Disable" : "Enable"} account?`}
+              {`${confirmAction.user.isActive ? "Disable" : "Enable"} account?`}
             </h2>
             <p className="mt-2 text-sm text-slate-600 leading-relaxed">
               {capitalizeWords(`${confirmAction.user.firstName} ${confirmAction.user.lastName}`)}{" "}
@@ -795,11 +786,9 @@ export default function AdminUsersPage() {
               >
                 {confirmAction.user.role === "PROFESSIONAL" ? "Professional" : "Client"}
               </span>{" "}
-              {confirmAction.kind === "delete"
-                ? "and their account data will be permanently deleted. This cannot be undone."
-                : confirmAction.user.isActive
-                  ? "will lose access to the platform."
-                  : "will regain access to the platform."}
+              {confirmAction.user.isActive
+                ? "will lose access to the platform."
+                : "will regain access to the platform."}
             </p>
             <div className="mt-6 flex justify-end gap-3">
               <Button
@@ -812,27 +801,44 @@ export default function AdminUsersPage() {
               <Button
                 variant="outline"
                 className={
-                  confirmAction.kind === "delete" || confirmAction.user.isActive
+                  confirmAction.user.isActive
                     ? "border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100"
                     : "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
                 }
                 onClick={() => {
-                  const { user, kind } = confirmAction;
+                  const { user } = confirmAction;
                   setConfirmAction(null);
-                  if (kind === "delete") void deleteUser(user);
-                  else void toggle(user);
+                  void toggle(user);
                 }}
               >
-                {confirmAction.kind === "delete"
-                  ? "Delete"
-                  : confirmAction.user.isActive
-                    ? "Disable"
-                    : "Enable"}
+                {confirmAction.user.isActive ? "Disable" : "Enable"}
               </Button>
             </div>
           </div>
         </div>
       )}
+
+      {/* Rich Delete Impact Confirmation Modal */}
+      <DeleteUserConfirmModal
+        open={Boolean(confirmAction && confirmAction.kind === "delete")}
+        user={confirmAction?.kind === "delete" ? confirmAction.user : null}
+        onClose={() => setConfirmAction(null)}
+        onDeleted={(summary) => {
+          const target = confirmAction?.user;
+          setConfirmAction(null);
+          if (target) {
+            setUsers((current) => current.filter((item) => item.id !== target.id));
+            const extra =
+              summary &&
+              (summary.jobsDeleted || summary.projectsDeleted || summary.filesDeleted)
+                ? ` (${summary.jobsDeleted ?? 0} jobs, ${summary.projectsDeleted ?? 0} projects, ${summary.filesDeleted ?? 0} stored files removed)`
+                : "";
+            setMessage(
+              `${capitalizeWords(`${target.firstName} ${target.lastName}`)}'s account and all related records were permanently deleted.${extra}`,
+            );
+          }
+        }}
+      />
     </div>
   );
 }

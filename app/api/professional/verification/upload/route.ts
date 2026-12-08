@@ -1,9 +1,11 @@
 import path from "node:path";
 import { NextRequest, NextResponse } from "next/server";
+import { db } from "@/lib/db";
 import { recordAudit } from "@/lib/audit-log";
 import { sessionCookie, verifySession } from "@/lib/auth";
 import {
   createVerificationStorageKey,
+  removeProjectFile,
   storeProjectFile,
   validateProjectFile,
 } from "@/lib/project-file-storage";
@@ -48,7 +50,24 @@ export async function POST(request: NextRequest) {
     if (validationError) return NextResponse.json({ error: validationError }, { status: 400 });
 
     const storageKey = createVerificationStorageKey(session.userId, file.name);
-    await storeProjectFile(storageKey, bytes, file.type || "application/octet-stream");
+    const mimeType = file.type || "application/octet-stream";
+    await storeProjectFile(storageKey, bytes, mimeType);
+    try {
+      await db.storedFile.create({
+        data: {
+          ownerId: session.userId,
+          purpose: "verification-document",
+          fileName: path.basename(file.name).slice(0, 220) || "verification-document",
+          mimeType,
+          sizeBytes: bytes.byteLength,
+          storageKey,
+          isPublic: false,
+        },
+      });
+    } catch (dbError) {
+      await removeProjectFile(storageKey).catch(() => undefined);
+      throw dbError;
+    }
     void recordAudit({
       action: "verification.document.uploaded",
       actorId: session.userId,
