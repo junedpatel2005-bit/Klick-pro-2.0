@@ -112,6 +112,13 @@ export default function ProfessionalJobsMap({
     [],
   );
 
+  const activeJobIdRef = useRef<number | null>(null);
+  activeJobIdRef.current = activeJobId;
+  const mapCenterRef = useRef(mapCenter);
+  mapCenterRef.current = mapCenter;
+  const userLocationLiteralRef = useRef(userLocationLiteral);
+  userLocationLiteralRef.current = userLocationLiteral;
+
   // When search center or radius changes, clear any pinned InfoWindow so applyView fits the new radius.
   useEffect(() => {
     setActiveJobId(null);
@@ -119,15 +126,10 @@ export default function ProfessionalJobsMap({
 
   const applyView = useCallback(
     (map: google.maps.Map) => {
-      if (activeJob) {
-        map.panTo({ lat: activeJob.displayLat, lng: activeJob.displayLng });
-        map.setZoom(14);
-        return;
-      }
-
-      if (userLocationLiteral && radiusKm && radiusKm > 0) {
-        const uLat = userLocationLiteral.lat;
-        const uLng = userLocationLiteral.lng;
+      const currentUserLoc = userLocationLiteralRef.current;
+      if (currentUserLoc && radiusKm && radiusKm > 0) {
+        const uLat = currentUserLoc.lat;
+        const uLng = currentUserLoc.lng;
         const latDelta = radiusKm / 111.32;
         const latRad = (uLat * Math.PI) / 180;
         const cosLat = Math.cos(latRad);
@@ -153,31 +155,31 @@ export default function ProfessionalJobsMap({
         return;
       }
 
-      if (userLocationLiteral) {
-        map.setCenter(userLocationLiteral);
+      if (currentUserLoc) {
+        map.setCenter(currentUserLoc);
         map.setZoom(11);
         return;
       }
 
-      map.setCenter(mapCenter);
+      map.setCenter(mapCenterRef.current);
       map.setZoom(10);
     },
-    [activeJob, userLocationLiteral, radiusKm, displayJobs, mapCenter],
+    [radiusKm, displayJobs],
   );
 
   useEffect(() => {
     if (jobs.length === 1 && jobs[0] && !userLocationLiteral) {
       setActiveJobId(jobs[0].id);
-    } else if (activeJobId !== null && !jobs.some((j) => j.id === activeJobId)) {
+    } else if (activeJobIdRef.current !== null && !jobs.some((j) => j.id === activeJobIdRef.current)) {
       setActiveJobId(null);
     }
-  }, [jobs, userLocationLiteral, activeJobId]);
+  }, [jobs, userLocationLiteral]);
 
   useEffect(() => {
     if (mapRef.current) {
       applyView(mapRef.current);
     }
-  }, [applyView]);
+  }, [applyView, userLat, userLng]);
 
   if (!isConfigured || hasError) {
     return (

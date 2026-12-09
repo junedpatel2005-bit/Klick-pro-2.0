@@ -45,7 +45,7 @@ import { useRealtimeRefresh } from "@/lib/use-realtime-refresh";
 import type { MarketplaceCategory } from "@/lib/types/marketplace";
 import { getAllStates } from "@/lib/india-locations";
 import { getCityCoordinates } from "@/lib/city-coordinates";
-import { capitalizeWords, capitalizeFirst, formatReadableLabel } from "@/lib/utils";
+import { capitalizeWords, capitalizeFirst, cn } from "@/lib/utils";
 import { ServiceTypeDropdown } from "@/components/ServiceTypeDropdown";
 import { CityAutocompleteInput } from "@/components/CityAutocompleteInput";
 import { PaginationControl } from "@/components/ui/pagination-control";
@@ -100,6 +100,49 @@ const segmentOptions: [string, string][] = [
   ["EDUCATION", "Education"],
 ];
 
+const segmentLabelMap = new Map<string, string>(segmentOptions);
+
+function resolveJobCategoryBadges(
+  jobCategory: string | null | undefined,
+  categories: MarketplaceCategory[],
+): { mainCategory: string; subCategory: string | null } {
+  const raw = jobCategory?.trim();
+  if (!raw) return { mainCategory: "General", subCategory: null };
+
+  const key = normalizeCategoryKey(raw);
+  const matched =
+    categories.find((c) => normalizeCategoryKey(c.name) === key) ??
+    categories.find((c) => normalizeCategoryKey(c.slug) === key);
+
+  if (!matched) {
+    return { mainCategory: capitalizeWords(raw), subCategory: null };
+  }
+
+  const parent =
+    matched.parentId !== null
+      ? (categories.find((c) => c.id === matched.parentId) ?? null)
+      : null;
+
+  if (parent) {
+    const mainName =
+      parent.parentId === null
+        ? (segmentLabelMap.get(parent.segment) ?? parent.name)
+        : parent.name;
+    if (normalizeCategoryKey(mainName) === normalizeCategoryKey(matched.name)) {
+      return { mainCategory: capitalizeWords(mainName), subCategory: null };
+    }
+    return {
+      mainCategory: capitalizeWords(mainName),
+      subCategory: capitalizeWords(matched.name),
+    };
+  }
+
+  return {
+    mainCategory: capitalizeWords(segmentLabelMap.get(matched.segment) ?? matched.name),
+    subCategory: null,
+  };
+}
+
 type JobListItem = {
   id: number;
   jobToken?: string;
@@ -148,7 +191,11 @@ type RequestItem = {
 };
 
 type JobsResponse = {
-  professional?: { professionalLatitude: number | null; professionalLongitude: number | null };
+  professional?: {
+    professionalLatitude: number | null;
+    professionalLongitude: number | null;
+    workMode?: string | null;
+  };
   openJobs: JobListItem[];
   savedJobs: JobListItem[];
   proposals: RequestItem[];
@@ -215,17 +262,20 @@ function ProfessionalJobsContent() {
   const [categories, setCategories] = useState<MarketplaceCategory[]>([]);
   const [query, setQuery] = useState("");
   const [segment, setSegment] = useState("");
-  const [category, setCategory] = useState("");
+  const [categoryId, setCategoryId] = useState<number | null>(null);
+  const [subcategoryId, setSubcategoryId] = useState<number | null>(null);
+  const [pendingCategoryParam, setPendingCategoryParam] = useState<string | null>(null);
   const [city, setCity] = useState("");
   const [state, setState] = useState("");
   const [minRating, setMinRating] = useState<number | "">("");
-  const [workModeFilter, setWorkModeFilter] = useState<"" | "ON_SITE" | "REMOTE" | "BOTH">("");
+  const [profileWorkMode, setProfileWorkMode] = useState<string | null>(null);
   const [timingFilter, setTimingFilter] = useState<"" | "FIXED" | "HOURLY">("");
   const [maxBudget, setMaxBudget] = useState<string>("");
   const [verifiedOnly, setVerifiedOnly] = useState(false);
   const [nearMe, setNearMe] = useState(false);
-  const [distanceFromGps, setDistanceFromGps] = useState(false);
-  const [pinDropped, setPinDropped] = useState(false);
+  const [locationSource, setLocationSource] = useState<
+    "gps" | "service" | "city" | "pin" | null
+  >(null);
   const [userLocation, setUserLocation] = useState<[number, number] | null>(null);
   const [serviceLocation, setServiceLocation] = useState<[number, number] | null>(null);
   const [locating, setLocating] = useState(false);
@@ -324,17 +374,26 @@ function ProfessionalJobsContent() {
 
   const [focusedJobId, setFocusedJobId] = useState<number | null>(null);
 
-  function resetRadiusFilter() {
+  const resetRadiusFilter = useCallback(() => {
     setNearMe(false);
-    setDistanceFromGps(false);
-    setPinDropped(false);
+    setLocationSource(null);
     setUserLocation(null);
     setLocationError(null);
     setRadiusKm(DEFAULT_NEAR_ME_RADIUS_KM);
     setFocusedJobId(null);
+  }, []);
+
+  function clearLegacyViewQueryParam() {
+    if (typeof window === "undefined") return;
+    const url = new URL(window.location.href);
+    if (url.searchParams.has("view")) {
+      url.searchParams.delete("view");
+      window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
+    }
   }
 
   function handleSelectView(nextView: "all" | "saved" | "proposals" | "offers") {
+    clearLegacyViewQueryParam();
     setView(nextView);
     setFocusedJobId(null);
     setRequestStatusFilter("ALL");
@@ -364,50 +423,75 @@ function ProfessionalJobsContent() {
 
   function toggleNearMe(checked: boolean = true) {
     setFocusedJobId(null);
-    setPinDropped(false);
-    setNearMe(checked);
     setLocationError(null);
     if (!checked) {
-      setDistanceFromGps(false);
+      resetRadiusFilter();
       return;
     }
 
-    setShowMap(true);
-    setLocating(true);
-    toast.info("Detecting your location via GPS...");
-
     if (!navigator.geolocation) {
       const cityCoord = getCityCoordinates(city);
-      const fallback = serviceLocation ?? (cityCoord ? [cityCoord.lat, cityCoord.lng] : [19.076, 72.8777]);
+      const fallback = serviceLocation ?? (cityCoord ? [cityCoord.lat, cityCoord.lng] : null);
+      if (!fallback) {
+        resetRadiusFilter();
+        toast.error("Location is not supported in this browser. Enter a city or set your service location.", {
+          id: "pro-location-unavailable",
+        });
+        return;
+      }
       setUserLocation(fallback as [number, number]);
-      setDistanceFromGps(!serviceLocation);
+      setLocationSource(serviceLocation ? "service" : "city");
+      setNearMe(true);
+      setShowMap(true);
       setLocating(false);
-      toast.info("Location is not supported in this browser; using default coordinates.");
+      toast.info(
+        serviceLocation
+          ? "Location is not supported in this browser; using your service location."
+          : "Location is not supported in this browser; using city coordinates.",
+        { id: "pro-location-status" },
+      );
       window.requestAnimationFrame(() => {
         mapSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
       });
       return;
     }
 
+    setNearMe(true);
+    setShowMap(true);
+    setLocating(true);
+    toast.info("Detecting your location via GPS...", { id: "pro-location-status" });
+
     navigator.geolocation.getCurrentPosition(
       (position) => {
         setUserLocation([position.coords.latitude, position.coords.longitude]);
-        setDistanceFromGps(true);
+        setLocationSource("gps");
         setLocating(false);
         setShowMap(true);
-        toast.success("Location set to your current GPS position");
+        toast.success("Location set to your current GPS position", { id: "pro-location-status" });
         window.requestAnimationFrame(() => {
           mapSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
         });
       },
       () => {
         const cityCoord = getCityCoordinates(city);
-        const fallback = serviceLocation ?? (cityCoord ? [cityCoord.lat, cityCoord.lng] : [19.076, 72.8777]);
-        setUserLocation(fallback as [number, number]);
-        setDistanceFromGps(!serviceLocation);
+        const fallback = serviceLocation ?? (cityCoord ? [cityCoord.lat, cityCoord.lng] : null);
         setLocating(false);
+        if (!fallback) {
+          resetRadiusFilter();
+          toast.error("GPS access denied. Enter a city or set your service location.", {
+            id: "pro-location-status",
+          });
+          return;
+        }
+        setUserLocation(fallback as [number, number]);
+        setLocationSource(serviceLocation ? "service" : "city");
         setShowMap(true);
-        toast.info("GPS access not granted; using service or city coordinates.");
+        toast.info(
+          serviceLocation
+            ? "GPS access not granted; using your service location."
+            : "GPS access not granted; using city coordinates.",
+          { id: "pro-location-status" },
+        );
         window.requestAnimationFrame(() => {
           mapSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
         });
@@ -418,19 +502,18 @@ function ProfessionalJobsContent() {
 
   function useServiceLocation() {
     setFocusedJobId(null);
-    setPinDropped(false);
     setLocationError(null);
-    const cityCoord = getCityCoordinates(city);
-    const targetLoc: [number, number] = serviceLocation ?? (cityCoord ? [cityCoord.lat, cityCoord.lng] : [19.076, 72.8777]);
-    setUserLocation(targetLoc);
-    setDistanceFromGps(false);
+    if (!serviceLocation) {
+      toast.warning("Please set your service location in your profile first.", {
+        id: "pro-missing-service-location",
+      });
+      return;
+    }
+    setUserLocation(serviceLocation);
+    setLocationSource("service");
     setNearMe(true);
     setShowMap(true);
-    if (serviceLocation) {
-      toast.success("Location set to your service address");
-    } else {
-      toast.info("Using city coordinates as search center");
-    }
+    toast.success("Location set to your service address", { id: "pro-location-status" });
     window.requestAnimationFrame(() => {
       mapSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
     });
@@ -440,13 +523,16 @@ function ProfessionalJobsContent() {
     try {
       setLoading(true);
       setError(null);
-      const response = await fetch("/api/v1/portal/professional-jobs", { cache: "no-store" });
+      const response = await fetch("/api/v1/portal/professional-jobs?allLocations=1", {
+        cache: "no-store",
+      });
       if (!response.ok) throw new Error("Unable to load jobs");
       const payload = (await response.json()) as JobsResponse;
       setOpenJobs(payload.openJobs ?? []);
       setSavedJobs(payload.savedJobs ?? []);
       setProposals(payload.proposals ?? []);
       setOffers(payload.offers ?? []);
+      setProfileWorkMode(payload.professional?.workMode?.trim().toLowerCase() ?? null);
       setHasServiceLocation(
         payload.professional?.professionalLatitude != null &&
           payload.professional?.professionalLongitude != null,
@@ -480,15 +566,23 @@ function ProfessionalJobsContent() {
   );
 
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const requested = params.get("view") ?? params.get("tab");
+    const url = new URL(window.location.href);
+    const viewParam = url.searchParams.get("view");
+    const requested = viewParam ?? url.searchParams.get("tab");
     if (requested === "all" || requested === "find") {
       setView("all");
     } else if (requested === "saved" || requested === "proposals" || requested === "offers") {
       setView(requested);
     }
-    const catParam = params.get("category")?.trim();
-    if (catParam) setCategory(catParam);
+    if (viewParam) {
+      url.searchParams.delete("view");
+      if (requested && requested !== "all" && requested !== "find") {
+        url.searchParams.set("tab", requested);
+      }
+      window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
+    }
+    const catParam = url.searchParams.get("category")?.trim();
+    if (catParam) setPendingCategoryParam(catParam);
   }, [setView]);
 
   useEffect(() => {
@@ -497,6 +591,31 @@ function ProfessionalJobsContent() {
       .then(setCategories)
       .catch(() => setCategories([]));
   }, []);
+
+  useEffect(() => {
+    if (!pendingCategoryParam || categories.length === 0) return;
+    const match = categories.find(
+      (c) =>
+        normalizeCategoryKey(c.name) === normalizeCategoryKey(pendingCategoryParam) ||
+        normalizeCategoryKey(c.slug) === normalizeCategoryKey(pendingCategoryParam),
+    );
+    setPendingCategoryParam(null);
+    if (!match) return;
+    setSegment(match.segment);
+    if (match.parentId === null) {
+      setCategoryId(null);
+      setSubcategoryId(null);
+      return;
+    }
+    const parent = categories.find((c) => c.id === match.parentId) ?? null;
+    if (parent && parent.parentId === null) {
+      setCategoryId(match.id);
+      setSubcategoryId(null);
+    } else if (parent) {
+      setCategoryId(parent.id);
+      setSubcategoryId(match.id);
+    }
+  }, [pendingCategoryParam, categories]);
 
   function applySaveChange(saved: boolean, job: JobListItem) {
     setSavedJobs((current) => {
@@ -513,9 +632,12 @@ function ProfessionalJobsContent() {
         method: saved ? "DELETE" : "POST",
       });
       if (!response.ok) throw new Error();
+      toast.success(saved ? "Removed from saved jobs." : "Job saved to bookmarks.", {
+        id: "pro-save-job",
+      });
     } catch {
       applySaveChange(!saved, job);
-      setError("Unable to update saved jobs. Please try again.");
+      toast.error("Unable to update saved jobs. Please try again.", { id: "pro-save-job" });
     }
   }
 
@@ -535,45 +657,27 @@ function ProfessionalJobsContent() {
     return categories.filter((c) => c.parentId === null && c.segment === segment);
   }, [categories, segment, segmentCategory]);
 
-  const selectedCategory = useMemo(
-    () =>
-      categories.find(
-        (c) =>
-          normalizeCategoryKey(c.name) === normalizeCategoryKey(category) ||
-          normalizeCategoryKey(c.slug) === normalizeCategoryKey(category),
-      ) ?? null,
-    [categories, category],
+  const selectedTopCategory = useMemo(
+    () => (categoryId === null ? null : (categories.find((c) => c.id === categoryId) ?? null)),
+    [categories, categoryId],
   );
 
-  const activeTopCategory = useMemo(() => {
-    if (!selectedCategory) return null;
-    if (segmentCategory && selectedCategory.parentId === segmentCategory.id)
-      return selectedCategory;
-    if (selectedCategory.parentId === null) return selectedCategory;
-    return categories.find((c) => c.id === selectedCategory.parentId) ?? null;
-  }, [categories, selectedCategory, segmentCategory]);
+  const selectedSubCategory = useMemo(
+    () =>
+      subcategoryId === null ? null : (categories.find((c) => c.id === subcategoryId) ?? null),
+    [categories, subcategoryId],
+  );
 
   const subCategories = useMemo(
-    () =>
-      activeTopCategory && activeTopCategory.id !== segmentCategory?.id
-        ? categories.filter((c) => c.parentId === activeTopCategory.id)
-        : [],
-    [categories, activeTopCategory, segmentCategory],
+    () => (categoryId === null ? [] : categories.filter((c) => c.parentId === categoryId)),
+    [categories, categoryId],
   );
 
   const matchingCategoryNames = useMemo(() => {
-    if (!category) return null;
-    const match =
-      categories.find(
-        (c) =>
-          normalizeCategoryKey(c.name) === normalizeCategoryKey(category) ||
-          normalizeCategoryKey(c.slug) === normalizeCategoryKey(category),
-      ) ?? null;
+    const target = selectedSubCategory ?? selectedTopCategory;
+    if (!target) return null;
     const names = new Set<string>(
-      [
-        normalizeCategoryKey(match?.name ?? category),
-        normalizeCategoryKey(match?.slug ?? category),
-      ].filter(Boolean),
+      [normalizeCategoryKey(target.name), normalizeCategoryKey(target.slug)].filter(Boolean),
     );
     const addChildren = (catId: number) => {
       for (const c of categories) {
@@ -584,9 +688,9 @@ function ProfessionalJobsContent() {
         }
       }
     };
-    if (match) addChildren(match.id);
+    addChildren(target.id);
     return names;
-  }, [categories, category]);
+  }, [categories, selectedTopCategory, selectedSubCategory]);
 
   const segmentCategoryNames = useMemo(
     () =>
@@ -634,10 +738,10 @@ function ProfessionalJobsContent() {
     const budgetCap = maxBudget.trim() ? Number(maxBudget) : null;
 
     const withLiveDistance = jobs.map((job) => {
-      // Preserve accurate server distance when using profile serviceLocation unless user switched to live GPS or dropped a pin
+      // Preserve accurate server distance when using profile serviceLocation; recalculate when using GPS, Pin, or City
       if (
         !nearMe ||
-        (!distanceFromGps && !pinDropped && job.distanceKm !== null) ||
+        (locationSource === "service" && job.distanceKm !== null) ||
         !userLocation ||
         job.locationLat === null ||
         job.locationLng === null
@@ -670,12 +774,19 @@ function ProfessionalJobsContent() {
         categoryMatches(job.category, matchingCategoryNames);
       const matchesCity =
         !cityTerm ||
-        [job.locationAddress, job.locationDistrict, job.locationState]
+        [job.locationAddress, job.locationDistrict]
           .filter(Boolean)
           .some((field) => String(field).toLowerCase().includes(cityTerm));
       const matchesState =
-        !stateTerm || (job.locationState ?? "").trim().toLowerCase() === stateTerm;
-      const matchesWorkMode = !workModeFilter || job.workMode === workModeFilter;
+        !stateTerm ||
+        (job.locationState ?? "").trim().toLowerCase() === stateTerm ||
+        (job.locationAddress ?? "").toLowerCase().includes(stateTerm);
+      const matchesWorkMode =
+        profileWorkMode === "remote"
+          ? job.workMode === "REMOTE"
+          : profileWorkMode === "on_site"
+            ? job.workMode === "ON_SITE"
+            : true;
       const matchesTiming = !timingFilter || job.timingType === timingFilter;
       const jobComparablePrice =
         job.timingType === "HOURLY"
@@ -692,6 +803,7 @@ function ProfessionalJobsContent() {
         !nearMe ||
         locating ||
         job.workMode === "REMOTE" ||
+        (job.workMode === "BOTH" && job.distanceKm === null) ||
         (job.distanceKm !== null && job.distanceKm <= radiusKm);
       return (
         matchesQuery &&
@@ -716,14 +828,13 @@ function ProfessionalJobsContent() {
     matchingCategoryNames,
     city,
     state,
-    workModeFilter,
+    profileWorkMode,
     timingFilter,
     maxBudget,
     minRating,
     verifiedOnly,
     nearMe,
-    distanceFromGps,
-    pinDropped,
+    locationSource,
     locating,
     userLocation,
     radiusKm,
@@ -762,6 +873,179 @@ function ProfessionalJobsContent() {
     return sorted;
   }, [filteredJobs, sort, nearMe]);
 
+  const activeFilters = useMemo(() => {
+    const items: Array<{ key: string; label: string; onClear: () => void }> = [];
+    if (query.trim()) {
+      items.push({
+        key: "query",
+        label: `Search: "${query.trim()}"`,
+        onClear: () => {
+          setQuery("");
+          setCurrentPage(1);
+        },
+      });
+    }
+    if (view === "saved") {
+      items.push({
+        key: "saved",
+        label: "Saved jobs",
+        onClear: () => {
+          setView("all");
+          setCurrentPage(1);
+        },
+      });
+    }
+    if (segment) {
+      const segLabel =
+        segmentOptions.find(([id]) => id === segment)?.[1] ?? capitalizeWords(segment);
+      items.push({
+        key: "segment",
+        label: `Service: ${segLabel}`,
+        onClear: () => {
+          setSegment("");
+          setCategoryId(null);
+          setSubcategoryId(null);
+          setCurrentPage(1);
+        },
+      });
+    }
+    if (selectedTopCategory) {
+      items.push({
+        key: "category",
+        label: `Category: ${capitalizeWords(selectedTopCategory.name)}`,
+        onClear: () => {
+          setCategoryId(null);
+          setSubcategoryId(null);
+          setCurrentPage(1);
+        },
+      });
+    }
+    if (selectedSubCategory) {
+      items.push({
+        key: "subcategory",
+        label: `Subcategory: ${capitalizeWords(selectedSubCategory.name)}`,
+        onClear: () => {
+          setSubcategoryId(null);
+          setCurrentPage(1);
+        },
+      });
+    }
+    if (verifiedOnly) {
+      items.push({
+        key: "verified",
+        label: "Verified clients",
+        onClear: () => {
+          setVerifiedOnly(false);
+          setCurrentPage(1);
+        },
+      });
+    }
+    if (state) {
+      items.push({
+        key: "state",
+        label: `State: ${state}`,
+        onClear: () => {
+          setState("");
+          if (nearMe) resetRadiusFilter();
+          setCurrentPage(1);
+        },
+      });
+    }
+    if (city.trim()) {
+      items.push({
+        key: "city",
+        label: `City: ${capitalizeWords(city.trim())}`,
+        onClear: () => {
+          setCity("");
+          if (nearMe && locationSource === "city") resetRadiusFilter();
+          setCurrentPage(1);
+        },
+      });
+    }
+    if (nearMe) {
+      items.push({
+        key: "nearMe",
+        label:
+          locationSource === "pin"
+            ? `Radius: ${radiusKm} km (Pin)`
+            : locationSource === "gps"
+              ? `Radius: ${radiusKm} km (GPS)`
+              : locationSource === "city"
+                ? `Radius: ${radiusKm} km (${capitalizeWords(city.trim()) || "City"})`
+                : `Radius: ${radiusKm} km`,
+        onClear: () => {
+          resetRadiusFilter();
+          setCurrentPage(1);
+        },
+      });
+    }
+    if (timingFilter) {
+      items.push({
+        key: "timing",
+        label: `Timing: ${timingFilter === "FIXED" ? "Fixed price" : "Hourly"}`,
+        onClear: () => {
+          setTimingFilter("");
+          setCurrentPage(1);
+        },
+      });
+    }
+    if (maxBudget.trim()) {
+      items.push({
+        key: "maxBudget",
+        label: `Max budget: ₹${maxBudget.trim()}`,
+        onClear: () => {
+          setMaxBudget("");
+          setCurrentPage(1);
+        },
+      });
+    }
+    if (minRating !== "") {
+      items.push({
+        key: "minRating",
+        label: `Rating: ${minRating}+ stars`,
+        onClear: () => {
+          setMinRating("");
+          setCurrentPage(1);
+        },
+      });
+    }
+    return items;
+  }, [
+    query,
+    view,
+    segment,
+    selectedTopCategory,
+    selectedSubCategory,
+    verifiedOnly,
+    state,
+    city,
+    nearMe,
+    locationSource,
+    radiusKm,
+    timingFilter,
+    maxBudget,
+    minRating,
+    resetRadiusFilter,
+    setView,
+  ]);
+
+  function clearAllJobFilters() {
+    setQuery("");
+    setSegment("");
+    setCategoryId(null);
+    setSubcategoryId(null);
+    setCity("");
+    setState("");
+    setTimingFilter("");
+    setMaxBudget("");
+    setMinRating("");
+    setVerifiedOnly(false);
+    resetRadiusFilter();
+    setSort("Best match");
+    setCurrentPage(1);
+    if (view === "saved") setView("all");
+  }
+
   const [currentPage, setCurrentPage] = useState(1);
   const visibleJobs = useMemo(() => {
     const start = (currentPage - 1) * PAGE_SIZE;
@@ -770,14 +1054,15 @@ function ProfessionalJobsContent() {
 
   useEffect(() => {
     setCurrentPage(1);
+    setFocusedJobId(null);
   }, [
     view,
     segment,
-    category,
+    categoryId,
+    subcategoryId,
     query,
     city,
     state,
-    workModeFilter,
     timingFilter,
     maxBudget,
     minRating,
@@ -867,28 +1152,36 @@ function ProfessionalJobsContent() {
             <button
               type="button"
               onClick={() => handleSelectView("all")}
-              className={`rounded-lg px-3 py-2 text-sm font-semibold transition-all ${view === "all" ? "bg-card text-primary shadow-soft" : "text-muted-foreground hover:text-foreground"}`}
+              className={`rounded-lg px-3 py-2 text-sm font-semibold transition-all cursor-pointer ${
+                view === "all"
+                  ? "bg-primary text-primary-foreground shadow-xs"
+                  : "text-muted-foreground hover:bg-background/80 hover:text-foreground"
+              }`}
             >
               All jobs
             </button>
             <button
               type="button"
               onClick={() => handleSelectView("saved")}
-              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-semibold transition-all ${view === "saved" ? "bg-card text-primary shadow-soft" : "text-muted-foreground hover:text-foreground"}`}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-semibold transition-all cursor-pointer ${
+                view === "saved"
+                  ? "bg-primary text-primary-foreground shadow-xs"
+                  : "text-muted-foreground hover:bg-background/80 hover:text-foreground"
+              }`}
             >
-              <Heart className="h-3.5 w-3.5" />
+              <Heart className={`h-3.5 w-3.5 ${view === "saved" ? "fill-current" : ""}`} />
               Saved ({savedJobs.length})
             </button>
             <button
               type="button"
               onClick={() => handleSelectView("proposals")}
-              className={`rounded-lg px-3 py-2 text-sm font-semibold transition-all ${
+              className={`rounded-lg px-3 py-2 text-sm font-semibold transition-all cursor-pointer ${
                 view === "proposals" || view === "offers"
-                  ? "bg-card text-primary shadow-soft"
-                  : "text-muted-foreground hover:text-foreground"
+                  ? "bg-primary text-primary-foreground shadow-xs"
+                  : "text-muted-foreground hover:bg-background/80 hover:text-foreground"
               }`}
             >
-              Proposals & Requests ({proposals.length + offers.length})
+              Proposals &amp; Requests ({proposals.length + offers.length})
             </button>
           </div>
         </div>
@@ -978,14 +1271,16 @@ function ProfessionalJobsContent() {
                           }}
                           className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-all cursor-pointer ${
                             active
-                              ? "bg-card text-primary shadow-xs"
+                              ? "bg-primary text-primary-foreground shadow-xs"
                               : "text-muted-foreground hover:text-foreground"
                           }`}
                         >
                           <span>{tab.label}</span>
                           <span
                             className={`rounded-full px-1.5 py-0.5 text-[10px] leading-none tabular-nums ${
-                              active ? "bg-primary/10 text-primary" : "bg-background/80 text-muted-foreground"
+                              active
+                                ? "bg-primary-foreground/20 text-primary-foreground"
+                                : "bg-background/80 text-muted-foreground"
                             }`}
                           >
                             {tab.count}
@@ -1027,7 +1322,12 @@ function ProfessionalJobsContent() {
                 </div>
 
                 <div className="grid gap-3 md:grid-cols-2">
-                  {visibleItems.map((item) => {
+                  {loading ? (
+                    <>
+                      <div className="h-44 animate-pulse rounded-xl bg-muted" />
+                      <div className="h-44 animate-pulse rounded-xl bg-muted" />
+                    </>
+                  ) : visibleItems.map((item) => {
                     const isExpanded = expandedRequestIds.has(item.id);
                     const isAccepted = item.status === "ACCEPTED";
                     const isRejected = item.status === "REJECTED";
@@ -1318,7 +1618,7 @@ function ProfessionalJobsContent() {
                     );
                   })}
 
-                  {activeItems.length === 0 ? (
+                  {loading ? null : activeItems.length === 0 ? (
                     <div className="md:col-span-2 rounded-2xl border border-dashed border-border bg-card/60 px-6 py-10 text-center">
                       <p className="font-display text-base font-semibold text-foreground">
                         {requestKindTab === "offers"
@@ -1365,38 +1665,34 @@ function ProfessionalJobsContent() {
         ) : (
           <div className="grid gap-6 lg:grid-cols-[260px_1fr]">
             <aside className="h-fit rounded-2xl border border-border bg-card p-5 lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto">
-              <div className="mb-4 flex items-center justify-between">
-                <h2 className="text-lg font-bold tracking-tight text-foreground">Filters</h2>
+              <div className="mb-4 flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <SlidersHorizontal className="h-4 w-4 text-primary" />
+                  <h2 className="text-lg font-bold tracking-tight text-foreground">Filters</h2>
+                  {activeFilters.length > 0 && (
+                    <span className="rounded-full bg-primary px-2 py-0.5 text-[11px] font-bold text-primary-foreground">
+                      {activeFilters.length}
+                    </span>
+                  )}
+                </div>
                 <button
                   type="button"
-                  className="text-xs font-medium text-primary hover:underline"
-                  onClick={() => {
-                    setQuery("");
-                    setSegment("");
-                    setCategory("");
-                    setCity("");
-                    setState("");
-                    setWorkModeFilter("");
-                    setTimingFilter("");
-                    setMaxBudget("");
-                    setMinRating("");
-                    setVerifiedOnly(false);
-                    setNearMe(false);
-                    setDistanceFromGps(false);
-                    setUserLocation(null);
-                    setLocationError(null);
-                    setRadiusKm(DEFAULT_NEAR_ME_RADIUS_KM);
-                    setSort("Best match");
-                    setFocusedJobId(null);
-                    setCurrentPage(1);
-                    if (view === "saved") setView("all");
-                  }}
+                  disabled={activeFilters.length === 0}
+                  className="text-xs font-medium text-primary hover:underline disabled:text-muted-foreground disabled:no-underline disabled:opacity-50"
+                  onClick={clearAllJobFilters}
                 >
                   Clear all
                 </button>
               </div>
 
-              <div className="mb-4 rounded-xl border border-border bg-muted/20 p-3 transition-colors hover:border-rose-300 dark:hover:border-rose-800">
+              <div
+                className={cn(
+                  "mb-4 rounded-xl border p-3 transition-colors",
+                  view === "saved"
+                    ? "border-rose-300 bg-rose-50/70 dark:border-rose-800/60 dark:bg-rose-950/30"
+                    : "border-border bg-muted/20 hover:border-rose-300 dark:hover:border-rose-800",
+                )}
+              >
                 <label className="flex cursor-pointer items-center justify-between text-sm font-medium">
                   <span className="flex items-center gap-2 text-foreground">
                     <Heart
@@ -1419,14 +1715,31 @@ function ProfessionalJobsContent() {
                 </label>
               </div>
 
-              <FilterSection title="Service type">
+              {(profileWorkMode === "remote" || profileWorkMode === "on_site") && (
+                <div className="mb-4 flex items-center justify-between gap-2 rounded-xl border border-primary/25 bg-primary/5 px-3 py-2 text-xs text-foreground">
+                  <span>
+                    {profileWorkMode === "remote"
+                      ? "Remote jobs only (from your profile)"
+                      : "On-site jobs only (from your profile)"}
+                  </span>
+                  <Link
+                    href="/professional-profile?from=jobs"
+                    className="shrink-0 font-semibold text-primary hover:underline"
+                  >
+                    Change
+                  </Link>
+                </div>
+              )}
+
+              <FilterSection title="Service type" active={Boolean(segment || categoryId || subcategoryId)}>
                 <div className="mb-2">
                   <ServiceTypeDropdown
                     allowAll
                     value={segment}
                     onChange={(nextSegment) => {
                       setSegment(nextSegment);
-                      setCategory("");
+                      setCategoryId(null);
+                      setSubcategoryId(null);
                       setCurrentPage(1);
                     }}
                   />
@@ -1435,16 +1748,23 @@ function ProfessionalJobsContent() {
                   <div className="space-y-2 pt-1">
                     <div className="relative">
                       <select
-                        value={activeTopCategory?.name ?? ""}
+                        value={categoryId ?? ""}
                         onChange={(e) => {
-                          setCategory(e.target.value);
+                          const val = e.target.value ? Number(e.target.value) : null;
+                          setCategoryId(val);
+                          setSubcategoryId(null);
                           setCurrentPage(1);
                         }}
-                        className="h-10 w-full appearance-none rounded-xl border border-input bg-background px-3 pr-8 text-xs font-medium text-foreground transition-colors hover:border-foreground/30 focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary shadow-xs capitalize"
+                        className={cn(
+                          "h-10 w-full appearance-none rounded-xl border bg-background px-3 pr-8 text-xs transition-colors focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary shadow-xs capitalize",
+                          categoryId !== null
+                            ? "border-primary/45 bg-primary/[0.04] font-semibold text-foreground"
+                            : "border-input font-medium text-foreground hover:border-foreground/30",
+                        )}
                       >
                         <option value="">All Categories</option>
                         {topCategories.map((item) => (
-                          <option key={item.id} value={item.name}>
+                          <option key={item.id} value={item.id}>
                             {capitalizeWords(item.name)}
                           </option>
                         ))}
@@ -1455,21 +1775,27 @@ function ProfessionalJobsContent() {
                     {subCategories.length > 0 && (
                       <div className="relative">
                         <select
-                          value={category === activeTopCategory?.name ? "" : category}
+                          value={subcategoryId ?? ""}
                           onChange={(e) => {
-                            setCategory(e.target.value || (activeTopCategory?.name ?? ""));
+                            const val = e.target.value ? Number(e.target.value) : null;
+                            setSubcategoryId(val);
                             setCurrentPage(1);
                           }}
-                          className="h-10 w-full appearance-none rounded-xl border border-input bg-background px-3 pr-8 text-xs font-medium text-foreground transition-colors hover:border-foreground/30 focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary shadow-xs capitalize"
+                          className={cn(
+                            "h-10 w-full appearance-none rounded-xl border bg-background px-3 pr-8 text-xs transition-colors focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary shadow-xs capitalize",
+                            subcategoryId !== null
+                              ? "border-primary/45 bg-primary/[0.04] font-semibold text-foreground"
+                              : "border-input font-medium text-foreground hover:border-foreground/30",
+                          )}
                         >
                           <option value="">
                             All{" "}
-                            {activeTopCategory?.name
-                              ? capitalizeWords(activeTopCategory.name)
+                            {selectedTopCategory?.name
+                              ? capitalizeWords(selectedTopCategory.name)
                               : "Subcategories"}
                           </option>
                           {subCategories.map((item) => (
-                            <option key={item.id} value={item.name}>
+                            <option key={item.id} value={item.id}>
                               {capitalizeWords(item.name)}
                             </option>
                           ))}
@@ -1481,8 +1807,15 @@ function ProfessionalJobsContent() {
                 )}
               </FilterSection>
 
-              <FilterSection title="Verified only">
-                <label className="flex cursor-pointer items-center justify-between text-sm">
+              <FilterSection title="Verified only" active={verifiedOnly}>
+                <label
+                  className={cn(
+                    "flex cursor-pointer items-center justify-between rounded-xl border px-3 py-2 text-xs transition-colors",
+                    verifiedOnly
+                      ? "border-primary/45 bg-primary/[0.04] font-semibold text-foreground"
+                      : "border-border/70 bg-background/60 font-medium text-muted-foreground hover:bg-muted/50 hover:text-foreground",
+                  )}
+                >
                   <span>Verified clients</span>
                   <input
                     type="checkbox"
@@ -1496,54 +1829,66 @@ function ProfessionalJobsContent() {
                 </label>
               </FilterSection>
 
-              <FilterSection title="State">
-                <select
-                  value={state}
-                  onChange={(event) => {
-                    setState(event.target.value);
-                    if (nearMe) {
-                      resetRadiusFilter();
-                    }
-                    setCurrentPage(1);
-                  }}
-                  className="h-10 w-full rounded-xl border border-input bg-background px-3 text-sm"
-                >
-                  <option value="">All states</option>
-                  {getAllStates().map((item) => (
-                    <option key={item} value={item}>
-                      {item}
-                    </option>
-                  ))}
-                </select>
+              <FilterSection title="State & City" active={Boolean(state || city.trim())}>
+                <div className="space-y-2.5">
+                  <div className="relative">
+                    <select
+                      value={state}
+                      onChange={(event) => {
+                        setState(event.target.value);
+                        if (nearMe) {
+                          resetRadiusFilter();
+                        }
+                        setCurrentPage(1);
+                      }}
+                      className={cn(
+                        "h-10 w-full appearance-none rounded-xl border bg-background px-3 pr-8 text-xs transition-colors focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary shadow-xs",
+                        state
+                          ? "border-primary/45 bg-primary/[0.04] font-semibold text-foreground"
+                          : "border-input font-medium text-foreground hover:border-foreground/30",
+                      )}
+                    >
+                      <option value="">All states</option>
+                      {getAllStates().map((item) => (
+                        <option key={item} value={item}>
+                          {item}
+                        </option>
+                      ))}
+                    </select>
+                    <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+                  </div>
+
+                  <CityAutocompleteInput
+                    className={cn(
+                      "h-10 rounded-xl text-xs",
+                      city.trim() ? "border-primary/45 bg-primary/[0.04] font-semibold text-foreground" : "",
+                    )}
+                    value={city}
+                    stateFilter={state}
+                    onChange={(nextCity) => {
+                      setCity(nextCity);
+                      if (nearMe) {
+                        resetRadiusFilter();
+                      }
+                      setCurrentPage(1);
+                    }}
+                  />
+                </div>
               </FilterSection>
 
-              <FilterSection title="City">
-                <CityAutocompleteInput
-                  value={city}
-                  stateFilter={state}
-                  onChange={(nextCity) => {
-                    setCity(nextCity);
-                    if (nearMe) {
-                      resetRadiusFilter();
-                    }
-                    setCurrentPage(1);
-                  }}
-                />
-              </FilterSection>
-
-              <FilterSection title="Search Radius & Distance">
+              <FilterSection title="Search Radius & Distance" active={nearMe}>
                 <div className="space-y-3">
                   <div className="flex flex-col gap-2">
                     <Button
                       type="button"
-                      variant={nearMe && userLocation && distanceFromGps && !pinDropped ? "default" : "outline"}
+                      variant={nearMe && userLocation && locationSource === "gps" ? "default" : "outline"}
                       size="sm"
                       className="h-9 w-full justify-center gap-2 rounded-xl text-xs font-medium transition-all shadow-xs"
                       onClick={() => toggleNearMe(true)}
                     >
                       <LocateFixed
                         className={`h-3.5 w-3.5 ${
-                          nearMe && userLocation && distanceFromGps && !pinDropped
+                          nearMe && userLocation && locationSource === "gps"
                             ? "text-primary-foreground"
                             : "text-primary"
                         }`}
@@ -1552,14 +1897,14 @@ function ProfessionalJobsContent() {
                     </Button>
                     <Button
                       type="button"
-                      variant={nearMe && userLocation && !distanceFromGps && !pinDropped ? "default" : "outline"}
+                      variant={nearMe && userLocation && locationSource === "service" ? "default" : "outline"}
                       size="sm"
                       className="h-9 w-full justify-center gap-2 rounded-xl text-xs font-medium transition-all shadow-xs"
                       onClick={useServiceLocation}
                     >
                       <Home
                         className={`h-3.5 w-3.5 ${
-                          nearMe && userLocation && !distanceFromGps && !pinDropped
+                          nearMe && userLocation && locationSource === "service"
                             ? "text-primary-foreground"
                             : "text-primary"
                         }`}
@@ -1576,11 +1921,13 @@ function ProfessionalJobsContent() {
                       <span>Center:</span>
                       <span className="max-w-[140px] truncate font-semibold text-foreground">
                         {nearMe && userLocation
-                          ? pinDropped
+                          ? locationSource === "pin"
                             ? "Dropped Pin"
-                            : distanceFromGps
+                            : locationSource === "gps"
                               ? "Current Location (GPS)"
-                              : "Service Location"
+                              : locationSource === "city"
+                                ? capitalizeWords(city.trim()) || "City"
+                                : "Service Location"
                           : "Pick Location"}
                       </span>
                     </div>
@@ -1598,12 +1945,7 @@ function ProfessionalJobsContent() {
                         <button
                           type="button"
                           className="text-[11px] font-medium text-primary hover:underline"
-                          onClick={() => {
-                            setNearMe(false);
-                            setDistanceFromGps(false);
-                            setUserLocation(null);
-                            setRadiusKm(DEFAULT_NEAR_ME_RADIUS_KM);
-                          }}
+                          onClick={resetRadiusFilter}
                         >
                           Reset
                         </button>
@@ -1620,22 +1962,25 @@ function ProfessionalJobsContent() {
                           onChange={(event) => {
                             const val = Number(event.target.value);
                             setFocusedJobId(null);
+                            if (!userLocation) {
+                              const cityFallback = getCityCoordinates(city);
+                              if (cityFallback) {
+                                setUserLocation([cityFallback.lat, cityFallback.lng]);
+                                setLocationSource("city");
+                              } else if (serviceLocation) {
+                                setUserLocation(serviceLocation);
+                                setLocationSource("service");
+                              } else {
+                                toast.info(
+                                  "Choose a city, Current Location, or Service Location to filter by radius.",
+                                  { id: "pro-radius-location-required" },
+                                );
+                                return;
+                              }
+                            }
                             setRadiusKm(val);
                             setNearMe(true);
                             setShowMap(true);
-                            if (!userLocation) {
-                              if (serviceLocation) {
-                                setUserLocation(serviceLocation);
-                                setDistanceFromGps(false);
-                              } else {
-                                const fallback = getCityCoordinates(city) ?? {
-                                  lat: 19.076,
-                                  lng: 72.8777,
-                                };
-                                setUserLocation([fallback.lat, fallback.lng]);
-                                setDistanceFromGps(true);
-                              }
-                            }
                           }}
                           className="h-2 w-full cursor-pointer appearance-none rounded-lg bg-muted accent-primary"
                         />
@@ -1655,12 +2000,7 @@ function ProfessionalJobsContent() {
                       <button
                         type="button"
                         className="pt-1 text-xs text-muted-foreground hover:text-destructive hover:underline"
-                        onClick={() => {
-                          setNearMe(false);
-                          setDistanceFromGps(false);
-                          setUserLocation(null);
-                          setRadiusKm(DEFAULT_NEAR_ME_RADIUS_KM);
-                        }}
+                        onClick={resetRadiusFilter}
                       >
                         Clear location filter
                       </button>
@@ -1669,26 +2009,22 @@ function ProfessionalJobsContent() {
                 </div>
               </FilterSection>
 
-              <FilterSection title="Work mode & budget">
+              <FilterSection
+                title="Budget &amp; timing"
+                active={Boolean(timingFilter || maxBudget.trim())}
+              >
                 <div className="space-y-3">
-                  <select
-                    value={workModeFilter}
-                    onChange={(event) =>
-                      setWorkModeFilter(event.target.value as "" | "ON_SITE" | "REMOTE" | "BOTH")
-                    }
-                    className="h-10 w-full rounded-xl border border-input bg-background px-3 text-sm"
-                  >
-                    <option value="">All work modes</option>
-                    <option value="ON_SITE">On-site</option>
-                    <option value="REMOTE">Remote</option>
-                    <option value="BOTH">Hybrid (both)</option>
-                  </select>
                   <select
                     value={timingFilter}
                     onChange={(event) =>
                       setTimingFilter(event.target.value as "" | "FIXED" | "HOURLY")
                     }
-                    className="h-10 w-full rounded-xl border border-input bg-background px-3 text-sm"
+                    className={cn(
+                      "h-10 w-full rounded-xl border bg-background px-3 text-xs transition-colors",
+                      timingFilter
+                        ? "border-primary/45 bg-primary/[0.04] font-semibold text-foreground"
+                        : "border-input font-medium text-foreground",
+                    )}
                   >
                     <option value="">Fixed &amp; hourly</option>
                     <option value="FIXED">Fixed price only</option>
@@ -1700,32 +2036,52 @@ function ProfessionalJobsContent() {
                     value={maxBudget}
                     onChange={(event) => setMaxBudget(event.target.value)}
                     placeholder="Max budget / rate (₹)"
-                    className="rounded-xl text-sm"
+                    className={cn(
+                      "rounded-xl text-xs",
+                      maxBudget.trim()
+                        ? "border-primary/45 bg-primary/[0.04] font-semibold text-foreground"
+                        : "",
+                    )}
                   />
                 </div>
               </FilterSection>
 
-              <FilterSection title="Minimum rating">
-                <div className="space-y-2">
-                  {[4.5, 4, 3.5, 3].map((rating) => (
-                    <label
-                      key={rating}
-                      className="flex cursor-pointer items-center gap-2 text-sm"
-                    >
-                      <input
-                        type="radio"
-                        name="job-min-rating"
-                        checked={minRating === rating}
-                        onChange={() => {
-                          setMinRating(rating);
-                          setCurrentPage(1);
-                        }}
-                        className="h-4 w-4 rounded border-border accent-primary"
-                      />
-                      <span>{rating}+ stars</span>
-                    </label>
-                  ))}
-                  <label className="flex cursor-pointer items-center gap-2 text-sm">
+              <FilterSection title="Minimum rating" active={minRating !== ""}>
+                <div className="space-y-1">
+                  {[4.5, 4, 3.5, 3].map((rating) => {
+                    const isSelected = minRating === rating;
+                    return (
+                      <label
+                        key={rating}
+                        className={cn(
+                          "flex cursor-pointer items-center gap-2 rounded-xl border px-2.5 py-1.5 text-xs transition-colors",
+                          isSelected
+                            ? "border-primary/45 bg-primary/[0.04] font-semibold text-foreground"
+                            : "border-transparent text-muted-foreground hover:bg-muted/50 hover:text-foreground",
+                        )}
+                      >
+                        <input
+                          type="radio"
+                          name="job-min-rating"
+                          checked={isSelected}
+                          onChange={() => {
+                            setMinRating(isSelected ? "" : rating);
+                            setCurrentPage(1);
+                          }}
+                          className="h-3.5 w-3.5 rounded border-border accent-primary"
+                        />
+                        <span>{rating}+ stars</span>
+                      </label>
+                    );
+                  })}
+                  <label
+                    className={cn(
+                      "flex cursor-pointer items-center gap-2 rounded-xl border px-2.5 py-1.5 text-xs transition-colors",
+                      minRating === ""
+                        ? "border-border/80 bg-muted/40 font-medium text-foreground"
+                        : "border-transparent text-muted-foreground hover:bg-muted/50 hover:text-foreground",
+                    )}
+                  >
                     <input
                       type="radio"
                       name="job-min-rating"
@@ -1734,7 +2090,7 @@ function ProfessionalJobsContent() {
                         setMinRating("");
                         setCurrentPage(1);
                       }}
-                      className="h-4 w-4 rounded border-border accent-primary"
+                      className="h-3.5 w-3.5 rounded border-border accent-primary"
                     />
                     <span>Any rating</span>
                   </label>
@@ -1743,44 +2099,90 @@ function ProfessionalJobsContent() {
             </aside>
 
             <section className="space-y-4">
-              <div className="flex flex-col gap-3 rounded-2xl border border-border bg-card p-3 md:flex-row md:items-center md:justify-between">
-                <div className="relative flex-1">
-                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                  <Input
-                    value={query}
-                    onChange={(event) => setQuery(event.target.value)}
-                    placeholder="Try 'plumber', 'react developer', 'wedding photographer'"
-                    className="pl-9"
-                  />
-                </div>
-                <div className="flex items-center gap-2">
-                  <div className="relative">
-                    <select
-                      value={sort}
-                      onChange={(event) => setSort(event.target.value)}
-                      className="h-10 appearance-none rounded-md border border-input bg-background px-3 pr-9 text-sm"
-                    >
-                      <option>Best match</option>
-                      <option>Highest rated</option>
-                      <option>Newest</option>
-                      <option>Budget: Low to High</option>
-                      <option>Budget: High to Low</option>
-                    </select>
+              <div className="overflow-hidden rounded-2xl border border-border/80 bg-card shadow-soft">
+                <div className="flex flex-col gap-3 p-3 md:flex-row md:items-center md:justify-between">
+                  <div className="relative flex-1">
+                    <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                    <Input
+                      value={query}
+                      onChange={(event) => setQuery(event.target.value)}
+                      placeholder="Try 'plumber', 'react developer', 'wedding photographer'"
+                      className="pl-9"
+                    />
                   </div>
-                  <Button
-                    variant="outline"
-                    onClick={() => {
-                      setShowMap((current) => {
-                        if (current) setFocusedJobId(null);
-                        return !current;
-                      });
-                    }}
-                    className="gap-2"
-                  >
-                    <MapIcon className="h-4 w-4" />
-                    {showMap ? "Hide map" : "Show map"}
-                  </Button>
+                  <div className="flex items-center gap-2">
+                    <div className="relative">
+                      <select
+                        value={sort}
+                        onChange={(event) => setSort(event.target.value)}
+                        className="h-10 appearance-none rounded-md border border-input bg-background px-3 pr-9 text-sm"
+                      >
+                        <option>Best match</option>
+                        <option>Highest rated</option>
+                        <option>Newest</option>
+                        <option>Budget: Low to High</option>
+                        <option>Budget: High to Low</option>
+                      </select>
+                    </div>
+                    <Button
+                      variant="outline"
+                      onClick={() => {
+                        setShowMap((current) => {
+                          if (current) setFocusedJobId(null);
+                          return !current;
+                        });
+                      }}
+                      className="gap-2"
+                    >
+                      <MapIcon className="h-4 w-4" />
+                      {showMap ? "Hide map" : "Show map"}
+                    </Button>
+                  </div>
                 </div>
+
+                {activeFilters.length > 0 && (
+                  <div className="flex items-start justify-between gap-3 border-t border-border/70 bg-muted/25 px-3.5 py-2.5">
+                    <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                      <span className="mr-1 whitespace-nowrap text-xs font-medium text-muted-foreground">
+                        Active ({activeFilters.length}):
+                      </span>
+                      {activeFilters.map((item) => {
+                        const colonIndex = item.label.indexOf(":");
+                        const hasPrefix = colonIndex > 0;
+                        const prefix = hasPrefix ? item.label.slice(0, colonIndex + 1) : null;
+                        const valueText = hasPrefix
+                          ? item.label.slice(colonIndex + 1).trim()
+                          : item.label;
+                        return (
+                          <button
+                            key={item.key}
+                            type="button"
+                            onClick={item.onClear}
+                            className="group inline-flex items-center gap-1.5 rounded-lg border border-border/80 bg-background px-2.5 py-1 text-xs shadow-2xs transition-colors hover:border-destructive/40 hover:bg-destructive/[0.04]"
+                            title={`Remove ${item.label}`}
+                          >
+                            {prefix ? (
+                              <span>
+                                <span className="text-muted-foreground">{prefix}</span>{" "}
+                                <span className="font-medium text-foreground">{valueText}</span>
+                              </span>
+                            ) : (
+                              <span className="font-medium text-foreground">{valueText}</span>
+                            )}
+                            <X className="h-3 w-3 shrink-0 text-muted-foreground transition-colors group-hover:text-destructive" />
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={clearAllJobFilters}
+                      className="shrink-0 whitespace-nowrap py-1 text-xs font-medium text-muted-foreground transition-colors hover:text-destructive hover:underline"
+                    >
+                      Clear all
+                    </button>
+                  </div>
+                )}
               </div>
 
               {!loading && !showMap && mapJobs.length > 0 && (
@@ -1882,11 +2284,10 @@ function ProfessionalJobsContent() {
                         onOpenJob={(job) => router.push(`/professional/job/${job.jobToken ?? job.id}`)}
                         onDropPin={(lat, lng) => {
                           setFocusedJobId(null);
-                          setPinDropped(true);
-                          setDistanceFromGps(true);
+                          setLocationSource("pin");
                           setUserLocation([lat, lng]);
                           setNearMe(true);
-                          toast.success("Search pin dropped on map");
+                          toast.success("Search pin dropped on map", { id: "pro-location-status" });
                         }}
                       />
                       {nearMe && displayedMapJobs.length === 0 && (
@@ -1917,7 +2318,10 @@ function ProfessionalJobsContent() {
                     {visibleJobs.map((job) => {
                       const saved = savedIds.has(job.id);
                       const pricing = formatJobPricing(job);
-                      const isOpen = job.status.toUpperCase() === "OPEN";
+                      const { mainCategory, subCategory } = resolveJobCategoryBadges(
+                        job.category,
+                        categories,
+                      );
                       return (
                         <article
                           key={job.id}
@@ -1932,22 +2336,13 @@ function ProfessionalJobsContent() {
                             <div className="flex items-center justify-between gap-2">
                               <div className="flex min-w-0 flex-wrap items-center gap-1.5">
                                 <span className="truncate rounded-md bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
-                                  {capitalizeWords(job.category ?? "General")}
+                                  {mainCategory}
                                 </span>
-                                <span
-                                  className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[11px] font-semibold ${
-                                    isOpen
-                                      ? "border-emerald-500/25 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
-                                      : "border-border bg-muted text-muted-foreground"
-                                  }`}
-                                >
-                                  <span
-                                    className={`h-1.5 w-1.5 rounded-full ${
-                                      isOpen ? "bg-emerald-500" : "bg-muted-foreground"
-                                    }`}
-                                  />
-                                  {formatReadableLabel(job.status)}
-                                </span>
+                                {subCategory && (
+                                  <span className="truncate rounded-md bg-muted/70 px-2 py-0.5 text-xs font-medium text-foreground/80">
+                                    {subCategory}
+                                  </span>
+                                )}
                                 <span className="rounded-md border border-border/70 bg-background px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
                                   {pricing.typeBadge}
                                 </span>
@@ -2085,23 +2480,7 @@ function ProfessionalJobsContent() {
                           type="button"
                           variant="outline"
                           size="sm"
-                          onClick={() => {
-                            setQuery("");
-                            setSegment("");
-                            setCategory("");
-                            setCity("");
-                            setState("");
-                            setWorkModeFilter("");
-                            setTimingFilter("");
-                            setMaxBudget("");
-                            setMinRating("");
-                            setVerifiedOnly(false);
-                            setNearMe(false);
-                            setDistanceFromGps(false);
-                            setUserLocation(null);
-                            setRadiusKm(DEFAULT_NEAR_ME_RADIUS_KM);
-                            setCurrentPage(1);
-                          }}
+                          onClick={clearAllJobFilters}
                         >
                           Clear filters
                         </Button>
@@ -2259,31 +2638,36 @@ export default function ProfessionalMyJobs() {
 
 function FilterSection({
   title,
+  active = false,
   children,
   defaultOpen = true,
 }: {
   title: string;
+  active?: boolean;
   children: React.ReactNode;
   defaultOpen?: boolean;
 }) {
   const [open, setOpen] = useState(defaultOpen);
   return (
-    <div className="border-t border-border py-4 first:border-t-0 first:pt-0">
+    <div className="border-t border-border/80 py-4 first:border-t-0 first:pt-0">
       <button
         type="button"
         onClick={() => setOpen((prev) => !prev)}
         className="flex w-full items-center justify-between text-left"
       >
-        <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-          {title}
-        </h3>
+        <span className="flex items-center gap-2">
+          <h3 className="text-xs font-semibold text-foreground/80">{title}</h3>
+          {active && (
+            <span className="h-1.5 w-1.5 rounded-full bg-primary" aria-label="Active filter" />
+          )}
+        </span>
         {open ? (
           <ChevronUp className="h-3.5 w-3.5 text-muted-foreground" />
         ) : (
           <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" />
         )}
       </button>
-      {open && <div className="mt-3 space-y-2">{children}</div>}
+      {open && <div className="mt-2.5 space-y-2">{children}</div>}
     </div>
   );
 }

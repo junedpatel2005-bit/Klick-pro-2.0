@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import type { LucideIcon } from "lucide-react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { useRealtimeRefresh } from "@/lib/use-realtime-refresh";
 import {
   AlertCircle,
@@ -189,7 +189,6 @@ type LinkedAccount = {
 
 type StatKey = "available" | "total" | "month" | "reserved";
 export default function Earnings() {
-  const queryClient = useQueryClient();
   const [items, setItems] = useState<Transaction[] | null>(null);
   const [completedJobs, setCompletedJobs] = useState<CompletedJob[] | null>(null);
   const [wallet, setWallet] = useState<Wallet | null>(null);
@@ -388,7 +387,6 @@ export default function Earnings() {
 
   const load = () => {
     void refetchProWallet();
-    void queryClient.invalidateQueries({ queryKey: ["pro-wallet"] });
     void fetch("/api/v1/portal/earnings", { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : []))
       .then(setItems)
@@ -399,10 +397,6 @@ export default function Earnings() {
         setCompletedJobs(d?.completedProjects ?? []),
       )
       .catch(() => setCompletedJobs([]));
-    void fetch("/api/v1/wallet", { cache: "no-store" })
-      .then((r) => (r.ok ? r.json() : null))
-      .then(setWallet)
-      .catch(() => setWallet(null));
     void fetch("/api/professional/razorpay-account", { cache: "no-store" })
       .then((r) => (r.ok ? r.json() : null))
       .then((d: { razorpayAccountId?: string | null } | null) =>
@@ -434,11 +428,13 @@ export default function Earnings() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   useRealtimeRefresh(["servio:project-update", "servio:notification", "servio:proposal"], load);
+  const isCommissionEnabled = wallet?.commissionEnabled ?? false;
   const thisMonth = useMemo(
     () =>
       items
         ?.filter(
           (i) =>
+            (isCommissionEnabled || i.type !== "PLATFORM_COMMISSION") &&
             new Date(i.createdAt).getMonth() === new Date().getMonth() &&
             new Date(i.createdAt).getFullYear() === new Date().getFullYear(),
         )
@@ -446,9 +442,8 @@ export default function Earnings() {
           (sum, i) => sum + (i.type === "PLATFORM_COMMISSION" ? -Math.abs(i.amount) : i.amount),
           0,
         ) ?? 0,
-    [items],
+    [items, isCommissionEnabled],
   );
-  const isCommissionEnabled = wallet?.commissionEnabled ?? false;
   const visibleHistoryItems = useMemo(
     () =>
       (items ?? []).filter((i) => isCommissionEnabled || i.type !== "PLATFORM_COMMISSION"),

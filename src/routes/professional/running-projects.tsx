@@ -371,17 +371,18 @@ export default function RunningProjectsPage() {
                   key={tab.key}
                   type="button"
                   onClick={() => setFilterTab(tab.key)}
-                  className={`inline-flex whitespace-nowrap items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
+                  aria-pressed={isActive}
+                  className={`inline-flex whitespace-nowrap items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
                     isActive
-                      ? "bg-card text-primary shadow-2xs"
-                      : "text-muted-foreground hover:text-foreground"
+                      ? "bg-primary text-primary-foreground shadow-xs"
+                      : "text-muted-foreground hover:bg-background/80 hover:text-foreground"
                   }`}
                 >
                   <span>{tab.label}</span>
                   <span
                     className={`rounded-full px-1.5 py-0.2 text-[10px] tabular-nums ${
                       isActive
-                        ? "bg-primary/10 text-primary font-bold"
+                        ? "bg-primary-foreground/20 text-primary-foreground font-bold"
                         : "bg-muted text-muted-foreground"
                     }`}
                   >

@@ -426,7 +426,7 @@ export function AppHeader({
   // Debounced API search for jobs, professionals, and payments
   useEffect(() => {
     const query = search.trim();
-    if (!query) {
+    if (query.length < 2) {
       setJobs([]);
       setPros([]);
       setPayments([]);
@@ -464,7 +464,7 @@ export function AppHeader({
             setIsSearching(false);
           }
         });
-    }, 160);
+    }, 320);
 
     return () => {
       window.clearTimeout(timeout);

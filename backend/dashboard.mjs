@@ -278,6 +278,9 @@ export async function getBackendDashboardHtml(req, options = {}) {
       <a href="http://localhost:3000/admin" target="_blank" rel="noopener noreferrer" class="btn btn-outline">
         🛡️ Admin Portal
       </a>
+      <a href="http://localhost:3000/admin/api-docs" target="_blank" rel="noopener noreferrer" class="btn btn-outline">
+        📖 API Docs (Swagger)
+      </a>
       <button onclick="window.location.reload()" class="btn btn-outline">
         🔄 Refresh Status
       </button>
@@ -394,6 +397,12 @@ export async function getBackendDashboardHtml(req, options = {}) {
             <td><span class="code-path">/api/cron/*</span></td>
             <td>Automated Cron</td>
             <td>Milestone validity checks and auto-escrow release background worker</td>
+          </tr>
+          <tr>
+            <td><span class="badge badge-get">GET</span></td>
+            <td><span class="code-path">/api/openapi.json</span></td>
+            <td>OpenAPI / Swagger</td>
+            <td>OpenAPI 3.1.0 JSON/YAML specification backing <a class="code-path" href="http://localhost:3000/admin/api-docs" target="_blank" rel="noopener noreferrer">/admin/api-docs</a></td>
           </tr>
         </tbody>
       </table>

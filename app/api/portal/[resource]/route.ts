@@ -744,6 +744,8 @@ export async function GET(
       if (session.role !== "PROFESSIONAL")
         return NextResponse.json({ error: "Professional access required." }, { status: 403 });
 
+      const includeAllLocations = request.nextUrl.searchParams.get("allLocations") === "1";
+
       const professional = await db.user.findUnique({
         where: { id: session.userId },
         select: {
@@ -760,18 +762,20 @@ export async function GET(
           professionalLatitude: true,
           professionalLongitude: true,
           serviceRadiusKm: true,
+          workMode: true,
         },
       });
       const hasServiceArea =
         professional?.professionalLatitude != null &&
         professional?.professionalLongitude != null &&
         professional?.serviceRadiusKm != null;
-      const bbox = hasServiceArea
-        ? getDistanceBoundingBox(
-            professional!.professionalLatitude!,
-            professional!.serviceRadiusKm!,
-          )
-        : null;
+      const bbox =
+        hasServiceArea && !includeAllLocations
+          ? getDistanceBoundingBox(
+              professional!.professionalLatitude!,
+              professional!.serviceRadiusKm!,
+            )
+          : null;
 
       const startOfTodayUtc = new Date();
       startOfTodayUtc.setUTCHours(0, 0, 0, 0);
@@ -942,18 +946,29 @@ export async function GET(
         );
       }
 
+      const normalizedProfileWorkMode = (professional?.workMode ?? "").trim().toLowerCase();
+      const matchesProfileWorkMode = (workMode: string) => {
+        if (normalizedProfileWorkMode === "remote") return workMode === "REMOTE";
+        if (normalizedProfileWorkMode === "on_site") return workMode === "ON_SITE";
+        return true;
+      };
+
       const visibleOpenJobs = openJobs
-        .filter((job) => !hiddenJobIds.has(job.id))
+        .filter((job) => !hiddenJobIds.has(job.id) && matchesProfileWorkMode(job.workMode))
         .map((job) => ({ ...job, distanceKm: distanceKmFor(job.locationLat, job.locationLng) }))
         .filter(
           (job) =>
+            includeAllLocations ||
             ["REMOTE", "BOTH"].includes(job.workMode) ||
             job.distanceKm === null ||
             job.distanceKm <= (professional?.serviceRadiusKm ?? Infinity),
         )
         .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
       const visibleSavedJobs = savedJobs
-        .filter((favorite) => !hiddenJobIds.has(favorite.job.id))
+        .filter(
+          (favorite) =>
+            !hiddenJobIds.has(favorite.job.id) && matchesProfileWorkMode(favorite.job.workMode),
+        )
         .map((favorite) => ({
           ...favorite,
           distanceKm: distanceKmFor(favorite.job.locationLat, favorite.job.locationLng),

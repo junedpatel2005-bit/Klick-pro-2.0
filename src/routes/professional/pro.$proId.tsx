@@ -156,6 +156,11 @@ function ProProfileContent() {
       setJobsStatus("loading");
       try {
         const response = await fetch("/api/v1/client/jobs");
+        if (response.status === 401 || response.status === 403) {
+          setJobs([]);
+          setJobsStatus("ready");
+          return;
+        }
         if (!response.ok) throw new Error("Unable to load jobs");
         const data = (await response.json()) as { jobs: ClientJob[] };
         setJobs(data.jobs);

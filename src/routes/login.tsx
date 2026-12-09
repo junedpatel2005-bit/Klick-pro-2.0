@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { ArrowRight, Loader2 } from "lucide-react";
+import { ArrowRight, Eye, EyeOff, Loader2 } from "lucide-react";
 import { AuthLayout } from "@/components/AuthLayout";
 import { GoogleMark } from "@/components/GoogleMark";
 import { Button } from "@/components/ui/button";
@@ -26,6 +26,7 @@ export default function Login() {
     message: string;
   } | null>(null);
   const [pending, setPending] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
   const [fieldErrors, setFieldErrors] = useState({ email: "", password: "" });
   const [buttonScale, setButtonScale] = useState(1);
   const [nextPath, setNextPath] = useState<string | null>(null);
@@ -451,22 +452,33 @@ export default function Login() {
                   Forgot?
                 </Link>
               </div>
-              <Input
-                id="password"
-                name="password"
-                type="password"
-                required
-                disabled={pending}
-                ref={passwordRef}
-                placeholder="••••••••"
-                aria-invalid={Boolean(fieldErrors.password)}
-                className={cn("h-11", fieldErrors.password ? "border-destructive" : "")}
-                onChange={() => {
-                  if (fieldErrors.password) setFieldErrors((prev) => ({ ...prev, password: "" }));
-                  if (error) setError(null);
-                  if (googlePasswordNotice) setGooglePasswordNotice(null);
-                }}
-              />
+              <div className="relative">
+                <Input
+                  id="password"
+                  name="password"
+                  type={showPassword ? "text" : "password"}
+                  required
+                  disabled={pending}
+                  ref={passwordRef}
+                  placeholder="••••••••"
+                  aria-invalid={Boolean(fieldErrors.password)}
+                  className={cn("h-11 pr-11", fieldErrors.password ? "border-destructive" : "")}
+                  onChange={() => {
+                    if (fieldErrors.password) setFieldErrors((prev) => ({ ...prev, password: "" }));
+                    if (error) setError(null);
+                    if (googlePasswordNotice) setGooglePasswordNotice(null);
+                  }}
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  disabled={pending}
+                  className="absolute inset-y-0 right-0 flex items-center pr-3.5 text-muted-foreground transition-colors hover:text-foreground disabled:opacity-50"
+                  aria-label={showPassword ? "Hide password" : "Show password"}
+                >
+                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
+              </div>
               {fieldErrors.password ? (
                 <p className="text-xs text-destructive">{fieldErrors.password}</p>
               ) : null}

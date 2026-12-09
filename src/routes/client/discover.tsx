@@ -97,17 +97,34 @@ function DiscoverContent() {
   const userLocationRef = useRef<{ lat: number; lng: number } | null>(null);
 
   useEffect(() => {
-    const t = window.setTimeout(() => setDebouncedQuery(query.trim()), 300);
+    const trimmed = query.trim();
+    const t = window.setTimeout(() => {
+      setDebouncedQuery((prev) => {
+        if (prev !== trimmed) setPage(1);
+        return trimmed;
+      });
+    }, 300);
     return () => window.clearTimeout(t);
   }, [query]);
 
   useEffect(() => {
-    const t = window.setTimeout(() => setDebouncedCity(city.trim()), 300);
+    const trimmed = city.trim();
+    const t = window.setTimeout(() => {
+      setDebouncedCity((prev) => {
+        if (prev !== trimmed) setPage(1);
+        return trimmed;
+      });
+    }, 300);
     return () => window.clearTimeout(t);
   }, [city]);
 
   useEffect(() => {
-    const t = window.setTimeout(() => setDebouncedDistanceKm(distanceKm), 200);
+    const t = window.setTimeout(() => {
+      setDebouncedDistanceKm((prev) => {
+        if (prev !== distanceKm) setPage(1);
+        return distanceKm;
+      });
+    }, 200);
     return () => window.clearTimeout(t);
   }, [distanceKm]);
 
@@ -201,6 +218,7 @@ function DiscoverContent() {
         setOriginLng(position.coords.longitude);
         setLocationSource("gps");
         setDistanceKm((current) => (current === "" ? 25 : current));
+        setDebouncedDistanceKm((current) => (current === "" ? 25 : current));
         setShowMap(true);
         setPage(1);
         userLocationRef.current = {
@@ -223,6 +241,7 @@ function DiscoverContent() {
         setOriginLng(fallback.lng);
         setLocationSource("city");
         setDistanceKm((current) => (current === "" ? 25 : current));
+        setDebouncedDistanceKm((current) => (current === "" ? 25 : current));
         setShowMap(true);
         setPage(1);
         userLocationRef.current = fallback;
@@ -267,6 +286,7 @@ function DiscoverContent() {
       setOriginLng(location.lon);
       setLocationSource("primary");
       setDistanceKm((current) => (current === "" ? 25 : current));
+      setDebouncedDistanceKm((current) => (current === "" ? 25 : current));
       setShowMap(true);
       setPage(1);
       userLocationRef.current = { lat: location.lat, lng: location.lon };
@@ -332,9 +352,10 @@ function DiscoverContent() {
   }, [jobId, categories]);
 
   const savedIdsKey = showSavedOnly ? savedIds.join(",") : "";
+  const savedReady = !showSavedOnly || savedLoaded;
 
   useEffect(() => {
-    if (showSavedOnly && !savedLoaded) return;
+    if (!savedReady) return;
     const controller = new AbortController();
     setStatus("loading");
 
@@ -406,7 +427,7 @@ function DiscoverContent() {
     originLng,
     verifiedOnly,
     showSavedOnly,
-    savedLoaded,
+    savedReady,
     savedIdsKey,
     sort,
     page,
@@ -705,6 +726,7 @@ function DiscoverContent() {
                 onChange={(e) => {
                   setShowSavedOnly(e.target.checked);
                   setDistanceKm("");
+                  setDebouncedDistanceKm("");
                   setSelectedProfessionalId(null);
                   setSelectedPoint(null);
                   setPage(1);
@@ -809,73 +831,74 @@ function DiscoverContent() {
             </label>
           </FilterSection>
 
-          <FilterSection title="State" active={Boolean(state)}>
-            <div className="relative">
-              <select
-                value={state}
-                onChange={(event) => {
-                  setState(event.target.value);
-                  setOriginLat(null);
-                  setOriginLng(null);
-                  setLocationSource(null);
-                  setDistanceKm("");
-                  userLocationRef.current = null;
-                  setPage(1);
-                }}
-                className={cn(
-                  "h-10 w-full appearance-none rounded-xl border bg-background px-3 pr-8 text-xs transition-colors focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary shadow-xs",
-                  state
-                    ? "border-primary/45 bg-primary/[0.04] font-semibold text-foreground"
-                    : "border-input font-medium text-foreground hover:border-foreground/30",
-                )}
-              >
-                <option value="">All states</option>
-                {getAllStates().map((item) => (
-                  <option key={item} value={item}>
-                    {item}
-                  </option>
-                ))}
-              </select>
-              <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-            </div>
-          </FilterSection>
+          <FilterSection title="State & City" active={Boolean(state || city.trim())}>
+            <div className="space-y-2.5">
+              <div className="relative">
+                <select
+                  value={state}
+                  onChange={(event) => {
+                    setState(event.target.value);
+                    setOriginLat(null);
+                    setOriginLng(null);
+                    setLocationSource(null);
+                    setDistanceKm("");
+                    setDebouncedDistanceKm("");
+                    userLocationRef.current = null;
+                    setPage(1);
+                  }}
+                  className={cn(
+                    "h-10 w-full appearance-none rounded-xl border bg-background px-3 pr-8 text-xs transition-colors focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary shadow-xs",
+                    state
+                      ? "border-primary/45 bg-primary/[0.04] font-semibold text-foreground"
+                      : "border-input font-medium text-foreground hover:border-foreground/30",
+                  )}
+                >
+                  <option value="">All states</option>
+                  {getAllStates().map((item) => (
+                    <option key={item} value={item}>
+                      {item}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+              </div>
 
-          <FilterSection title="City" active={Boolean(city.trim())}>
-            <CityAutocompleteInput
-              className={cn(
-                "h-10 rounded-xl text-xs",
-                city.trim() ? "border-primary/45 bg-primary/[0.04] font-semibold text-foreground" : "",
-              )}
-              value={city}
-              stateFilter={state}
-              onChange={(val) => {
-                setCity(val);
-                setDistanceKm("");
-                setSelectedProfessionalId(null);
-                setSelectedPoint(null);
-                if (!val.trim()) {
-                  setOriginLat(null);
-                  setOriginLng(null);
-                  setLocationSource(null);
-                  userLocationRef.current = null;
-                } else {
-                  const coords = getCityCoordinates(val);
-                  if (coords) {
-                    setOriginLat(coords.lat);
-                    setOriginLng(coords.lng);
-                    setLocationSource("city");
-                    userLocationRef.current = coords;
-                  } else {
+              <CityAutocompleteInput
+                className={cn(
+                  "h-10 rounded-xl text-xs",
+                  city.trim() ? "border-primary/45 bg-primary/[0.04] font-semibold text-foreground" : "",
+                )}
+                value={city}
+                stateFilter={state}
+                onChange={(val) => {
+                  setCity(val);
+                  setDistanceKm("");
+                  setDebouncedDistanceKm("");
+                  setSelectedProfessionalId(null);
+                  setSelectedPoint(null);
+                  if (!val.trim()) {
                     setOriginLat(null);
                     setOriginLng(null);
                     setLocationSource(null);
                     userLocationRef.current = null;
+                  } else {
+                    const coords = getCityCoordinates(val);
+                    if (coords) {
+                      setOriginLat(coords.lat);
+                      setOriginLng(coords.lng);
+                      setLocationSource("city");
+                      userLocationRef.current = coords;
+                    } else {
+                      setOriginLat(null);
+                      setOriginLng(null);
+                      setLocationSource(null);
+                      userLocationRef.current = null;
+                    }
                   }
-                }
-                setPage(1);
-              }}
-              placeholder="e.g., Mumbai, Surat, Ahmedabad, Bengaluru"
-            />
+                }}
+                placeholder="e.g., Mumbai, Surat, Ahmedabad, Bengaluru"
+              />
+            </div>
           </FilterSection>
 
           <FilterSection
@@ -953,6 +976,7 @@ function DiscoverContent() {
                       className="text-[11px] font-medium text-primary hover:underline"
                       onClick={() => {
                         setDistanceKm("");
+                        setDebouncedDistanceKm("");
                         setPage(1);
                       }}
                     >
@@ -986,7 +1010,6 @@ function DiscoverContent() {
                         }
                         setDistanceKm(Number(e.target.value));
                         setShowMap(true);
-                        setPage(1);
                       }}
                       className="h-2 w-full cursor-pointer appearance-none rounded-lg bg-muted accent-primary"
                     />
@@ -1146,7 +1169,6 @@ function DiscoverContent() {
                   value={query}
                   onChange={(event) => {
                     setQuery(event.target.value);
-                    setPage(1);
                   }}
                   placeholder="Try 'plumber', 'react developer', 'wedding photographer'"
                 />
@@ -1365,6 +1387,7 @@ function DiscoverContent() {
                     setOriginLng(lng);
                     setLocationSource("pin");
                     setDistanceKm((current) => (current === "" ? 25 : current));
+                    setDebouncedDistanceKm((current) => (current === "" ? 25 : current));
                     userLocationRef.current = { lat, lng };
                     setPage(1);
                     toast.success("Search pin dropped on map");

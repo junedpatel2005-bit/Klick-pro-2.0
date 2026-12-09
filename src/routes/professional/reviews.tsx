@@ -585,7 +585,11 @@ export default function ProfessionalReviews() {
                 onChange={(e) =>
                   setFilterRating(e.target.value === "ALL" ? "ALL" : Number(e.target.value))
                 }
-                className="h-10 rounded-xl border border-input bg-background px-3 text-xs font-medium text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+                className={`h-10 rounded-xl border px-3 text-xs transition-colors focus:outline-none focus:ring-2 focus:ring-primary ${
+                  filterRating !== "ALL"
+                    ? "border-primary/60 bg-primary/5 font-semibold text-primary"
+                    : "border-input bg-background font-medium text-foreground"
+                }`}
               >
                 <option value="ALL">All Stars</option>
                 <option value="5">5 Stars</option>

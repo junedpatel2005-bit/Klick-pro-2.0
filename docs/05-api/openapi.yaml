@@ -2291,6 +2291,58 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorMessage"
+    patch:
+      tags:
+        - Admin
+      operationId: adminUpdateContactStatus
+      summary: Update status of a contact support request
+      x-source: app/api/admin/support/route.ts:252-275
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: query
+          name: contactId
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - status
+              properties:
+                status:
+                  type: string
+                  enum:
+                    - NEW
+                    - RESOLVED
+      responses:
+        "200":
+          description: Contact status updated.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                  contactRequest:
+                    type: object
+        "400":
+          description: Invalid contact ID or status.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorMessage"
+        "403":
+          description: Admin access required.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorMessage"
     delete:
       tags:
         - Admin
@@ -2420,6 +2472,99 @@ paths:
                 $ref: "#/components/schemas/ErrorMessage"
         "500":
           description: "Error with a human-readable message: {error: string}."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorMessage"
+    post:
+      tags:
+        - Admin
+        - CMS
+      operationId: adminCreateOrRestoreCmsPage
+      summary: Create a custom CMS page or restore a saved page version
+      x-source: app/api/admin/cms/route.ts:130-168
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                action:
+                  type: string
+                  enum:
+                    - restore
+                title:
+                  type: string
+                slug:
+                  type: string
+                versionNo:
+                  type: integer
+      responses:
+        "200":
+          description: CMS page created or restored.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  slug:
+                    type: string
+                  restoredVersion:
+                    type: integer
+                  page:
+                    type: object
+        "400":
+          description: Invalid CMS payload or error message.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorMessage"
+        "401":
+          description: Administrator access required.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorMessage"
+    delete:
+      tags:
+        - Admin
+        - CMS
+      operationId: adminDeleteCmsPage
+      summary: Delete a custom CMS page by slug
+      x-source: app/api/admin/cms/route.ts:170-190
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: query
+          name: slug
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: CMS page deleted.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  success:
+                    type: boolean
+                  slug:
+                    type: string
+        "400":
+          description: Invalid slug or non-custom page.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorMessage"
+        "401":
+          description: Administrator access required.
           content:
             application/json:
               schema:
@@ -3340,6 +3485,20 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorMessage"
+    get:
+      tags:
+        - Public
+      operationId: checkContactEndpoint
+      summary: Contact endpoint health check
+      x-source: app/api/contact/route.ts
+      security: []
+      responses:
+        "200":
+          description: "{ok: true}"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkTrue"
   /api/geocode:
     get:
       tags:
@@ -3697,6 +3856,47 @@ paths:
               schema:
                 $ref: "#/components/schemas/Error"
   /api/client/jobs/export:
+    get:
+      tags:
+        - Client
+        - Reports
+      operationId: exportSingleClientJobDossierPdf
+      summary: Download single client job dossier PDF
+      x-source: app/api/client/jobs/export/route.ts:223-258
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: query
+          name: jobId
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Job dossier PDF
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        "400":
+          description: Invalid or missing jobId.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Not an active CLIENT.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Job dossier not found or unauthorized.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
     post:
       tags:
         - Client
@@ -6189,6 +6389,1618 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+  /api/openapi.json:
+    get:
+      tags:
+        - Admin
+        - System
+      operationId: getOpenApiSpec
+      summary: Serve the OpenAPI 3.1.0 specification (JSON or YAML)
+      x-source: app/api/openapi.json/route.ts
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: query
+          name: format
+          required: false
+          schema:
+            type: string
+            enum:
+              - json
+              - yaml
+      responses:
+        "200":
+          description: OpenAPI specification document.
+          content:
+            application/json:
+              schema:
+                type: object
+            application/yaml:
+              schema:
+                type: string
+        "403":
+          description: Administrator access required in production.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/admin/data/{resource}:
+    get:
+      tags:
+        - Admin
+      operationId: adminGetDataResource
+      summary: Dynamic admin dataset endpoint (overview, users, jobs, finance, support)
+      x-source: app/api/admin/data/[resource]/route.ts
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: path
+          name: resource
+          required: true
+          schema:
+            type: string
+            enum:
+              - overview
+              - users
+              - jobs
+              - finance
+              - support
+      responses:
+        "200":
+          description: Dataset payload for the requested admin resource.
+          content:
+            application/json:
+              schema:
+                type: object
+        "401":
+          description: Admin sign-in required.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: Admin access required.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/admin/email-templates:
+    get:
+      tags:
+        - Admin
+      operationId: adminListEmailTemplates
+      summary: List all configurable transactional email templates
+      x-source: app/api/admin/email-templates/route.ts
+      security:
+        - cookieAuth: []
+      responses:
+        "200":
+          description: Template catalog.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  templates:
+                    type: array
+                    items:
+                      type: object
+        "403":
+          description: Admin authorization required.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+  /api/admin/email-templates/{key}:
+    get:
+      tags:
+        - Admin
+      operationId: adminGetEmailTemplate
+      summary: Get an email template definition and live overrides
+      x-source: app/api/admin/email-templates/[key]/route.ts
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: path
+          name: key
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Email template metadata and content.
+          content:
+            application/json:
+              schema:
+                type: object
+        "403":
+          description: Admin authorization required.
+        "404":
+          description: Email template not found.
+    put:
+      tags:
+        - Admin
+      operationId: adminUpdateEmailTemplate
+      summary: Update an email template subject, heading, or body HTML
+      x-source: app/api/admin/email-templates/[key]/route.ts
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: path
+          name: key
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                subject:
+                  type: string
+                heading:
+                  type: string
+                bodyHtml:
+                  type: string
+                isActive:
+                  type: boolean
+      responses:
+        "200":
+          description: Updated email template.
+          content:
+            application/json:
+              schema:
+                type: object
+        "400":
+          description: Validation failed.
+        "403":
+          description: Admin authorization required.
+        "404":
+          description: Invalid template key.
+  /api/admin/email-templates/{key}/preview:
+    post:
+      tags:
+        - Admin
+      operationId: adminPreviewEmailTemplate
+      summary: Render a live HTML preview of an email template with sample variables
+      x-source: app/api/admin/email-templates/[key]/preview/route.ts
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: path
+          name: key
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: Rendered HTML and subject preview.
+          content:
+            application/json:
+              schema:
+                type: object
+        "403":
+          description: Admin authorization required.
+        "404":
+          description: Invalid template key.
+  /api/admin/email-templates/{key}/reset:
+    post:
+      tags:
+        - Admin
+      operationId: adminResetEmailTemplate
+      summary: Reset an email template back to built-in default copy
+      x-source: app/api/admin/email-templates/[key]/reset/route.ts
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: path
+          name: key
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Template reset result.
+        "403":
+          description: Admin authorization required.
+        "404":
+          description: Invalid template key.
+  /api/admin/email-templates/{key}/test-send:
+    post:
+      tags:
+        - Admin
+      operationId: adminTestSendEmailTemplate
+      summary: Send a test email for an email template
+      x-source: app/api/admin/email-templates/[key]/test-send/route.ts
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: path
+          name: key
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                to:
+                  type: string
+                  format: email
+      responses:
+        "200":
+          description: Test email dispatched.
+        "403":
+          description: Admin authorization required.
+        "404":
+          description: Invalid template key.
+  /api/admin/sms-templates:
+    get:
+      tags:
+        - Admin
+      operationId: adminListSmsTemplates
+      summary: List all configurable SMS templates
+      x-source: app/api/admin/sms-templates/route.ts
+      security:
+        - cookieAuth: []
+      responses:
+        "200":
+          description: SMS template catalog.
+        "403":
+          description: Admin authorization required.
+  /api/admin/sms-templates/{key}:
+    get:
+      tags:
+        - Admin
+      operationId: adminGetSmsTemplate
+      summary: Get an SMS template definition
+      x-source: app/api/admin/sms-templates/[key]/route.ts
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: path
+          name: key
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: SMS template object.
+        "403":
+          description: Admin authorization required.
+        "404":
+          description: SMS template not found.
+    put:
+      tags:
+        - Admin
+      operationId: adminUpdateSmsTemplate
+      summary: Update an SMS template body or status
+      x-source: app/api/admin/sms-templates/[key]/route.ts
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: path
+          name: key
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: Updated SMS template.
+        "403":
+          description: Admin authorization required.
+        "404":
+          description: Invalid template key.
+  /api/admin/sms-templates/{key}/reset:
+    post:
+      tags:
+        - Admin
+      operationId: adminResetSmsTemplate
+      summary: Reset an SMS template to default text
+      x-source: app/api/admin/sms-templates/[key]/reset/route.ts
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: path
+          name: key
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: SMS template reset.
+        "403":
+          description: Admin authorization required.
+  /api/admin/sms-templates/{key}/test-send:
+    post:
+      tags:
+        - Admin
+      operationId: adminTestSendSmsTemplate
+      summary: Send a test SMS for an SMS template
+      x-source: app/api/admin/sms-templates/[key]/test-send/route.ts
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: path
+          name: key
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                to:
+                  type: string
+      responses:
+        "200":
+          description: Test SMS dispatched.
+        "403":
+          description: Admin authorization required.
+  /api/admin/extra/announcements:
+    get:
+      tags:
+        - Admin
+      operationId: getAnnouncementBanner
+      summary: Read sitewide announcement banner configuration
+      x-source: app/api/admin/extra/announcements/route.ts
+      security: []
+      responses:
+        "200":
+          description: Announcement banner state.
+    post:
+      tags:
+        - Admin
+      operationId: adminSaveAnnouncementBanner
+      summary: Save or toggle sitewide announcement banner
+      x-source: app/api/admin/extra/announcements/route.ts
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - enabled
+                - message
+                - type
+                - target
+              properties:
+                enabled:
+                  type: boolean
+                message:
+                  type: string
+                type:
+                  type: string
+                  enum:
+                    - INFO
+                    - WARNING
+                    - CRITICAL
+                    - SUCCESS
+                target:
+                  type: string
+                  enum:
+                    - ALL
+                    - CLIENT
+                    - PROFESSIONAL
+                link:
+                  type: string
+                dismissible:
+                  type: boolean
+      responses:
+        "200":
+          description: Banner updated.
+        "403":
+          description: Unauthorized.
+  /api/admin/extra/audit-logs:
+    get:
+      tags:
+        - Admin
+      operationId: adminGetAuditLogs
+      summary: List platform audit log events
+      x-source: app/api/admin/extra/audit-logs/route.ts
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: query
+          name: action
+          schema:
+            type: string
+        - in: query
+          name: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Audit log list.
+        "403":
+          description: Unauthorized.
+  /api/admin/extra/escrow:
+    get:
+      tags:
+        - Admin
+      operationId: adminGetExtraEscrowLedger
+      summary: List escrow ledger entries for admin monitoring
+      x-source: app/api/admin/extra/escrow/route.ts
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: query
+          name: status
+          schema:
+            type: string
+        - in: query
+          name: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Escrow ledger entries.
+        "403":
+          description: Unauthorized.
+  /api/admin/extra/impersonate:
+    get:
+      tags:
+        - Admin
+      operationId: adminGetImpersonationStatus
+      summary: Check active admin impersonation session state
+      x-source: app/api/admin/extra/impersonate/route.ts
+      security:
+        - cookieAuth: []
+      responses:
+        "200":
+          description: Impersonation status.
+    post:
+      tags:
+        - Admin
+      operationId: adminStartImpersonation
+      summary: Impersonate a client or professional user session
+      x-source: app/api/admin/extra/impersonate/route.ts
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - userId
+              properties:
+                userId:
+                  type: integer
+      responses:
+        "200":
+          description: Impersonation started.
+        "401":
+          description: Authentication required.
+        "403":
+          description: Admin privileges required or target is admin.
+    delete:
+      tags:
+        - Admin
+      operationId: adminStopImpersonation
+      summary: Exit active impersonation session and restore admin cookie
+      x-source: app/api/admin/extra/impersonate/route.ts
+      security:
+        - cookieAuth: []
+      responses:
+        "200":
+          description: Restored admin session.
+  /api/admin/extra/reviews:
+    get:
+      tags:
+        - Admin
+      operationId: adminListReviews
+      summary: List platform reviews for moderation
+      x-source: app/api/admin/extra/reviews/route.ts
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: query
+          name: rating
+          schema:
+            type: string
+        - in: query
+          name: query
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Review moderation list.
+    patch:
+      tags:
+        - Admin
+      operationId: adminModerateReview
+      summary: Moderate or update visibility/comment on a review
+      x-source: app/api/admin/extra/reviews/route.ts
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: Review moderated.
+    delete:
+      tags:
+        - Admin
+      operationId: adminDeleteReview
+      summary: Delete a review
+      x-source: app/api/admin/extra/reviews/route.ts
+      security:
+        - cookieAuth: []
+      responses:
+        "200":
+          description: Review deleted.
+  /api/admin/legal:
+    get:
+      tags:
+        - Admin
+      operationId: adminGetLegalDocuments
+      summary: List Terms of Service and Privacy Policy documents and rules
+      x-source: app/api/admin/legal/route.ts
+      security:
+        - cookieAuth: []
+      responses:
+        "200":
+          description: Legal documents list.
+        "401":
+          description: Administrator access required.
+    post:
+      tags:
+        - Admin
+      operationId: adminAddLegalRule
+      summary: Add a clause/rule to Terms of Service or Privacy Policy
+      x-source: app/api/admin/legal/route.ts
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - slug
+                - title
+                - body
+              properties:
+                slug:
+                  type: string
+                  enum:
+                    - terms
+                    - privacy
+                title:
+                  type: string
+                body:
+                  type: string
+      responses:
+        "201":
+          description: Created rule and updated legal document.
+    put:
+      tags:
+        - Admin
+      operationId: adminUpdateLegalDocument
+      summary: Update a legal rule or document header/summary
+      x-source: app/api/admin/legal/route.ts
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: Updated legal document.
+    delete:
+      tags:
+        - Admin
+      operationId: adminDeleteLegalRule
+      summary: Remove a rule from Terms of Service or Privacy Policy
+      x-source: app/api/admin/legal/route.ts
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: Rule removed.
+  /api/admin/reports/analytics:
+    get:
+      tags:
+        - Admin
+        - Reports
+      operationId: adminGetReportAnalytics
+      summary: Retrieve analytics tabular datasets for admin reports UI
+      x-source: app/api/admin/reports/analytics/route.ts
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: query
+          name: report
+          schema:
+            type: string
+        - in: query
+          name: timeRange
+          schema:
+            type: string
+        - in: query
+          name: startDate
+          schema:
+            type: string
+        - in: query
+          name: endDate
+          schema:
+            type: string
+        - in: query
+          name: search
+          schema:
+            type: string
+        - in: query
+          name: role
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Analytics report rows and summary metrics.
+        "401":
+          description: Admin privileges required.
+  /api/admin/reports/{resource}:
+    post:
+      tags:
+        - Admin
+        - Reports
+      operationId: adminExportReportResource
+      summary: Dynamic PDF/CSV report export handler (users, jobs, finance)
+      x-source: app/api/admin/reports/[resource]/route.ts
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: path
+          name: resource
+          required: true
+          schema:
+            type: string
+            enum:
+              - users
+              - jobs
+              - finance
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ReportRequest"
+      responses:
+        "200":
+          description: Generated PDF or CSV export.
+        "403":
+          description: Admin access required.
+  /api/admin/settings:
+    get:
+      tags:
+        - Admin
+      operationId: adminGetSettings
+      summary: Retrieve platform-wide configuration settings
+      x-source: app/api/admin/settings/route.ts
+      security:
+        - cookieAuth: []
+      responses:
+        "200":
+          description: Key-value settings list.
+        "403":
+          description: Admin access required.
+    post:
+      tags:
+        - Admin
+      operationId: adminUpdateSettings
+      summary: Update platform-wide configuration settings (commission toggle, thresholds, etc.)
+      x-source: app/api/admin/settings/route.ts
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - settings
+              properties:
+                settings:
+                  type: object
+                  additionalProperties:
+                    type: string
+      responses:
+        "200":
+          description: Updated settings map.
+        "400":
+          description: Invalid settings payload.
+        "403":
+          description: Admin access required.
+  /api/auth/callback/google:
+    get:
+      tags:
+        - Auth
+      operationId: authGoogleCallback
+      summary: Dedicated Google OAuth callback handler
+      x-source: app/api/auth/callback/google/route.ts
+      security: []
+      parameters:
+        - in: query
+          name: code
+          schema:
+            type: string
+        - in: query
+          name: state
+          schema:
+            type: string
+      responses:
+        "302":
+          description: Redirects to dashboard, setup, or login/signup with error code.
+  /api/auth/skip-setup:
+    post:
+      tags:
+        - Auth
+      operationId: skipOnboardingSetup
+      summary: Skip initial onboarding profile setup and enter portal
+      x-source: app/api/auth/skip-setup/route.ts
+      security:
+        - cookieAuth: []
+      responses:
+        "200":
+          description: Setup skipped.
+        "401":
+          description: Authentication required.
+  /api/auth/{action}:
+    get:
+      tags:
+        - Auth
+      operationId: authActionGet
+      summary: Dynamic GET auth action dispatcher (e.g. google OAuth redirect)
+      x-source: app/api/auth/[action]/route.ts
+      security: []
+      parameters:
+        - in: path
+          name: action
+          required: true
+          schema:
+            type: string
+      responses:
+        "302":
+          description: Redirect response.
+    post:
+      tags:
+        - Auth
+      operationId: authActionPost
+      summary: Dynamic POST auth action dispatcher (register, login, OTP, reset-password, logout)
+      x-source: app/api/auth/[action]/route.ts
+      security: []
+      parameters:
+        - in: path
+          name: action
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: Action succeeded.
+        "400":
+          description: Validation or credential failure.
+  /api/client/job-files:
+    post:
+      tags:
+        - Client
+      operationId: uploadClientJobFiles
+      summary: Upload job attachment files (up to draft/active job limits)
+      x-source: app/api/client/job-files/route.ts
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              properties:
+                files:
+                  type: array
+                  items:
+                    type: string
+                    format: binary
+      responses:
+        "201":
+          description: Uploaded job attachments.
+        "400":
+          description: Validation error.
+        "401":
+          description: Client sign-in is required.
+  /api/client/job-files/{fileId}:
+    delete:
+      tags:
+        - Client
+      operationId: deleteClientJobFile
+      summary: Remove an uploaded client job attachment
+      x-source: app/api/client/job-files/[fileId]/route.ts
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: path
+          name: fileId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Attachment removed.
+        "401":
+          description: Client sign-in is required.
+        "404":
+          description: File not found.
+  /api/client/jobs/{id}/reopen:
+    post:
+      tags:
+        - Client
+      operationId: reopenClientJob
+      summary: Reopen a completed/closed job for additional work or warranty issue
+      x-source: app/api/client/jobs/[id]/reopen/route.ts
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - workDescription
+                - amount
+              properties:
+                workDescription:
+                  type: string
+                amount:
+                  type: integer
+                reason:
+                  type: string
+                  enum:
+                    - ISSUE
+                    - ADDITIONAL_WORK
+                assignPreviousPro:
+                  type: boolean
+                duration:
+                  type: string
+      responses:
+        "200":
+          description: Job reopened.
+        "400":
+          description: Validation failed.
+        "401":
+          description: Client sign-in is required.
+        "404":
+          description: Job not found.
+  /api/client/saved-professionals:
+    get:
+      tags:
+        - Client
+      operationId: listSavedProfessionals
+      summary: List professional IDs saved/bookmarked by the signed-in client
+      x-source: app/api/client/saved-professionals/route.ts
+      security:
+        - cookieAuth: []
+      responses:
+        "200":
+          description: Saved professional IDs and count.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  savedIds:
+                    type: array
+                    items:
+                      type: integer
+                  count:
+                    type: integer
+  /api/client/saved-professionals/{professionalId}:
+    post:
+      tags:
+        - Client
+      operationId: saveProfessionalBookmark
+      summary: Bookmark/save a professional
+      x-source: app/api/client/saved-professionals/[professionalId]/route.ts
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: path
+          name: professionalId
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Professional saved.
+        "401":
+          description: Sign-in required.
+        "404":
+          description: Professional not found.
+    delete:
+      tags:
+        - Client
+      operationId: removeSavedProfessionalBookmark
+      summary: Remove a professional from saved bookmarks
+      x-source: app/api/client/saved-professionals/[professionalId]/route.ts
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: path
+          name: professionalId
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Bookmark removed.
+        "401":
+          description: Sign-in required.
+  /api/cron/milestone-releases:
+    get:
+      tags:
+        - System
+      operationId: runMilestoneReleaseCron
+      summary: Process expired milestone validity periods and scheduled releases
+      x-source: app/api/cron/milestone-releases/route.ts
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Cron job processed count and timestamp.
+        "401":
+          description: Unauthorized cron execution.
+        "500":
+          description: CRON_SECRET not configured or execution failed.
+  /api/faq:
+    get:
+      tags:
+        - Public
+      operationId: listPublishedFaqs
+      summary: List published FAQs grouped by category
+      x-source: app/api/faq/route.ts
+      security: []
+      responses:
+        "200":
+          description: Published FAQs and category list.
+  /api/legal:
+    get:
+      tags:
+        - Public
+      operationId: getPublicLegalDocuments
+      summary: Retrieve public Terms of Service and Privacy Policy documents
+      x-source: app/api/legal/route.ts
+      security: []
+      responses:
+        "200":
+          description: Legal policy documents.
+  /api/marketplace/job-files/{fileId}:
+    get:
+      tags:
+        - Marketplace
+      operationId: downloadMarketplaceJobFile
+      summary: Stream or download a job attachment file (authorized parties only for downloads)
+      x-source: app/api/marketplace/job-files/[fileId]/route.ts
+      security: []
+      parameters:
+        - in: path
+          name: fileId
+          required: true
+          schema:
+            type: integer
+        - in: query
+          name: download
+          schema:
+            type: string
+            enum:
+              - "1"
+      responses:
+        "200":
+          description: Binary file stream.
+        "403":
+          description: Unauthorized file access.
+        "404":
+          description: File not found.
+  /api/marketplace/{resource}:
+    get:
+      tags:
+        - Marketplace
+      operationId: getMarketplaceResource
+      summary: Dynamic marketplace lookup resource (categories, professionals, job, details)
+      x-source: app/api/marketplace/[resource]/route.ts
+      security: []
+      parameters:
+        - in: path
+          name: resource
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Resource JSON payload.
+        "404":
+          description: Unknown resource or item not found.
+  /api/portal/{resource}:
+    get:
+      tags:
+        - Portal
+      operationId: getPortalResource
+      summary: Dynamic portal GET dispatcher (notifications, earnings, messages, reviews, professional-jobs, project)
+      x-source: app/api/portal/[resource]/route.ts
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: path
+          name: resource
+          required: true
+          schema:
+            type: string
+        - in: query
+          name: allLocations
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Resource JSON payload.
+        "401":
+          description: Authentication required.
+    patch:
+      tags:
+        - Portal
+      operationId: patchPortalResource
+      summary: Dynamic portal PATCH dispatcher (notifications read, review reply)
+      x-source: app/api/portal/[resource]/route.ts
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: path
+          name: resource
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: Updated portal resource.
+    delete:
+      tags:
+        - Portal
+      operationId: deletePortalResource
+      summary: Dynamic portal DELETE dispatcher
+      x-source: app/api/portal/[resource]/route.ts
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: path
+          name: resource
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Deleted portal resource.
+  /api/v1/linked-accounts:
+    get:
+      tags:
+        - Wallet
+      operationId: listV1LinkedAccounts
+      summary: List saved bank, UPI, card, or Razorpay payout accounts for signed-in user
+      x-source: app/api/v1/linked-accounts/route.ts
+      security:
+        - cookieAuth: []
+      responses:
+        "200":
+          description: Linked accounts list.
+        "401":
+          description: Sign-in required.
+    post:
+      tags:
+        - Wallet
+      operationId: createV1LinkedAccount
+      summary: Create/save a payout bank account, UPI ID, card, or Razorpay contact
+      x-source: app/api/v1/linked-accounts/route.ts
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - accountType
+              properties:
+                accountType:
+                  type: string
+                  enum:
+                    - BANK
+                    - UPI
+                    - CARD
+                    - RAZORPAY
+                accountHolder:
+                  type: string
+                accountNumber:
+                  type: string
+                ifscCode:
+                  type: string
+                bankName:
+                  type: string
+                upiId:
+                  type: string
+                isDefault:
+                  type: boolean
+      responses:
+        "201":
+          description: Linked account saved.
+        "400":
+          description: Invalid bank/UPI details.
+        "401":
+          description: Sign-in required.
+  /api/v1/linked-accounts/{id}:
+    get:
+      tags:
+        - Wallet
+      operationId: getV1LinkedAccount
+      summary: Get details for a specific saved payout account
+      x-source: app/api/v1/linked-accounts/[id]/route.ts
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Account details.
+        "404":
+          description: Account not found.
+    put:
+      tags:
+        - Wallet
+      operationId: replaceV1LinkedAccount
+      summary: Replace/update a saved payout account
+      x-source: app/api/v1/linked-accounts/[id]/route.ts
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: Updated linked account.
+    patch:
+      tags:
+        - Wallet
+      operationId: patchV1LinkedAccount
+      summary: Partially update a saved payout account or toggle default
+      x-source: app/api/v1/linked-accounts/[id]/route.ts
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: Updated linked account.
+    delete:
+      tags:
+        - Wallet
+      operationId: deleteV1LinkedAccount
+      summary: Delete a saved payout account
+      x-source: app/api/v1/linked-accounts/[id]/route.ts
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Account removed.
+  /api/linked-accounts:
+    get:
+      tags:
+        - Wallet
+      operationId: listLinkedAccountsAlias
+      summary: List saved payout accounts (alias of /api/v1/linked-accounts)
+      x-source: app/api/linked-accounts/route.ts
+      security:
+        - cookieAuth: []
+      responses:
+        "200":
+          description: Linked accounts list.
+    post:
+      tags:
+        - Wallet
+      operationId: createLinkedAccountAlias
+      summary: Save a payout account (alias of /api/v1/linked-accounts)
+      x-source: app/api/linked-accounts/route.ts
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "201":
+          description: Linked account saved.
+  /api/linked-accounts/{id}:
+    get:
+      tags:
+        - Wallet
+      operationId: getLinkedAccountAlias
+      summary: Get saved payout account details (alias of /api/v1/linked-accounts/{id})
+      x-source: app/api/linked-accounts/[id]/route.ts
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Account details.
+    put:
+      tags:
+        - Wallet
+      operationId: replaceLinkedAccountAlias
+      summary: Replace saved payout account (alias of /api/v1/linked-accounts/{id})
+      x-source: app/api/linked-accounts/[id]/route.ts
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: Account updated.
+    patch:
+      tags:
+        - Wallet
+      operationId: patchLinkedAccountAlias
+      summary: Update saved payout account (alias of /api/v1/linked-accounts/{id})
+      x-source: app/api/linked-accounts/[id]/route.ts
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: Account updated.
+    delete:
+      tags:
+        - Wallet
+      operationId: deleteLinkedAccountAlias
+      summary: Delete saved payout account (alias of /api/v1/linked-accounts/{id})
+      x-source: app/api/linked-accounts/[id]/route.ts
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Account deleted.
+  /api/verification/indian/aadhaar:
+    post:
+      tags:
+        - Verification
+      operationId: verifyIndianAadhaar
+      summary: Validate a professional's 12-digit Aadhaar number via AuthBridge
+      x-source: app/api/verification/indian/aadhaar/route.ts
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - aadhaarNumber
+              properties:
+                aadhaarNumber:
+                  type: string
+      responses:
+        "200":
+          description: Aadhaar verification result.
+        "400":
+          description: Invalid Aadhaar format.
+        "401":
+          description: Professional sign-in required.
+  /api/verification/indian/pan:
+    post:
+      tags:
+        - Verification
+      operationId: verifyIndianPan
+      summary: Validate a professional's 10-character PAN card via AuthBridge
+      x-source: app/api/verification/indian/pan/route.ts
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - panNumber
+              properties:
+                panNumber:
+                  type: string
+                  example: ABCDE1234F
+      responses:
+        "200":
+          description: PAN verification result.
+        "400":
+          description: Invalid PAN format.
+        "401":
+          description: Professional sign-in required.
+  /api/verification/springverify/start:
+    post:
+      tags:
+        - Verification
+      operationId: startSpringVerifyCheck
+      summary: Start an employee/background screening check via SpringVerify
+      x-source: app/api/verification/springverify/start/route.ts
+      security:
+        - cookieAuth: []
+      responses:
+        "200":
+          description: Background check initiated.
+        "401":
+          description: Professional sign-in required.
+  /api/wallet/deposit/status:
+    get:
+      tags:
+        - Wallet
+      operationId: getWalletDepositStatus
+      summary: Poll wallet deposit order completion status
+      x-source: app/api/wallet/deposit/status/route.ts
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: query
+          name: orderId
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Deposit order status.
+        "400":
+          description: Order ID required.
+        "401":
+          description: Sign-in required.
+        "404":
+          description: Transaction not found.
+  /api/wallet/verify-bank-account:
+    get:
+      tags:
+        - Wallet
+      operationId: lookupIfscBranchDetails
+      summary: Look up IFSC branch details or search branches by bank and location
+      x-source: app/api/wallet/verify-bank-account/route.ts
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: query
+          name: ifsc
+          schema:
+            type: string
+        - in: query
+          name: bank
+          schema:
+            type: string
+        - in: query
+          name: location
+          schema:
+            type: string
+      responses:
+        "200":
+          description: IFSC branch details or matches.
+        "401":
+          description: Sign-in required.
+    post:
+      tags:
+        - Wallet
+      operationId: verifyBankAccountPennyDrop
+      summary: Verify a bank account number and IFSC via RazorpayX penny drop
+      x-source: app/api/wallet/verify-bank-account/route.ts
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - accountNumber
+                - ifscCode
+              properties:
+                accountNumber:
+                  type: string
+                ifscCode:
+                  type: string
+                accountHolder:
+                  type: string
+      responses:
+        "200":
+          description: Verified account holder and bank details.
+        "400":
+          description: Invalid account or IFSC.
+        "401":
+          description: Sign-in required.
+        "429":
+          description: Rate limit exceeded.
+  /api/wallet/verify-vpa:
+    post:
+      tags:
+        - Wallet
+      operationId: verifyUpiVpaHandle
+      summary: Verify a UPI VPA handle via NPCI / RazorpayX
+      x-source: app/api/wallet/verify-vpa/route.ts
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - vpa
+              properties:
+                vpa:
+                  type: string
+                  example: name@upi
+      responses:
+        "200":
+          description: Verified UPI registered name and handle.
+        "400":
+          description: Invalid VPA.
+        "401":
+          description: Sign-in required.
+        "429":
+          description: Rate limit exceeded.
+  /api/webhooks/authbridge:
+    post:
+      tags:
+        - Webhooks
+      operationId: webhookAuthBridge
+      summary: Inbound AuthBridge KYC verification webhook
+      x-source: app/api/webhooks/authbridge/route.ts
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: Webhook processed.
+  /api/webhooks/springverify:
+    post:
+      tags:
+        - Webhooks
+      operationId: webhookSpringVerify
+      summary: Inbound SpringVerify background check webhook
+      x-source: app/api/webhooks/springverify/route.ts
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        "200":
+          description: Webhook processed.
 components:
   securitySchemes:
     cookieAuth:
