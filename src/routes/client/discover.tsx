@@ -13,7 +13,7 @@ import { ProCard } from "@/components/ProCard";
 import Skeleton from "react-loading-skeleton";
 import type { MarketplaceCategory, MarketplaceProfessional } from "@/lib/types/marketplace";
 import type { ProfessionalDiscoveryResponse } from "@/lib/types/professional-discovery";
-import { Home, LocateFixed, Map, SlidersHorizontal, Search, Heart, ChevronDown } from "lucide-react";
+import { Home, LocateFixed, Map, SlidersHorizontal, Search, Heart, ChevronDown, X } from "lucide-react";
 import { ServiceTypeDropdown } from "@/components/ServiceTypeDropdown";
 import { CityAutocompleteInput } from "@/components/CityAutocompleteInput";
 import { Button } from "@/components/ui/button";
@@ -431,10 +431,225 @@ function DiscoverContent() {
     () => categories.find((item) => item.id === categoryId) ?? null,
     [categories, categoryId],
   );
+  const selectedSubcategory = useMemo(
+    () => categories.find((item) => item.id === subcategoryId) ?? null,
+    [categories, subcategoryId],
+  );
   const subCategories = useMemo(
     () => (categoryId === null ? [] : categories.filter((item) => item.parentId === categoryId)),
     [categories, categoryId],
   );
+
+  function clearAllFilters() {
+    setQuery("");
+    setDebouncedQuery("");
+    setSegment("");
+    setParentCategoryId(null);
+    setCategoryId(null);
+    setSubcategoryId(null);
+    setCity("");
+    setDebouncedCity("");
+    setState("");
+    setDistrict("");
+    setMinRating("");
+    setAvailability("");
+    setDistanceKm("");
+    setDebouncedDistanceKm("");
+    setOriginLat(null);
+    setOriginLng(null);
+    setLocationSource(null);
+    userLocationRef.current = null;
+    setShowSavedOnly(false);
+    setVerifiedOnly(false);
+    setPage(1);
+  }
+
+  const activeFilters = useMemo(() => {
+    const items: Array<{ key: string; label: string; onClear: () => void }> = [];
+    if (query.trim()) {
+      items.push({
+        key: "query",
+        label: `Search: "${query.trim()}"`,
+        onClear: () => {
+          setQuery("");
+          setDebouncedQuery("");
+          setPage(1);
+        },
+      });
+    }
+    if (showSavedOnly) {
+      items.push({
+        key: "saved",
+        label: "Saved professionals",
+        onClear: () => {
+          setShowSavedOnly(false);
+          setPage(1);
+        },
+      });
+    }
+    if (segment) {
+      const segLabel =
+        segmentOptions.find(([id]) => id === segment)?.[1] ?? capitalizeWords(segment);
+      items.push({
+        key: "segment",
+        label: `Service: ${segLabel}`,
+        onClear: () => {
+          setSegment("");
+          setParentCategoryId(null);
+          setCategoryId(null);
+          setSubcategoryId(null);
+          setPage(1);
+        },
+      });
+    }
+    if (selectedCategory) {
+      items.push({
+        key: "category",
+        label: `Category: ${capitalizeWords(selectedCategory.name)}`,
+        onClear: () => {
+          setCategoryId(null);
+          setSubcategoryId(null);
+          setPage(1);
+        },
+      });
+    }
+    if (selectedSubcategory) {
+      items.push({
+        key: "subcategory",
+        label: `Subcategory: ${capitalizeWords(selectedSubcategory.name)}`,
+        onClear: () => {
+          setSubcategoryId(null);
+          setPage(1);
+        },
+      });
+    }
+    if (verifiedOnly) {
+      items.push({
+        key: "verified",
+        label: "Verified only",
+        onClear: () => {
+          setVerifiedOnly(false);
+          setPage(1);
+        },
+      });
+    }
+    if (state) {
+      items.push({
+        key: "state",
+        label: `State: ${state}`,
+        onClear: () => {
+          setState("");
+          setDistrict("");
+          setPage(1);
+        },
+      });
+    }
+    if (district) {
+      items.push({
+        key: "district",
+        label: `District: ${district}`,
+        onClear: () => {
+          setDistrict("");
+          setPage(1);
+        },
+      });
+    }
+    if (city.trim()) {
+      items.push({
+        key: "city",
+        label: `City: ${capitalizeWords(city.trim())}`,
+        onClear: () => {
+          setCity("");
+          setDebouncedCity("");
+          if (locationSource === "city") {
+            setOriginLat(null);
+            setOriginLng(null);
+            setLocationSource(null);
+            setDistanceKm("");
+            setDebouncedDistanceKm("");
+            userLocationRef.current = null;
+          }
+          setPage(1);
+        },
+      });
+    }
+    if (originLat !== null && originLng !== null && locationSource && locationSource !== "city") {
+      items.push({
+        key: "location",
+        label:
+          locationSource === "gps"
+            ? "Location: Current GPS"
+            : locationSource === "primary"
+              ? "Location: Primary Address"
+              : "Location: Dropped Pin",
+        onClear: () => {
+          setOriginLat(null);
+          setOriginLng(null);
+          setLocationSource(null);
+          setDistanceKm("");
+          setDebouncedDistanceKm("");
+          setSelectedProfessionalId(null);
+          setSelectedPoint(null);
+          userLocationRef.current = null;
+          setPage(1);
+        },
+      });
+    }
+    if (distanceKm !== "") {
+      items.push({
+        key: "distance",
+        label: `Radius: ${distanceKm} km`,
+        onClear: () => {
+          setDistanceKm("");
+          setDebouncedDistanceKm("");
+          setPage(1);
+        },
+      });
+    }
+    if (minRating !== "") {
+      items.push({
+        key: "minRating",
+        label: `Rating: ${minRating}+ stars`,
+        onClear: () => {
+          setMinRating("");
+          setPage(1);
+        },
+      });
+    }
+    if (availability) {
+      const availLabel =
+        availability === "AVAILABLE"
+          ? "Available now"
+          : availability === "BUSY"
+            ? "Busy"
+            : "Unavailable";
+      items.push({
+        key: "availability",
+        label: `Availability: ${availLabel}`,
+        onClear: () => {
+          setAvailability("");
+          setPage(1);
+        },
+      });
+    }
+    return items;
+  }, [
+    query,
+    showSavedOnly,
+    segment,
+    selectedCategory,
+    selectedSubcategory,
+    verifiedOnly,
+    state,
+    district,
+    city,
+    originLat,
+    originLng,
+    locationSource,
+    distanceKm,
+    minRating,
+    availability,
+  ]);
 
   return (
     <>
@@ -465,37 +680,34 @@ function DiscoverContent() {
 
       <div className="grid gap-6 lg:grid-cols-[260px_1fr]">
         <aside className="rounded-2xl border border-border/75 bg-card p-6 shadow-xs ring-1 ring-black/[0.02] dark:ring-white/[0.04] h-fit lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto">
-          <div className="mb-4 flex items-center justify-between">
-            <h2 className="text-lg font-bold tracking-tight text-foreground">Filters</h2>
+          <div className="mb-4 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <SlidersHorizontal className="h-4 w-4 text-primary" />
+              <h2 className="text-lg font-bold tracking-tight text-foreground">Filters</h2>
+              {activeFilters.length > 0 && (
+                <span className="rounded-full bg-primary px-2 py-0.5 text-[11px] font-bold text-primary-foreground">
+                  {activeFilters.length}
+                </span>
+              )}
+            </div>
             <button
               type="button"
-              className="text-xs text-primary hover:underline"
-              onClick={() => {
-                setQuery("");
-                setSegment("");
-                setParentCategoryId(null);
-                setCategoryId(null);
-                setSubcategoryId(null);
-                setCity("");
-                setState("");
-                setDistrict("");
-                setMinRating("");
-                setAvailability("");
-                setDistanceKm("");
-                setOriginLat(null);
-                setOriginLng(null);
-                setLocationSource(null);
-                userLocationRef.current = null;
-                setShowSavedOnly(false);
-                setVerifiedOnly(false);
-                setPage(1);
-              }}
+              disabled={activeFilters.length === 0}
+              className="text-xs font-medium text-primary hover:underline disabled:text-muted-foreground disabled:no-underline disabled:opacity-50"
+              onClick={clearAllFilters}
             >
               Clear all
             </button>
           </div>
 
-          <div className="mb-5 rounded-xl border border-border bg-background/50 px-2.5 py-2.5">
+          <div
+            className={cn(
+              "mb-5 rounded-xl border px-2.5 py-2.5 transition-colors",
+              showSavedOnly
+                ? "border-rose-300 bg-rose-50/70 dark:border-rose-800/60 dark:bg-rose-950/30"
+                : "border-border bg-background/50",
+            )}
+          >
             <label className="flex items-center justify-between gap-1.5 text-xs font-medium cursor-pointer select-none">
               <span className="flex min-w-0 items-center gap-1.5 whitespace-nowrap">
                 <Heart
@@ -518,7 +730,7 @@ function DiscoverContent() {
             </label>
           </div>
 
-          <FilterSection title="Service type">
+          <FilterSection title="Service type" active={Boolean(segment || categoryId || subcategoryId)}>
             <div className="mb-3">
               <ServiceTypeDropdown
                 allowAll
@@ -544,7 +756,12 @@ function DiscoverContent() {
                       setSubcategoryId(null);
                       setPage(1);
                     }}
-                    className="h-10 w-full appearance-none rounded-xl border border-input bg-background px-3 pr-8 text-xs font-medium text-foreground transition-colors hover:border-foreground/30 focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary shadow-xs capitalize"
+                    className={cn(
+                      "h-10 w-full appearance-none rounded-xl border bg-background px-3 pr-8 text-xs transition-colors focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary shadow-xs capitalize",
+                      categoryId !== null
+                        ? "border-primary/45 bg-primary/[0.04] font-semibold text-foreground"
+                        : "border-input font-medium text-foreground hover:border-foreground/30",
+                    )}
                   >
                     <option value="">All Categories</option>
                     {topCategories.map((item) => (
@@ -565,7 +782,12 @@ function DiscoverContent() {
                         setSubcategoryId(val);
                         setPage(1);
                       }}
-                      className="h-10 w-full appearance-none rounded-xl border border-input bg-background px-3 pr-8 text-xs font-medium text-foreground transition-colors hover:border-foreground/30 focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary shadow-xs capitalize"
+                      className={cn(
+                        "h-10 w-full appearance-none rounded-xl border bg-background px-3 pr-8 text-xs transition-colors focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary shadow-xs capitalize",
+                        subcategoryId !== null
+                          ? "border-primary/45 bg-primary/[0.04] font-semibold text-foreground"
+                          : "border-input font-medium text-foreground hover:border-foreground/30",
+                      )}
                     >
                       <option value="">All Subcategories</option>
                       {subCategories.map((item) => (
@@ -581,8 +803,15 @@ function DiscoverContent() {
             )}
           </FilterSection>
 
-          <FilterSection title="Verified only">
-            <label className="flex items-center justify-between text-sm">
+          <FilterSection title="Verified only" active={verifiedOnly}>
+            <label
+              className={cn(
+                "flex cursor-pointer items-center justify-between rounded-xl border px-3 py-2 text-xs transition-colors",
+                verifiedOnly
+                  ? "border-primary/45 bg-primary/[0.04] font-semibold text-foreground"
+                  : "border-border/70 bg-background/60 font-medium text-muted-foreground hover:bg-muted/50 hover:text-foreground",
+              )}
+            >
               <span>Verified professionals</span>
               <input
                 type="checkbox"
@@ -596,56 +825,75 @@ function DiscoverContent() {
             </label>
           </FilterSection>
 
-          <FilterSection title="State and district">
+          <FilterSection title="State and district" active={Boolean(state || district)}>
             <div className="space-y-2">
-              <select
-                value={state}
-                onChange={(event) => {
-                  setState(event.target.value);
-                  setDistrict("");
-                  setOriginLat(null);
-                  setOriginLng(null);
-                  setLocationSource(null);
-                  setDistanceKm("");
-                  userLocationRef.current = null;
-                  setPage(1);
-                }}
-                className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
-              >
-                <option value="">All states</option>
-                {getAllStates().map((item) => (
-                  <option key={item} value={item}>
-                    {item}
-                  </option>
-                ))}
-              </select>
-              <select
-                value={district}
-                onChange={(event) => {
-                  setDistrict(event.target.value);
-                  setOriginLat(null);
-                  setOriginLng(null);
-                  setLocationSource(null);
-                  setDistanceKm("");
-                  userLocationRef.current = null;
-                  setPage(1);
-                }}
-                disabled={!state}
-                className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm disabled:opacity-50"
-              >
-                <option value="">All districts</option>
-                {(getDistrictsByState(state) ?? []).map((item) => (
-                  <option key={item} value={item}>
-                    {item}
-                  </option>
-                ))}
-              </select>
+              <div className="relative">
+                <select
+                  value={state}
+                  onChange={(event) => {
+                    setState(event.target.value);
+                    setDistrict("");
+                    setOriginLat(null);
+                    setOriginLng(null);
+                    setLocationSource(null);
+                    setDistanceKm("");
+                    userLocationRef.current = null;
+                    setPage(1);
+                  }}
+                  className={cn(
+                    "h-10 w-full appearance-none rounded-xl border bg-background px-3 pr-8 text-xs transition-colors focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary shadow-xs",
+                    state
+                      ? "border-primary/45 bg-primary/[0.04] font-semibold text-foreground"
+                      : "border-input font-medium text-foreground hover:border-foreground/30",
+                  )}
+                >
+                  <option value="">All states</option>
+                  {getAllStates().map((item) => (
+                    <option key={item} value={item}>
+                      {item}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+              </div>
+              <div className="relative">
+                <select
+                  value={district}
+                  onChange={(event) => {
+                    setDistrict(event.target.value);
+                    setOriginLat(null);
+                    setOriginLng(null);
+                    setLocationSource(null);
+                    setDistanceKm("");
+                    userLocationRef.current = null;
+                    setPage(1);
+                  }}
+                  disabled={!state}
+                  className={cn(
+                    "h-10 w-full appearance-none rounded-xl border bg-background px-3 pr-8 text-xs transition-colors focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary shadow-xs disabled:opacity-50",
+                    district
+                      ? "border-primary/45 bg-primary/[0.04] font-semibold text-foreground"
+                      : "border-input font-medium text-foreground hover:border-foreground/30",
+                  )}
+                >
+                  <option value="">All districts</option>
+                  {(getDistrictsByState(state) ?? []).map((item) => (
+                    <option key={item} value={item}>
+                      {item}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+              </div>
             </div>
           </FilterSection>
 
-          <FilterSection title="City">
+          <FilterSection title="City" active={Boolean(city.trim())}>
             <CityAutocompleteInput
-              className="text-sm"
+              className={cn(
+                "h-10 rounded-xl text-xs",
+                city.trim() ? "border-primary/45 bg-primary/[0.04] font-semibold text-foreground" : "",
+              )}
               value={city}
               stateFilter={state}
               onChange={(val) => {
@@ -678,7 +926,10 @@ function DiscoverContent() {
             />
           </FilterSection>
 
-          <FilterSection title="Search Radius & Distance">
+          <FilterSection
+            title="Search Radius & Distance"
+            active={Boolean(distanceKm !== "" || (originLat !== null && originLng !== null))}
+          >
             <div className="space-y-3">
               <div className="flex flex-col gap-2">
                 <Button
@@ -819,29 +1070,47 @@ function DiscoverContent() {
             </div>
           </FilterSection>
 
-          <FilterSection title="Minimum Rating">
-            <div className="space-y-2">
+          <FilterSection title="Minimum rating" active={minRating !== ""}>
+            <div className="space-y-1">
               {[
                 { value: 4.5, label: "4.5+ stars" },
                 { value: 4, label: "4+ stars" },
                 { value: 3.5, label: "3.5+ stars" },
                 { value: 3, label: "3+ stars" },
-              ].map((option) => (
-                <label key={option.value} className="flex items-center gap-2 text-sm">
-                  <input
-                    type="radio"
-                    name="minRating"
-                    checked={minRating === option.value}
-                    onChange={() => {
-                      setMinRating(minRating === option.value ? "" : option.value);
-                      setPage(1);
-                    }}
-                    className="h-4 w-4 rounded border-border accent-primary"
-                  />
-                  <span>{option.label}</span>
-                </label>
-              ))}
-              <label className="flex items-center gap-2 text-sm">
+              ].map((option) => {
+                const isSelected = minRating === option.value;
+                return (
+                  <label
+                    key={option.value}
+                    className={cn(
+                      "flex cursor-pointer items-center gap-2 rounded-xl border px-2.5 py-1.5 text-xs transition-colors",
+                      isSelected
+                        ? "border-primary/45 bg-primary/[0.04] font-semibold text-foreground"
+                        : "border-transparent text-muted-foreground hover:bg-muted/50 hover:text-foreground",
+                    )}
+                  >
+                    <input
+                      type="radio"
+                      name="minRating"
+                      checked={isSelected}
+                      onChange={() => {
+                        setMinRating(isSelected ? "" : option.value);
+                        setPage(1);
+                      }}
+                      className="h-3.5 w-3.5 rounded border-border accent-primary"
+                    />
+                    <span>{option.label}</span>
+                  </label>
+                );
+              })}
+              <label
+                className={cn(
+                  "flex cursor-pointer items-center gap-2 rounded-xl border px-2.5 py-1.5 text-xs transition-colors",
+                  minRating === ""
+                    ? "border-border/80 bg-muted/40 font-medium text-foreground"
+                    : "border-transparent text-muted-foreground hover:bg-muted/50 hover:text-foreground",
+                )}
+              >
                 <input
                   type="radio"
                   name="minRating"
@@ -850,35 +1119,53 @@ function DiscoverContent() {
                     setMinRating("");
                     setPage(1);
                   }}
-                  className="h-4 w-4 rounded border-border accent-primary"
+                  className="h-3.5 w-3.5 rounded border-border accent-primary"
                 />
                 <span>Any rating</span>
               </label>
             </div>
           </FilterSection>
 
-          <FilterSection title="Availability">
-            <div className="space-y-2">
+          <FilterSection title="Availability" active={Boolean(availability)}>
+            <div className="space-y-1">
               {[
                 { value: "AVAILABLE", label: "Available now" },
                 { value: "BUSY", label: "Busy" },
                 { value: "UNAVAILABLE", label: "Unavailable" },
-              ].map((option) => (
-                <label key={option.value} className="flex items-center gap-2 text-sm">
-                  <input
-                    type="radio"
-                    name="availability"
-                    checked={availability === option.value}
-                    onChange={() => {
-                      setAvailability(availability === option.value ? "" : option.value);
-                      setPage(1);
-                    }}
-                    className="h-4 w-4 rounded border-border accent-primary"
-                  />
-                  <span>{option.label}</span>
-                </label>
-              ))}
-              <label className="flex items-center gap-2 text-sm">
+              ].map((option) => {
+                const isSelected = availability === option.value;
+                return (
+                  <label
+                    key={option.value}
+                    className={cn(
+                      "flex cursor-pointer items-center gap-2 rounded-xl border px-2.5 py-1.5 text-xs transition-colors",
+                      isSelected
+                        ? "border-primary/45 bg-primary/[0.04] font-semibold text-foreground"
+                        : "border-transparent text-muted-foreground hover:bg-muted/50 hover:text-foreground",
+                    )}
+                  >
+                    <input
+                      type="radio"
+                      name="availability"
+                      checked={isSelected}
+                      onChange={() => {
+                        setAvailability(isSelected ? "" : option.value);
+                        setPage(1);
+                      }}
+                      className="h-3.5 w-3.5 rounded border-border accent-primary"
+                    />
+                    <span>{option.label}</span>
+                  </label>
+                );
+              })}
+              <label
+                className={cn(
+                  "flex cursor-pointer items-center gap-2 rounded-xl border px-2.5 py-1.5 text-xs transition-colors",
+                  availability === ""
+                    ? "border-border/80 bg-muted/40 font-medium text-foreground"
+                    : "border-transparent text-muted-foreground hover:bg-muted/50 hover:text-foreground",
+                )}
+              >
                 <input
                   type="radio"
                   name="availability"
@@ -887,7 +1174,7 @@ function DiscoverContent() {
                     setAvailability("");
                     setPage(1);
                   }}
-                  className="h-4 w-4 rounded border-border accent-primary"
+                  className="h-3.5 w-3.5 rounded border-border accent-primary"
                 />
                 <span>Any availability</span>
               </label>
@@ -896,100 +1183,144 @@ function DiscoverContent() {
         </aside>
 
         <div>
-          <div className="mb-4 flex flex-wrap items-center gap-2 rounded-2xl border border-border bg-card p-3 shadow-soft">
-            <div className="relative flex-1 min-w-[200px]">
-              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                className="pl-9"
-                value={query}
+          <div className="mb-4 overflow-hidden rounded-2xl border border-border/80 bg-card shadow-soft">
+            <div className="flex flex-wrap items-center gap-2 p-3">
+              <div className="relative flex-1 min-w-[200px]">
+                <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  className="pl-9"
+                  value={query}
+                  onChange={(event) => {
+                    setQuery(event.target.value);
+                    setPage(1);
+                  }}
+                  placeholder="Try 'plumber', 'react developer', 'wedding photographer'"
+                />
+              </div>
+              <select
+                value={sort}
                 onChange={(event) => {
-                  setQuery(event.target.value);
+                  const value = event.target.value as typeof sort;
+                  setSort(value);
+                  setPage(1);
+                  if (value === "distance" && (originLat === null || originLng === null)) {
+                    requestMyLocation();
+                  }
+                }}
+                className="h-9 rounded-lg border border-input bg-background px-3 text-sm"
+              >
+                <option value="recommended">Sort: Best match</option>
+                <option value="rating">Top rated</option>
+                <option value="most-reviewed">Most reviewed</option>
+                <option value="price">Lowest price</option>
+                <option value="distance">Closest</option>
+              </select>
+              <Button
+                variant="outline"
+                size="sm"
+                className="gap-2"
+                onClick={() => {
+                  setShowMap((current) => {
+                    const next = !current;
+                    if (!current) {
+                      setSelectedProfessionalId(null);
+                      setSelectedPoint(null);
+                      if (mapSectionRef.current) {
+                        window.requestAnimationFrame(() => {
+                          mapSectionRef.current?.scrollIntoView({
+                            behavior: "smooth",
+                            block: "start",
+                          });
+                        });
+                      }
+                    }
+                    return next;
+                  });
+                }}
+              >
+                <Map className="h-4 w-4" /> {showMap ? "Hide map" : "View on map"}
+              </Button>
+              <Button
+                variant={showSavedOnly ? "default" : "outline"}
+                size="sm"
+                className={`gap-2 transition-all ${
+                  showSavedOnly
+                    ? "bg-rose-600 hover:bg-rose-700 text-white border-rose-600 shadow-sm"
+                    : "border-border hover:border-rose-300 hover:text-rose-600"
+                }`}
+                onClick={() => {
+                  setShowSavedOnly((prev) => !prev);
+                  setDistanceKm("");
+                  setSelectedProfessionalId(null);
+                  setSelectedPoint(null);
                   setPage(1);
                 }}
-                placeholder="Try 'plumber', 'react developer', 'wedding photographer'"
-              />
-            </div>
-            <select
-              value={sort}
-              onChange={(event) => {
-                const value = event.target.value as typeof sort;
-                setSort(value);
-                setPage(1);
-                if (value === "distance" && (originLat === null || originLng === null)) {
-                  requestMyLocation();
-                }
-              }}
-              className="h-9 rounded-lg border border-input bg-background px-3 text-sm"
-            >
-              <option value="recommended">Sort: Best match</option>
-              <option value="rating">Top rated</option>
-              <option value="most-reviewed">Most reviewed</option>
-              <option value="price">Lowest price</option>
-              <option value="distance">Closest</option>
-            </select>
-            <Button
-              variant="outline"
-              size="sm"
-              className="gap-2"
-              onClick={() => {
-                setShowMap((current) => {
-                  const next = !current;
-                  if (!current) {
-                    setSelectedProfessionalId(null);
-                    setSelectedPoint(null);
-                    if (mapSectionRef.current) {
-                      window.requestAnimationFrame(() => {
-                        mapSectionRef.current?.scrollIntoView({
-                          behavior: "smooth",
-                          block: "start",
-                        });
-                      });
-                    }
-                  }
-                  return next;
-                });
-              }}
-            >
-              <Map className="h-4 w-4" /> {showMap ? "Hide map" : "View on map"}
-            </Button>
-            <Button
-              variant={showSavedOnly ? "default" : "outline"}
-              size="sm"
-              className={`gap-2 transition-all ${
-                showSavedOnly
-                  ? "bg-rose-600 hover:bg-rose-700 text-white border-rose-600 shadow-sm"
-                  : "border-border hover:border-rose-300 hover:text-rose-600"
-              }`}
-              onClick={() => {
-                setShowSavedOnly((prev) => !prev);
-                setDistanceKm("");
-                setSelectedProfessionalId(null);
-                setSelectedPoint(null);
-                setPage(1);
-              }}
-            >
-              <Heart
-                className={`h-4 w-4 transition-transform active:scale-125 ${
-                  showSavedOnly
-                    ? "fill-white text-white"
-                    : savedIds.length > 0
-                      ? "fill-rose-500 text-rose-500"
-                      : ""
-                }`}
-              />
-              <span>Saved</span>
-              {savedIds.length > 0 && (
-                <span
-                  className={`ml-0.5 rounded-full px-1.5 py-0.2 text-[11px] font-bold ${
+              >
+                <Heart
+                  className={`h-4 w-4 transition-transform active:scale-125 ${
                     showSavedOnly
-                      ? "bg-white/20 text-white"
-                      : "bg-rose-100 text-rose-600 dark:bg-rose-950/60 dark:text-rose-400"
+                      ? "fill-white text-white"
+                      : savedIds.length > 0
+                        ? "fill-rose-500 text-rose-500"
+                        : ""
                   }`}
+                />
+                <span>Saved</span>
+                {savedIds.length > 0 && (
+                  <span
+                    className={`ml-0.5 rounded-full px-1.5 py-0.2 text-[11px] font-bold ${
+                      showSavedOnly
+                        ? "bg-white/20 text-white"
+                        : "bg-rose-100 text-rose-600 dark:bg-rose-950/60 dark:text-rose-400"
+                    }`}
+                  >
+                    {savedIds.length}
+                  </span>
+                )}
+              </Button>
+            </div>
+
+            {activeFilters.length > 0 && (
+              <div className="flex items-start justify-between gap-3 border-t border-border/70 bg-muted/25 px-3.5 py-2.5">
+                <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+                  <span className="mr-1 text-xs font-medium text-muted-foreground whitespace-nowrap">
+                    Active ({activeFilters.length}):
+                  </span>
+                  {activeFilters.map((item) => {
+                    const colonIndex = item.label.indexOf(":");
+                    const hasPrefix = colonIndex > 0;
+                    const prefix = hasPrefix ? item.label.slice(0, colonIndex + 1) : null;
+                    const valueText = hasPrefix ? item.label.slice(colonIndex + 1).trim() : item.label;
+                    return (
+                      <button
+                        key={item.key}
+                        type="button"
+                        onClick={item.onClear}
+                        className="group inline-flex items-center gap-1.5 rounded-lg border border-border/80 bg-background px-2.5 py-1 text-xs shadow-2xs transition-colors hover:border-destructive/40 hover:bg-destructive/[0.04]"
+                        title={`Remove ${item.label}`}
+                      >
+                        {prefix ? (
+                          <span>
+                            <span className="text-muted-foreground">{prefix}</span>{" "}
+                            <span className="font-medium text-foreground">{valueText}</span>
+                          </span>
+                        ) : (
+                          <span className="font-medium text-foreground">{valueText}</span>
+                        )}
+                        <X className="h-3 w-3 shrink-0 text-muted-foreground transition-colors group-hover:text-destructive" />
+                      </button>
+                    );
+                  })}
+                </div>
+                <button
+                  type="button"
+                  onClick={clearAllFilters}
+                  className="shrink-0 py-1 text-xs font-medium text-muted-foreground hover:text-destructive hover:underline transition-colors whitespace-nowrap"
                 >
-                  {savedIds.length}
-                </span>
-              )}
-            </Button>
+                  Clear all
+                </button>
+              </div>
+            )}
           </div>
 
           {!showMap && (
@@ -1208,12 +1539,23 @@ function ResultSkeleton() {
   );
 }
 
-function FilterSection({ title, children }: { title: string; children: React.ReactNode }) {
+function FilterSection({
+  title,
+  active = false,
+  children,
+}: {
+  title: string;
+  active?: boolean;
+  children: React.ReactNode;
+}) {
   return (
-    <div className="border-t border-border py-4 first:border-t-0 first:pt-0">
-      <h3 className="mb-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-        {title}
-      </h3>
+    <div className="border-t border-border/80 py-4 first:border-t-0 first:pt-0">
+      <div className="mb-2.5 flex items-center justify-between gap-2">
+        <h3 className="text-xs font-semibold text-foreground/80">
+          {title}
+        </h3>
+        {active && <span className="h-1.5 w-1.5 rounded-full bg-primary" aria-label="Active filter" />}
+      </div>
       <div className="space-y-2">{children}</div>
     </div>
   );

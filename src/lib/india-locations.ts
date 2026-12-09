@@ -1,3 +1,5 @@
+import { capitalizeWords } from "@/lib/utils";
+
 const locationGroups = [
   {
     name: "Andhra Pradesh",
@@ -987,27 +989,92 @@ export const getDistrictsByState = (stateName: string): string[] => [
  * those fields were added after the jobs were created. Keep marketplace
  * filters useful for those records until they are edited or backfilled.
  */
+const PLUS_CODE_REGEX = /^[23456789CFGHJMPQRVWX]{2,8}\+[23456789CFGHJMPQRVWX]{2,4}$/i;
+
+function stripPostalCodes(value: string): string {
+  return value
+    .replace(/(?:[-–]\s*)?\b\d{5,6}\b/g, "")
+    .replace(/[-–]\s*$/, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 export function inferLocationFromAddress(address: string | null | undefined): {
   state: string | null;
   district: string | null;
 } {
   if (!address) return { state: null, district: null };
 
-  const parts = address
+  const cleanedParts = address
     .split(",")
-    .map((part) => part.trim().toLocaleLowerCase())
+    .map((part) => stripPostalCodes(part))
     .filter(Boolean);
-  const stateEntry = locationGroups.find((item) =>
-    parts.some((part) => part === item.name.toLocaleLowerCase()),
-  );
-  if (!stateEntry) return { state: null, district: null };
 
-  const district = stateEntry.districts.find((item) =>
-    parts.some((part) => part === item.toLocaleLowerCase()),
-  );
-  return { state: stateEntry.name, district: district ?? null };
+  if (cleanedParts.length === 0) return { state: null, district: null };
+
+  let stateIndex = -1;
+  let stateEntry: (typeof locationGroups)[number] | undefined;
+  for (let i = cleanedParts.length - 1; i >= 0; i--) {
+    const candidate = cleanedParts[i]!.toLocaleLowerCase();
+    const found = locationGroups.find((item) => item.name.toLocaleLowerCase() === candidate);
+    if (found) {
+      stateEntry = found;
+      stateIndex = i;
+      break;
+    }
+  }
+
+  if (!stateEntry) {
+    for (let i = cleanedParts.length - 1; i >= 0; i--) {
+      const candidate = cleanedParts[i]!.toLocaleLowerCase();
+      const foundByDistrict = locationGroups.find((group) =>
+        group.districts.some((item) => item.toLocaleLowerCase() === candidate),
+      );
+      if (foundByDistrict) {
+        const district = foundByDistrict.districts.find(
+          (item) => item.toLocaleLowerCase() === candidate,
+        );
+        return { state: foundByDistrict.name, district: district ?? null };
+      }
+    }
+    return { state: null, district: null };
+  }
+
+  let district: string | null = null;
+  for (let i = stateIndex - 1; i >= 0; i--) {
+    const candidate = cleanedParts[i]!.toLocaleLowerCase();
+    const match = stateEntry.districts.find((item) => item.toLocaleLowerCase() === candidate);
+    if (match) {
+      district = match;
+      break;
+    }
+  }
+  if (!district) {
+    for (const part of cleanedParts) {
+      const candidate = part.toLocaleLowerCase();
+      const match = stateEntry.districts.find((item) => item.toLocaleLowerCase() === candidate);
+      if (match) {
+        district = match;
+        break;
+      }
+    }
+  }
+
+  // Google Maps addresses often include the city/town name right before `<State> <PIN>`
+  // (e.g. `W3FF+5P2, Palej, Gujarat 392220, India`), which may not be a canonical district name.
+  if (!district && stateIndex > 0) {
+    for (let i = stateIndex - 1; i >= 0; i--) {
+      const part = cleanedParts[i]!;
+      if (PLUS_CODE_REGEX.test(part)) continue;
+      if (/^\d+$/.test(part)) continue;
+      if (/^(india|bharat)$/i.test(part)) continue;
+      district = capitalizeWords(part) || part;
+      break;
+    }
+  }
+
+  return { state: stateEntry.name, district };
 }
-
 
 /**
  * Returns ONLY the Indian State for any location/address string,

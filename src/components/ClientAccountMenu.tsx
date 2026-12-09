@@ -27,7 +27,13 @@ export type AccountUser = {
   avatarUrl: string | null;
 };
 
-export function ClientAccountMenu({ initialUser }: { initialUser?: AccountUser | null }) {
+export function ClientAccountMenu({
+  initialUser,
+  showDashboard = true,
+}: {
+  initialUser?: AccountUser | null;
+  showDashboard?: boolean;
+}) {
   const router = useRouter();
   const [user, setUser] = useState<AccountUser | null>(initialUser ?? null);
   const [loading, setLoading] = useState(!initialUser);
@@ -135,11 +141,13 @@ export function ClientAccountMenu({ initialUser }: { initialUser?: AccountUser |
         <DropdownMenuSeparator />
         {isClient ? (
           <>
-            <DropdownMenuItem asChild>
-              <Link href="/dashboard" prefetch={false}>
-                Dashboard
-              </Link>
-            </DropdownMenuItem>
+            {showDashboard ? (
+              <DropdownMenuItem asChild>
+                <Link href="/dashboard" prefetch={false}>
+                  Dashboard
+                </Link>
+              </DropdownMenuItem>
+            ) : null}
             <DropdownMenuItem asChild>
               <Link href="/my-info" prefetch={false}>
                 My Info &amp; Profile
@@ -163,11 +171,13 @@ export function ClientAccountMenu({ initialUser }: { initialUser?: AccountUser |
                 Professional Profile
               </Link>
             </DropdownMenuItem>
-            <DropdownMenuItem asChild>
-              <Link href="/professional/dashboard" prefetch={false}>
-                Dashboard
-              </Link>
-            </DropdownMenuItem>
+            {showDashboard ? (
+              <DropdownMenuItem asChild>
+                <Link href="/professional/dashboard" prefetch={false}>
+                  Dashboard
+                </Link>
+              </DropdownMenuItem>
+            ) : null}
             <DropdownMenuItem asChild>
               <Link href="/professional/my-jobs" prefetch={false}>
                 Projects

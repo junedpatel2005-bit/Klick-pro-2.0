@@ -453,10 +453,11 @@ export default function MyJobs() {
                   setCurrentPage(1);
                 }}
                 aria-label={filter.label}
+                aria-pressed={status === filter.value}
                 className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-semibold transition-all cursor-pointer sm:text-sm ${
                   status === filter.value
-                    ? "bg-card text-primary shadow-soft"
-                    : "text-muted-foreground hover:text-foreground"
+                    ? "bg-primary text-primary-foreground shadow-sm"
+                    : "text-muted-foreground hover:bg-background/80 hover:text-foreground"
                 }`}
               >
                 {filter.label}

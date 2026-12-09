@@ -752,7 +752,11 @@ export default function ClientReports() {
                   setStatusFilter(e.target.value);
                   setPage(1);
                 }}
-                className="rounded-xl border border-border bg-background px-3 py-2 text-xs font-medium text-foreground focus:border-primary focus:outline-hidden"
+                className={`rounded-xl border px-3 py-2 text-xs transition-colors focus:border-primary focus:outline-hidden ${
+                  statusFilter !== "ALL"
+                    ? "border-primary/60 bg-primary/5 font-semibold text-primary"
+                    : "border-border bg-background font-medium text-foreground"
+                }`}
               >
                 <option value="ALL">All Project Statuses</option>
                 <option value="IN_PROGRESS">Active / In Progress</option>
@@ -914,7 +918,11 @@ export default function ClientReports() {
                   setStatusFilter(e.target.value);
                   setPage(1);
                 }}
-                className="rounded-xl border border-border bg-background px-3 py-2 text-xs font-medium text-foreground focus:border-primary focus:outline-hidden"
+                className={`rounded-xl border px-3 py-2 text-xs transition-colors focus:border-primary focus:outline-hidden ${
+                  statusFilter !== "ALL"
+                    ? "border-primary/60 bg-primary/5 font-semibold text-primary"
+                    : "border-border bg-background font-medium text-foreground"
+                }`}
               >
                 <option value="ALL">All Settlement Statuses</option>
                 <option value="COMPLETED">Cleared / Paid</option>

@@ -43,6 +43,10 @@ function SignupContent() {
   const oauthError = searchParams.get("oauthError");
   const oauthEmail = searchParams.get("email")?.trim() || null;
   const nextPath = sanitizeAuthNextPath(searchParams.get("next"));
+  const loginQuery = new URLSearchParams();
+  if (oauthEmail) loginQuery.set("email", oauthEmail);
+  if (nextPath) loginQuery.set("next", nextPath);
+  const loginHref = loginQuery.toString() ? `/login?${loginQuery.toString()}` : "/login";
   const emailCheckSeqRef = useRef(0);
   const emailCheckAbortRef = useRef<AbortController | null>(null);
   const emailErrorCacheRef = useRef<Map<string, string>>(new Map());
@@ -367,13 +371,27 @@ function SignupContent() {
           <p className="mb-4 text-sm text-destructive">
             This email is already registered with a password. Please{" "}
             <Link
-              href={oauthEmail ? `/login?email=${encodeURIComponent(oauthEmail)}` : "/login"}
+              href={loginHref}
               className="font-semibold underline underline-offset-2"
             >
               log in with your email and password
             </Link>
             .
           </p>
+        ) : null}
+        {oauthError === "already-registered" ? (
+          <div
+            role="alert"
+            className="mb-4 rounded-xl border border-destructive/30 bg-destructive/10 p-3.5 text-sm text-destructive"
+          >
+            <p className="font-semibold">
+              You are already registered. Please use{" "}
+              <Link href={loginHref} className="underline underline-offset-2 hover:opacity-80">
+                Login
+              </Link>{" "}
+              to log in.
+            </p>
+          </div>
         ) : null}
         {oauthError === "admin-oauth-disabled" ? (
           <p className="mb-4 text-sm text-destructive">
@@ -395,6 +413,7 @@ function SignupContent() {
           "google-not-configured",
           "access_denied",
           "use-password-login",
+          "already-registered",
           "admin-oauth-disabled",
           "account-inactive",
           "terms-required",

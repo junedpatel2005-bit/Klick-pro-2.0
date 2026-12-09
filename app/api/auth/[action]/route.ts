@@ -32,7 +32,7 @@ import { notifyAdminsOfNewAccount, notifyUsers } from "@/lib/marketplace-notific
 import { isValidInternationalPhoneNumber } from "@/lib/phone-validation";
 import { hasValidEmailDomain } from "@/lib/email-domain-check";
 import { isValidEmailFormat } from "@/lib/email-validation";
-import { getSafeRedirectUrl } from "@/lib/safe-redirect";
+import { getSafeRedirectUrl, isAllowedRedirect } from "@/lib/safe-redirect";
 import { capitalizeWords } from "@/lib/utils";
 import { PASSWORD_POLICY_SUMMARY, SPECIAL_CHAR_REGEX } from "@/lib/password-validation";
 
@@ -445,6 +445,17 @@ export async function GET(
           response.cookies.set("servio_google_oauth", "", { httpOnly: true, path: "/", maxAge: 0 });
           return response;
         }
+        // Do not directly log in from the register page when the Google account already exists
+        if (oauthIntent === "register") {
+          const redirectUrl = new URL("/signup?oauthError=already-registered", appOrigin);
+          redirectUrl.searchParams.set("email", user.email);
+          if (saved.nextPath && isAllowedRedirect(saved.nextPath, user.role)) {
+            redirectUrl.searchParams.set("next", saved.nextPath.trim());
+          }
+          const response = NextResponse.redirect(redirectUrl);
+          response.cookies.set("servio_google_oauth", "", { httpOnly: true, path: "/", maxAge: 0 });
+          return response;
+        }
         const updateData: {
           googleId?: string;
           authProvider?: string;
@@ -503,14 +514,6 @@ export async function GET(
       response.cookies.set("servio_google_oauth", "", { httpOnly: true, path: "/", maxAge: 0 });
       if (createdAccount) {
         response.cookies.set("klick_skip_setup", "", { path: "/", maxAge: 0 });
-      } else if (oauthIntent === "register") {
-        response.cookies.set("klick_oauth_notice", "already-registered-use-login", {
-          httpOnly: false,
-          secure: process.env.NODE_ENV === "production",
-          sameSite: "lax",
-          path: "/",
-          maxAge: 120,
-        });
       }
       return response;
     } catch (err) {

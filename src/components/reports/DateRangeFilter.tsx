@@ -120,14 +120,22 @@ export function DateRangeFilter({
     <div className={`flex flex-wrap items-center gap-2 ${className}`}>
       {/* Preset Selector */}
       <div className="relative inline-flex items-center">
-        <Calendar className="pointer-events-none absolute left-3 h-4 w-4 text-muted-foreground" />
+        <Calendar
+          className={`pointer-events-none absolute left-3 h-4 w-4 ${
+            currentPreset !== "all" ? "text-primary" : "text-muted-foreground"
+          }`}
+        />
         <select
           value={currentPreset}
           onChange={(e) => {
             const next = e.target.value as DatePreset;
             onPresetChange(next);
           }}
-          className="h-10 rounded-xl border border-border bg-background pl-9 pr-8 text-xs sm:text-sm font-medium text-foreground focus:border-primary focus:outline-none"
+          className={`h-10 rounded-xl border pl-9 pr-8 text-xs sm:text-sm transition-colors focus:border-primary focus:outline-none ${
+            currentPreset !== "all"
+              ? "border-primary/60 bg-primary/5 font-semibold text-primary"
+              : "border-border bg-background font-medium text-foreground"
+          }`}
         >
           <option value="all">All Time</option>
           <option value="today">Today</option>

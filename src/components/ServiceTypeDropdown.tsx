@@ -212,7 +212,9 @@ export function ServiceTypeDropdown({
             ? "border-primary ring-2 ring-primary/20 shadow-xs"
             : error
               ? "border-destructive ring-1 ring-destructive/30"
-              : "border-input hover:border-foreground/30 hover:bg-accent/[0.02] shadow-xs",
+              : allowAll && selectedOption
+                ? "border-primary/45 bg-primary/[0.04] shadow-xs"
+                : "border-input hover:border-foreground/30 hover:bg-accent/[0.02] shadow-xs",
           disabled && "cursor-not-allowed opacity-60 bg-muted/30",
         )}
       >

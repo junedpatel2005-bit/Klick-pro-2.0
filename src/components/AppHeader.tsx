@@ -1165,7 +1165,7 @@ export function AppHeader({
       </div>
 
       <div className="flex items-center gap-2">
-        <ClientAccountMenu initialUser={initialUser} />
+        <ClientAccountMenu initialUser={initialUser} showDashboard={false} />
       </div>
     </header>
   );

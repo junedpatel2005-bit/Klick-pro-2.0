@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { invalidateCurrentUser } from "@/lib/current-user";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AppShell } from "@/components/AppShell";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -55,6 +55,36 @@ import { PhoneVerification } from "@/components/PhoneVerification";
 import { AddressMapPicker } from "@/components/AddressMapPicker";
 import { getAllStates, inferLocationFromAddress } from "@/lib/india-locations";
 import { LinkedAccountsCard } from "@/components/LinkedAccountsCard";
+import { capitalizeFirst, capitalizeWords } from "@/lib/utils";
+
+const PLUS_CODE_FALLBACK_REGEX =
+  /^[23456789CFGHJMPQRVWX]{2,8}\+[23456789CFGHJMPQRVWX]{2,4}$/i;
+
+function extractFallbackCity(address: string | null | undefined): string {
+  if (!address) return "";
+  const trimmed = address.trim();
+  if (!trimmed || /^default location$/i.test(trimmed)) return "";
+  const parts = trimmed
+    .split(",")
+    .map((part) =>
+      part
+        .replace(/(?:[-–]\s*)?\b\d{5,6}\b/g, "")
+        .replace(/[-–]\s*$/, "")
+        .replace(/\s+/g, " ")
+        .trim(),
+    )
+    .filter(
+      (part) =>
+        Boolean(part) &&
+        !PLUS_CODE_FALLBACK_REGEX.test(part) &&
+        !/^\d+$/.test(part) &&
+        !/^(india|bharat)$/i.test(part),
+    );
+  if (parts.length === 1) {
+    return capitalizeWords(parts[0]);
+  }
+  return "";
+}
 
 function formatName(firstName: string, lastName: string) {
   return `${firstName} ${lastName}`.trim();
@@ -102,6 +132,72 @@ export function ClientMyInfoPage({ data }: { data: ClientAccountSummaryResponse 
   const initialInferred = inferLocationFromAddress(data.profile?.address);
   const [primaryState, setPrimaryState] = useState<string>(initialInferred.state || "");
   const [primaryCity, setPrimaryCity] = useState<string>(initialInferred.district || "");
+  const [resolvingLocation, setResolvingLocation] = useState(false);
+  const resolvedGeocodeAddressRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    const trimmed = primaryAddress?.trim();
+    if (!trimmed || /^default location$/i.test(trimmed)) {
+      setResolvingLocation(false);
+      return;
+    }
+    const inferred = inferLocationFromAddress(trimmed);
+    if (inferred.state && inferred.district) {
+      setResolvingLocation(false);
+      return;
+    }
+    if (resolvedGeocodeAddressRef.current === trimmed) {
+      return;
+    }
+
+    const controller = new AbortController();
+    setResolvingLocation(true);
+    void fetch(`/api/geocode?q=${encodeURIComponent(trimmed)}`, {
+      signal: controller.signal,
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then(
+        (
+          payload: {
+            results?: Array<{
+              state?: string | null;
+              city?: string | null;
+              district?: string | null;
+            }>;
+          } | null,
+        ) => {
+          if (controller.signal.aborted) return;
+          resolvedGeocodeAddressRef.current = trimmed;
+          const first = payload?.results?.[0];
+          if (!first) return;
+          const resolvedState = first.state?.trim() || "";
+          const resolvedCity = (first.city || first.district || "").trim();
+          if (resolvedState) {
+            setPrimaryState((current) => current || resolvedState);
+          }
+          if (resolvedCity) {
+            setPrimaryCity((current) => current || resolvedCity);
+          }
+        },
+      )
+      .catch(() => undefined)
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          setResolvingLocation(false);
+        }
+      });
+
+    return () => controller.abort();
+  }, [primaryAddress]);
+
+  const currentInferred = inferLocationFromAddress(primaryAddress);
+  const resolvedCityValue =
+    primaryCity || currentInferred.district || extractFallbackCity(primaryAddress);
+  const resolvedStateValue = primaryState || currentInferred.state;
+  const displayedPrimaryCity =
+    capitalizeWords(resolvedCityValue) || (resolvingLocation ? "Detecting…" : "Not specified");
+  const displayedPrimaryState =
+    capitalizeWords(resolvedStateValue) || (resolvingLocation ? "Detecting…" : "Not specified");
   const [copiedAddress, setCopiedAddress] = useState(false);
 
   // Saved locations state
@@ -263,9 +359,10 @@ export function ClientMyInfoPage({ data }: { data: ClientAccountSummaryResponse 
         throw new Error(result.error ?? "Failed to save address.");
       }
 
+      const inferred = inferLocationFromAddress(finalAddress);
       setPrimaryAddress(finalAddress);
-      setPrimaryState(draftState);
-      setPrimaryCity(draftCity);
+      setPrimaryState(draftState.trim() || inferred.state || "");
+      setPrimaryCity(draftCity.trim() || inferred.district || "");
       if (result.primaryLocation) {
         setSavedLocations((current) => {
           const exists = current.some((item) => item.id === result.primaryLocation.id);
@@ -786,7 +883,7 @@ export function ClientMyInfoPage({ data }: { data: ClientAccountSummaryResponse 
                           <span>City / District</span>
                         </div>
                         <p className="mt-1 text-sm font-bold text-foreground truncate">
-                          {primaryCity || initialInferred.district || "Detected from address"}
+                          {displayedPrimaryCity}
                         </p>
                       </div>
                       <div className="rounded-xl border border-border/80 bg-muted/30 p-3">
@@ -795,7 +892,7 @@ export function ClientMyInfoPage({ data }: { data: ClientAccountSummaryResponse 
                           <span>State</span>
                         </div>
                         <p className="mt-1 text-sm font-bold text-foreground truncate">
-                          {primaryState || initialInferred.state || "Detected from address"}
+                          {displayedPrimaryState}
                         </p>
                       </div>
                     </div>
@@ -806,7 +903,7 @@ export function ClientMyInfoPage({ data }: { data: ClientAccountSummaryResponse 
                         <MapPin className="h-4 w-4 text-primary shrink-0 mt-0.5" />
                         <div className="min-w-0 flex-1">
                           <p className="text-sm font-medium leading-relaxed text-foreground">
-                            {primaryAddress}
+                            {capitalizeFirst(primaryAddress)}
                           </p>
                           <div className="mt-2 flex flex-wrap items-center gap-3">
                             <span className="inline-block rounded-md bg-primary/10 px-2 py-0.5 text-[11px] font-bold text-primary">
@@ -1054,7 +1151,7 @@ export function ClientMyInfoPage({ data }: { data: ClientAccountSummaryResponse 
                               )}
 
                               <p className="mt-1 text-xs text-muted-foreground leading-relaxed line-clamp-2">
-                                {loc.address}
+                                {capitalizeFirst(loc.address)}
                               </p>
 
                               <a
