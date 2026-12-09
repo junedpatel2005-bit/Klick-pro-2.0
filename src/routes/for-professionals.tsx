@@ -54,7 +54,7 @@ const PRO_BENEFITS = [
     icon: "map" as const,
     defaults: {
       title: "Nearby & Remote",
-      desc: "Filter available jobs by distance, district, budget and urgency to bid on work that fits your schedule.",
+      desc: "Filter available jobs by distance, city, budget and urgency to bid on work that fits your schedule.",
     },
   },
   {

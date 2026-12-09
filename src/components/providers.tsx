@@ -32,8 +32,8 @@ export function Providers({ children }: { children: React.ReactNode }) {
         {children}
         <Toaster
           position="top-right"
-          offset="76px"
           duration={4500}
+          visibleToasts={4}
           closeButton
         />
         <OAuthToastListener />

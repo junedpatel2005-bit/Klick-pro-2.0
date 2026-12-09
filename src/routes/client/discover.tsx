@@ -20,7 +20,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
-import { getAllStates, getDistrictsByState } from "@/lib/india-locations";
+import { getAllStates } from "@/lib/india-locations";
 import { getCityCoordinates } from "@/lib/city-coordinates";
 import { PaginationControl } from "@/components/ui/pagination-control";
 import { capitalizeWords, cn } from "@/lib/utils";
@@ -78,7 +78,6 @@ function DiscoverContent() {
   const [city, setCity] = useState("");
   const [debouncedCity, setDebouncedCity] = useState("");
   const [state, setState] = useState("");
-  const [district, setDistrict] = useState("");
   const [minRating, setMinRating] = useState<number | "">("");
   const [availability, setAvailability] = useState("");
   const [distanceKm, setDistanceKm] = useState<number | "">("");
@@ -217,7 +216,7 @@ function DiscoverContent() {
         const fallback = getCityCoordinates(city);
         if (!fallback) {
           setShowMap(false);
-          toast.error("GPS access denied. Enter a city or district to filter by distance.");
+          toast.error("GPS access denied. Enter a city to filter by distance.");
           return;
         }
         setOriginLat(fallback.lat);
@@ -347,7 +346,6 @@ function DiscoverContent() {
     if (subcategoryId !== null) params.set("subcategoryId", String(subcategoryId));
     if (debouncedCity) params.set("city", debouncedCity);
     if (state) params.set("state", state);
-    if (district) params.set("district", district);
     if (minRating !== "") params.set("minRating", String(minRating));
     if (availability) params.set("availability", availability);
     if (debouncedDistanceKm !== "" && originLat !== null && originLng !== null) {
@@ -401,7 +399,6 @@ function DiscoverContent() {
     subcategoryId,
     debouncedCity,
     state,
-    district,
     minRating,
     availability,
     debouncedDistanceKm,
@@ -450,7 +447,6 @@ function DiscoverContent() {
     setCity("");
     setDebouncedCity("");
     setState("");
-    setDistrict("");
     setMinRating("");
     setAvailability("");
     setDistanceKm("");
@@ -539,17 +535,6 @@ function DiscoverContent() {
         label: `State: ${state}`,
         onClear: () => {
           setState("");
-          setDistrict("");
-          setPage(1);
-        },
-      });
-    }
-    if (district) {
-      items.push({
-        key: "district",
-        label: `District: ${district}`,
-        onClear: () => {
-          setDistrict("");
           setPage(1);
         },
       });
@@ -641,7 +626,6 @@ function DiscoverContent() {
     selectedSubcategory,
     verifiedOnly,
     state,
-    district,
     city,
     originLat,
     originLng,
@@ -825,66 +809,34 @@ function DiscoverContent() {
             </label>
           </FilterSection>
 
-          <FilterSection title="State and district" active={Boolean(state || district)}>
-            <div className="space-y-2">
-              <div className="relative">
-                <select
-                  value={state}
-                  onChange={(event) => {
-                    setState(event.target.value);
-                    setDistrict("");
-                    setOriginLat(null);
-                    setOriginLng(null);
-                    setLocationSource(null);
-                    setDistanceKm("");
-                    userLocationRef.current = null;
-                    setPage(1);
-                  }}
-                  className={cn(
-                    "h-10 w-full appearance-none rounded-xl border bg-background px-3 pr-8 text-xs transition-colors focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary shadow-xs",
-                    state
-                      ? "border-primary/45 bg-primary/[0.04] font-semibold text-foreground"
-                      : "border-input font-medium text-foreground hover:border-foreground/30",
-                  )}
-                >
-                  <option value="">All states</option>
-                  {getAllStates().map((item) => (
-                    <option key={item} value={item}>
-                      {item}
-                    </option>
-                  ))}
-                </select>
-                <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-              </div>
-              <div className="relative">
-                <select
-                  value={district}
-                  onChange={(event) => {
-                    setDistrict(event.target.value);
-                    setOriginLat(null);
-                    setOriginLng(null);
-                    setLocationSource(null);
-                    setDistanceKm("");
-                    userLocationRef.current = null;
-                    setPage(1);
-                  }}
-                  disabled={!state}
-                  className={cn(
-                    "h-10 w-full appearance-none rounded-xl border bg-background px-3 pr-8 text-xs transition-colors focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary shadow-xs disabled:opacity-50",
-                    district
-                      ? "border-primary/45 bg-primary/[0.04] font-semibold text-foreground"
-                      : "border-input font-medium text-foreground hover:border-foreground/30",
-                  )}
-                >
-                  <option value="">All districts</option>
-                  {(getDistrictsByState(state) ?? []).map((item) => (
-                    <option key={item} value={item}>
-                      {item}
-                    </option>
-                  ))}
-                </select>
-                <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-              </div>
+          <FilterSection title="State" active={Boolean(state)}>
+            <div className="relative">
+              <select
+                value={state}
+                onChange={(event) => {
+                  setState(event.target.value);
+                  setOriginLat(null);
+                  setOriginLng(null);
+                  setLocationSource(null);
+                  setDistanceKm("");
+                  userLocationRef.current = null;
+                  setPage(1);
+                }}
+                className={cn(
+                  "h-10 w-full appearance-none rounded-xl border bg-background px-3 pr-8 text-xs transition-colors focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary shadow-xs",
+                  state
+                    ? "border-primary/45 bg-primary/[0.04] font-semibold text-foreground"
+                    : "border-input font-medium text-foreground hover:border-foreground/30",
+                )}
+              >
+                <option value="">All states</option>
+                {getAllStates().map((item) => (
+                  <option key={item} value={item}>
+                    {item}
+                  </option>
+                ))}
+              </select>
+              <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
             </div>
           </FilterSection>
 
@@ -1020,9 +972,11 @@ function DiscoverContent() {
                         setSelectedProfessionalId(null);
                         setSelectedPoint(null);
                         if (originLat === null || originLng === null) {
-                          const fallback = getCityCoordinates(city || district);
+                          const fallback = getCityCoordinates(city);
                           if (!fallback) {
-                            toast.info("Choose a city, Current Location, or Primary Address to filter by radius.");
+                            toast.info("Choose a city, Current Location, or Primary Address to filter by radius.", {
+                              id: "discover-radius-location-required",
+                            });
                             return;
                           }
                           setOriginLat(fallback.lat);

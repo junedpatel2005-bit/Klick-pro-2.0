@@ -43,7 +43,7 @@ import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "rea
 import { toast } from "sonner";
 import { useRealtimeRefresh } from "@/lib/use-realtime-refresh";
 import type { MarketplaceCategory } from "@/lib/types/marketplace";
-import { getAllStates, getDistrictsByState } from "@/lib/india-locations";
+import { getAllStates } from "@/lib/india-locations";
 import { getCityCoordinates } from "@/lib/city-coordinates";
 import { capitalizeWords, capitalizeFirst, formatReadableLabel } from "@/lib/utils";
 import { ServiceTypeDropdown } from "@/components/ServiceTypeDropdown";
@@ -218,7 +218,6 @@ function ProfessionalJobsContent() {
   const [category, setCategory] = useState("");
   const [city, setCity] = useState("");
   const [state, setState] = useState("");
-  const [district, setDistrict] = useState("");
   const [minRating, setMinRating] = useState<number | "">("");
   const [workModeFilter, setWorkModeFilter] = useState<"" | "ON_SITE" | "REMOTE" | "BOTH">("");
   const [timingFilter, setTimingFilter] = useState<"" | "FIXED" | "HOURLY">("");
@@ -378,7 +377,7 @@ function ProfessionalJobsContent() {
     toast.info("Detecting your location via GPS...");
 
     if (!navigator.geolocation) {
-      const cityCoord = getCityCoordinates(city || district);
+      const cityCoord = getCityCoordinates(city);
       const fallback = serviceLocation ?? (cityCoord ? [cityCoord.lat, cityCoord.lng] : [19.076, 72.8777]);
       setUserLocation(fallback as [number, number]);
       setDistanceFromGps(!serviceLocation);
@@ -402,7 +401,7 @@ function ProfessionalJobsContent() {
         });
       },
       () => {
-        const cityCoord = getCityCoordinates(city || district);
+        const cityCoord = getCityCoordinates(city);
         const fallback = serviceLocation ?? (cityCoord ? [cityCoord.lat, cityCoord.lng] : [19.076, 72.8777]);
         setUserLocation(fallback as [number, number]);
         setDistanceFromGps(!serviceLocation);
@@ -421,7 +420,7 @@ function ProfessionalJobsContent() {
     setFocusedJobId(null);
     setPinDropped(false);
     setLocationError(null);
-    const cityCoord = getCityCoordinates(city || district);
+    const cityCoord = getCityCoordinates(city);
     const targetLoc: [number, number] = serviceLocation ?? (cityCoord ? [cityCoord.lat, cityCoord.lng] : [19.076, 72.8777]);
     setUserLocation(targetLoc);
     setDistanceFromGps(false);
@@ -632,7 +631,6 @@ function ProfessionalJobsContent() {
     const value = query.trim().toLowerCase();
     const cityTerm = city.trim().toLowerCase();
     const stateTerm = state.trim().toLowerCase();
-    const districtTerm = district.trim().toLowerCase();
     const budgetCap = maxBudget.trim() ? Number(maxBudget) : null;
 
     const withLiveDistance = jobs.map((job) => {
@@ -677,10 +675,6 @@ function ProfessionalJobsContent() {
           .some((field) => String(field).toLowerCase().includes(cityTerm));
       const matchesState =
         !stateTerm || (job.locationState ?? "").trim().toLowerCase() === stateTerm;
-      const matchesDistrict =
-        !districtTerm ||
-        (job.locationDistrict ?? "").trim().toLowerCase() === districtTerm ||
-        (job.locationAddress ?? "").toLowerCase().includes(districtTerm);
       const matchesWorkMode = !workModeFilter || job.workMode === workModeFilter;
       const matchesTiming = !timingFilter || job.timingType === timingFilter;
       const jobComparablePrice =
@@ -705,7 +699,6 @@ function ProfessionalJobsContent() {
         matchesCategory &&
         matchesCity &&
         matchesState &&
-        matchesDistrict &&
         matchesWorkMode &&
         matchesTiming &&
         matchesBudget &&
@@ -723,7 +716,6 @@ function ProfessionalJobsContent() {
     matchingCategoryNames,
     city,
     state,
-    district,
     workModeFilter,
     timingFilter,
     maxBudget,
@@ -785,7 +777,6 @@ function ProfessionalJobsContent() {
     query,
     city,
     state,
-    district,
     workModeFilter,
     timingFilter,
     maxBudget,
@@ -1385,7 +1376,6 @@ function ProfessionalJobsContent() {
                     setCategory("");
                     setCity("");
                     setState("");
-                    setDistrict("");
                     setWorkModeFilter("");
                     setTimingFilter("");
                     setMaxBudget("");
@@ -1506,12 +1496,11 @@ function ProfessionalJobsContent() {
                 </label>
               </FilterSection>
 
-              <FilterSection title="State and district">
+              <FilterSection title="State">
                 <select
                   value={state}
                   onChange={(event) => {
                     setState(event.target.value);
-                    setDistrict("");
                     if (nearMe) {
                       resetRadiusFilter();
                     }
@@ -1521,25 +1510,6 @@ function ProfessionalJobsContent() {
                 >
                   <option value="">All states</option>
                   {getAllStates().map((item) => (
-                    <option key={item} value={item}>
-                      {item}
-                    </option>
-                  ))}
-                </select>
-                <select
-                  value={district}
-                  onChange={(event) => {
-                    setDistrict(event.target.value);
-                    if (nearMe) {
-                      resetRadiusFilter();
-                    }
-                    setCurrentPage(1);
-                  }}
-                  disabled={!state}
-                  className="h-10 w-full rounded-xl border border-input bg-background px-3 text-sm disabled:cursor-not-allowed disabled:opacity-50"
-                >
-                  <option value="">All districts</option>
-                  {(getDistrictsByState(state) ?? []).map((item) => (
                     <option key={item} value={item}>
                       {item}
                     </option>
@@ -1658,7 +1628,7 @@ function ProfessionalJobsContent() {
                                 setUserLocation(serviceLocation);
                                 setDistanceFromGps(false);
                               } else {
-                                const fallback = getCityCoordinates(city || district) ?? {
+                                const fallback = getCityCoordinates(city) ?? {
                                   lat: 19.076,
                                   lng: 72.8777,
                                 };
@@ -2121,7 +2091,6 @@ function ProfessionalJobsContent() {
                             setCategory("");
                             setCity("");
                             setState("");
-                            setDistrict("");
                             setWorkModeFilter("");
                             setTimingFilter("");
                             setMaxBudget("");

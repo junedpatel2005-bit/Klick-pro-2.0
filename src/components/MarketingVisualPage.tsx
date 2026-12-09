@@ -38,7 +38,7 @@ import type {
   MarketingItem,
 } from "@/lib/marketing-cms-shared";
 import type { MarketplaceCategory } from "@/lib/types/marketplace";
-import { getAllStates, getDistrictsByState } from "@/lib/india-locations";
+import { getAllStates } from "@/lib/india-locations";
 import { capitalizeFirst, capitalizeWords } from "@/lib/utils";
 
 type ServiceJob = {
@@ -261,7 +261,6 @@ function ServicesJobsSection({ cmsMode }: { cmsMode: boolean }) {
   const [category, setCategory] = useState("");
   const [location, setLocation] = useState("");
   const [state, setState] = useState("");
-  const [district, setDistrict] = useState("");
   const [segment, setSegment] = useState("");
   const [parentCategoryId, setParentCategoryId] = useState<number | null>(null);
   const [subCategoryId, setSubCategoryId] = useState<number | null>(null);
@@ -352,7 +351,6 @@ function ServicesJobsSection({ cmsMode }: { cmsMode: boolean }) {
           (!category || job.category === category) &&
           (!location || searchable.includes(location.toLowerCase())) &&
           (!state || job.locationState === state) &&
-          (!district || job.locationDistrict === district) &&
           segmentMatch &&
           (!verifiedOnly || job.clientVerified)
         );
@@ -379,7 +377,6 @@ function ServicesJobsSection({ cmsMode }: { cmsMode: boolean }) {
                     setCategory("");
                     setLocation("");
                     setState("");
-                    setDistrict("");
                     setSegment("");
                     setParentCategoryId(null);
                     setSubCategoryId(null);
@@ -394,34 +391,20 @@ function ServicesJobsSection({ cmsMode }: { cmsMode: boolean }) {
               <div className="space-y-6">
                 <div>
                   <p className="mb-3 text-xs font-medium uppercase tracking-[0.2em] text-muted-foreground">
-                    State and district
+                    State
                   </p>
-                  <div className="space-y-2">
-                    <select
-                      value={state}
-                      onChange={(event) => {
-                        setState(event.target.value);
-                        setDistrict("");
-                      }}
-                      className="h-10 w-full rounded-lg border border-input bg-background px-3 text-sm"
-                    >
-                      <option value="">All states</option>
-                      {getAllStates().map((item) => (
-                        <option key={item}>{item}</option>
-                      ))}
-                    </select>
-                    <select
-                      value={district}
-                      onChange={(event) => setDistrict(event.target.value)}
-                      disabled={!state}
-                      className="h-10 w-full rounded-lg border border-input bg-background px-3 text-sm disabled:opacity-60"
-                    >
-                      <option value="">All districts</option>
-                      {(getDistrictsByState(state) ?? []).map((item) => (
-                        <option key={item}>{item}</option>
-                      ))}
-                    </select>
-                  </div>
+                  <select
+                    value={state}
+                    onChange={(event) => {
+                      setState(event.target.value);
+                    }}
+                    className="h-10 w-full rounded-lg border border-input bg-background px-3 text-sm"
+                  >
+                    <option value="">All states</option>
+                    {getAllStates().map((item) => (
+                      <option key={item}>{item}</option>
+                    ))}
+                  </select>
                 </div>
                 <div>
                   <p className="mb-3 text-xs font-medium uppercase tracking-[0.2em] text-muted-foreground">
