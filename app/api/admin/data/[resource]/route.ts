@@ -701,7 +701,7 @@ export async function GET(
                       releaseAt: true,
                       autoReleaseStatus: true,
                     },
-                    orderBy: { createdAt: "asc" },
+                    orderBy: [{ createdAt: "asc" }, { id: "asc" }],
                   },
                 },
               },

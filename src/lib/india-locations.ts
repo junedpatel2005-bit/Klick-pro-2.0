@@ -877,6 +877,273 @@ const locationGroups = [
 
 export const getAllStates = (): string[] => locationGroups.map((item) => item.name);
 
+const STATE_EXTRA_CITIES: Record<string, string[]> = {
+  "Andaman and Nicobar Islands": ["Port Blair"],
+  "Andhra Pradesh": [
+    "Adoni",
+    "Anakapalle",
+    "Bhimavaram",
+    "Chilakaluripet",
+    "Dharmavaram",
+    "Eluru",
+    "Gudivada",
+    "Guntakal",
+    "Hindupur",
+    "Kadapa",
+    "Kakinada",
+    "Machilipatnam",
+    "Madanapalle",
+    "Nandyal",
+    "Narasaraopet",
+    "Nellore",
+    "Ongole",
+    "Proddatur",
+    "Rajahmundry",
+    "Tadepalligudem",
+    "Tenali",
+    "Tirupati",
+    "Vijayawada",
+  ],
+  "Arunachal Pradesh": ["Bomdila", "Itanagar", "Naharlagun", "Pasighat", "Roing", "Ziro"],
+  Assam: ["Guwahati", "North Lakhimpur", "Silchar", "Tezpur"],
+  Bihar: ["Ara", "Bettiah", "Bihar Sharif", "Chhapra", "Danapur", "Dehri", "Hajipur", "Motihari", "Sasaram"],
+  Chhattisgarh: ["Ambikapur", "Bhilai", "Chirmiri", "Dalli-Rajhara", "Jagdalpur"],
+  "Dadra and Nagar Haveli and Daman and Diu": ["Silvassa"],
+  Delhi: ["Delhi", "Dwarka", "Rohini"],
+  Goa: ["Mapusa", "Margao", "Mormugao", "Panaji", "Ponda", "Vasco da Gama"],
+  Gujarat: [
+    "Anjar",
+    "Ankleshwar",
+    "Bardoli",
+    "Bhachau",
+    "Bhuj",
+    "Bilimora",
+    "Borsad",
+    "Chikhli",
+    "Dabhoi",
+    "Dahej",
+    "Deesa",
+    "Dholka",
+    "Dwarka",
+    "Gandhidham",
+    "Godhra",
+    "Gondal",
+    "Halol",
+    "Himmatnagar",
+    "Idar",
+    "Jetpur",
+    "Kadi",
+    "Kalol",
+    "Karjan",
+    "Keshod",
+    "Khambhat",
+    "Mandvi",
+    "Mangrol",
+    "Modasa",
+    "Mundra",
+    "Nadiad",
+    "Padra",
+    "Palanpur",
+    "Palej",
+    "Petlad",
+    "Sanand",
+    "Savarkundla",
+    "Sihor",
+    "Songadh",
+    "Umbergaon",
+    "Umreth",
+    "Una",
+    "Unjha",
+    "Vapi",
+    "Veraval",
+    "Vyara",
+    "Wankaner",
+  ],
+  Haryana: ["Bahadurgarh", "Gurgaon", "Hansi", "Manesar", "Narnaul", "Pinjore", "Thanesar"],
+  "Himachal Pradesh": [
+    "Baddi",
+    "Dharamshala",
+    "Kasauli",
+    "Manali",
+    "Nahan",
+    "Palampur",
+    "Paonta Sahib",
+    "Parwanoo",
+    "Sundernagar",
+  ],
+  "Jammu and Kashmir": ["Sopore"],
+  Jharkhand: ["Adityapur", "Chas", "Jamshedpur", "Medininagar", "Phusro"],
+  Karnataka: [
+    "Bengaluru",
+    "Bhadravati",
+    "Dandeli",
+    "Gokak",
+    "Hospet",
+    "Hubballi",
+    "Hubli",
+    "Karwar",
+    "Mangalore",
+    "Mangaluru",
+    "Manipal",
+    "Mysore",
+    "Ranebennur",
+    "Robertsonpet",
+  ],
+  Kerala: [
+    "Aluva",
+    "Angamaly",
+    "Chalakudy",
+    "Cherthala",
+    "Guruvayur",
+    "Kalamassery",
+    "Kanhangad",
+    "Kayamkulam",
+    "Kochi",
+    "Kodungallur",
+    "Kottakkal",
+    "Manjeri",
+    "Muvattupuzha",
+    "Nedumangad",
+    "Neyyattinkara",
+    "Nilambur",
+    "Ottapalam",
+    "Payyanur",
+    "Perinthalmanna",
+    "Ponnani",
+    "Punalur",
+    "Shoranur",
+    "Thalassery",
+    "Thiruvalla",
+    "Thodupuzha",
+    "Tirur",
+  ],
+  "Madhya Pradesh": ["Bina", "Itarsi", "Nagda", "Narmadapuram", "Pithampur"],
+  Maharashtra: [
+    "Ambernath",
+    "Badlapur",
+    "Baramati",
+    "Bhiwandi",
+    "Bhusawal",
+    "Boisar",
+    "Chhatrapati Sambhajinagar",
+    "Dharashiv",
+    "Dombivli",
+    "Ichalkaranji",
+    "Kalyan",
+    "Karad",
+    "Khopoli",
+    "Lonavala",
+    "Malegaon",
+    "Mira-Bhayandar",
+    "Mumbai",
+    "Navi Mumbai",
+    "Panvel",
+    "Pimpri-Chinchwad",
+    "Shirur",
+    "Talegaon Dabhade",
+    "Ulhasnagar",
+    "Vasai-Virar",
+    "Virar",
+  ],
+  Manipur: ["Imphal", "Moreh"],
+  Meghalaya: ["Jowai", "Nongpoh", "Shillong", "Tura"],
+  Mizoram: ["Siaha"],
+  Nagaland: ["Kohima", "Mokokchung", "Wokha"],
+  Odisha: ["Baleswar", "Baripada", "Berhampur", "Bhubaneswar", "Brahmapur", "Jeypore", "Paradip", "Rourkela"],
+  Puducherry: ["Oulgaret"],
+  Punjab: [
+    "Abohar",
+    "Batala",
+    "Gobindgarh",
+    "Khanna",
+    "Malerkotla",
+    "Nangal",
+    "Phagwara",
+    "Rajpura",
+    "Sahibzada Ajit Singh Nagar",
+    "Zirakpur",
+  ],
+  Rajasthan: ["Abu Road", "Balotra", "Beawar", "Bhiwadi", "Kishangarh", "Makrana", "Neemrana", "Sujangarh"],
+  Sikkim: ["Gangtok", "Gyalshing", "Mangan", "Namchi", "Rangpo"],
+  "Tamil Nadu": [
+    "Ambur",
+    "Avadi",
+    "Hosur",
+    "Karaikudi",
+    "Kumbakonam",
+    "Nagercoil",
+    "Neyveli",
+    "Pollachi",
+    "Rajapalayam",
+    "Sivakasi",
+    "Tambaram",
+    "Trichy",
+    "Vaniyambadi",
+  ],
+  Telangana: ["Kothagudem", "Miryalaguda", "Ramagundam", "Secunderabad", "Warangal"],
+  Tripura: ["Agartala", "Dharmanagar", "Udaipur"],
+  "Uttar Pradesh": ["Greater Noida", "Modinagar", "Mughalsarai", "Noida", "Orai", "Renukoot"],
+  Uttarakhand: ["Haldwani", "Kashipur", "Kotdwar", "Mussoorie", "Ramnagar", "Rishikesh", "Roorkee", "Rudrapur"],
+  "West Bengal": [
+    "Asansol",
+    "Baharampur",
+    "Bally",
+    "Barasat",
+    "Barrackpore",
+    "Bhatpara",
+    "Chinsurah",
+    "Durgapur",
+    "Haldia",
+    "Kalyani",
+    "Kharagpur",
+    "Krishnanagar",
+    "Madhyamgram",
+    "Maheshtala",
+    "Panihati",
+    "Raiganj",
+    "Serampore",
+    "Siliguri",
+  ],
+};
+
+/**
+ * Returns all districts and major cities for a state, deduplicated and sorted alphabetically.
+ */
+export const getCitiesByState = (stateName: string): string[] => {
+  const normalized = stateName.trim();
+  if (!normalized) return [];
+  const districts = locationGroups.find((item) => item.name === normalized)?.districts ?? [];
+  const extras = STATE_EXTRA_CITIES[normalized] ?? [];
+  return Array.from(new Set([...districts, ...extras])).sort((a, b) => a.localeCompare(b));
+};
+
+/**
+ * Resolves the Indian state for an exact city/district name (case-insensitive).
+ * Returns `preferredState` when it already contains the city, or the unique matching state.
+ */
+export const getStateByCity = (
+  cityName: string,
+  preferredState?: string | null,
+): string | null => {
+  const q = cityName.trim().toLowerCase();
+  if (!q) return null;
+  const matchedStates: string[] = [];
+  for (const group of locationGroups) {
+    const extras = STATE_EXTRA_CITIES[group.name] ?? [];
+    const inDistricts = group.districts.some((d) => d.toLowerCase() === q);
+    const inExtras = extras.some((c) => c.toLowerCase() === q);
+    if (inDistricts || inExtras) {
+      matchedStates.push(group.name);
+    }
+  }
+  if (matchedStates.length === 0) return null;
+  const preferred = preferredState?.trim();
+  if (preferred && matchedStates.includes(preferred)) {
+    return preferred;
+  }
+  return matchedStates.length === 1 ? matchedStates[0]! : null;
+};
+
 const EXTRA_CITIES = [
   "Ahmedabad",
   "Ahmednagar",
@@ -954,6 +1221,11 @@ export const getAllCitiesAndDistricts = (): string[] => {
   }
   for (const c of EXTRA_CITIES) {
     set.add(c);
+  }
+  for (const extraList of Object.values(STATE_EXTRA_CITIES)) {
+    for (const c of extraList) {
+      set.add(c);
+    }
   }
   cachedCities = Array.from(set).sort((a, b) => a.localeCompare(b));
   return cachedCities;

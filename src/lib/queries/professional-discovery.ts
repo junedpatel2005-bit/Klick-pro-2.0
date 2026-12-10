@@ -374,9 +374,10 @@ function toPublicProfessional(
       : cityPoint;
   const resolvedRating = actualReviewStats ? actualReviewStats.rating : 0;
   const resolvedReviewCount = actualReviewStats ? actualReviewStats.reviewCount : 0;
-  const rawLocation = professional.professionalDistrict
-    ? `${professional.professionalDistrict}, ${professional.professionalState ?? ""}`.replace(/, $/, "")
-    : professional.professionalCity;
+  const cityPart =
+    professional.professionalDistrict?.trim() || professional.professionalCity?.trim() || "";
+  const statePart = professional.professionalState?.trim() || "";
+  const rawLocation = [cityPart, statePart].filter(Boolean).join(", ");
   return {
     id: String(professional.id),
     profileToken: encryptRouteToken("pro", professional.id),
@@ -640,12 +641,36 @@ export async function searchProfessionals(filter: ProfessionalDiscoveryFilter) {
       ? total > pageEnd
       : professionals.length > limit;
 
+  const cityFacetRows = await db.user.findMany({
+    where: {
+      role: "PROFESSIONAL",
+      isActive: true,
+      ...(filter.state?.trim()
+        ? { professionalState: { equals: filter.state.trim(), mode: "insensitive" } }
+        : {}),
+    },
+    select: {
+      professionalDistrict: true,
+      professionalCity: true,
+    },
+  });
+  const cityCounts = new Map<string, number>();
+  for (const row of cityFacetRows) {
+    const cityName = (row.professionalDistrict?.trim() || row.professionalCity?.trim() || "").trim();
+    if (!cityName) continue;
+    const key = capitalizeWords(cityName);
+    cityCounts.set(key, (cityCounts.get(key) ?? 0) + 1);
+  }
+  const cityFacets = Array.from(cityCounts.entries())
+    .map(([value, count]) => ({ value, count }))
+    .sort((a, b) => a.value.localeCompare(b.value));
+
   return {
     professionals: results,
     total,
     page,
     limit,
     hasMore,
-    facets: { cities: [], categories: [] },
+    facets: { cities: cityFacets, categories: [] },
   };
 }

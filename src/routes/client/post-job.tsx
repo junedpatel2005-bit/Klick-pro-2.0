@@ -20,6 +20,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { AddressMapPicker } from "@/components/AddressMapPicker";
+import { CityAutocompleteInput } from "@/components/CityAutocompleteInput";
 import { JobDocumentsUploader } from "@/components/client/JobDocumentsUploader";
 import { PageActionLoading } from "@/components/PageActionLoading";
 import { ServiceTypeDropdown } from "@/components/ServiceTypeDropdown";
@@ -1578,10 +1579,13 @@ export default function PostJob() {
                     </select>
                   </Field>
                   <Field label="City">
-                    <Input
+                    <CityAutocompleteInput
                       value={form.locationDistrict}
-                      onChange={(event) => update("locationDistrict", event.target.value)}
+                      stateFilter={form.locationState}
+                      onStateDetect={(detected) => update("locationState", detected)}
+                      onChange={(city) => update("locationDistrict", city)}
                       placeholder="City will be detected from the address"
+                      className="h-10 rounded-md text-sm"
                     />
                   </Field>
                 </div>

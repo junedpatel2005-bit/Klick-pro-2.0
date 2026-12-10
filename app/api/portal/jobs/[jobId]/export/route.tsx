@@ -97,7 +97,7 @@ export async function GET(
               professionalCity: true,
             },
           },
-          milestones: { orderBy: { createdAt: "asc" } },
+          milestones: { orderBy: [{ createdAt: "asc" }, { id: "asc" }] },
           payments: { orderBy: { createdAt: "asc" } },
         },
       },

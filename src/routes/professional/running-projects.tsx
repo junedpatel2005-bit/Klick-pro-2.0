@@ -505,26 +505,28 @@ export default function RunningProjectsPage() {
                         style={{ width: `${Math.min(Math.max(project.progress, 0), 100)}%` }}
                       />
                     </div>
-                    {project.milestones.length > 0 && (
+                    {project.milestones.length > 0 && (() => {
+                      const orderedMilestones = [...project.milestones].sort((a, b) => a.id - b.id);
+                      return (
                       <div className="mt-4 rounded-xl border border-border/70 bg-muted/20 p-3 sm:p-3.5 space-y-2.5">
                         <div className="flex items-center justify-between text-xs font-semibold">
                           <span className="text-muted-foreground flex items-center gap-2">
                             <span>Milestones</span>
                             <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 border border-emerald-500/20">
                               <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-                              {project.milestones.filter((m) => m.isCompleted).length} of{" "}
-                              {project.milestones.length} Done
+                              {orderedMilestones.filter((m) => m.isCompleted).length} of{" "}
+                              {orderedMilestones.length} Done
                             </span>
                           </span>
                           <span className="text-[11px] text-muted-foreground">
-                            {project.milestones.length} Milestone
-                            {project.milestones.length === 1 ? "" : "s"}
+                            {orderedMilestones.length} Milestone
+                            {orderedMilestones.length === 1 ? "" : "s"}
                           </span>
                         </div>
 
                         {/* Milestone Stepper Dots */}
                         <div className="flex items-center gap-2 py-1">
-                          {project.milestones.map((milestone, idx) => (
+                          {orderedMilestones.map((milestone, idx) => (
                             <div key={milestone.id} className="flex flex-1 items-center gap-1.5">
                               <div
                                 className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[10px] font-bold ${
@@ -539,7 +541,7 @@ export default function RunningProjectsPage() {
                               >
                                 {milestone.isCompleted ? "✓" : idx + 1}
                               </div>
-                              {idx < project.milestones.length - 1 && (
+                              {idx < orderedMilestones.length - 1 && (
                                 <div
                                   className={`h-1 flex-1 rounded-full ${
                                     milestone.isCompleted ? "bg-emerald-500" : "bg-muted"
@@ -552,7 +554,7 @@ export default function RunningProjectsPage() {
 
                         {/* Milestone rows */}
                         <div className="space-y-1.5 pt-1.5 border-t border-border/50">
-                          {project.milestones.map((milestone, index) => (
+                          {orderedMilestones.map((milestone, index) => (
                             <div
                               key={milestone.id}
                               className="flex items-center justify-between gap-2 text-xs"
@@ -588,7 +590,8 @@ export default function RunningProjectsPage() {
                           ))}
                         </div>
                       </div>
-                    )}
+                      );
+                    })()}
                   </div>
                 </div>
               </article>

@@ -16,11 +16,12 @@ import type { ProfessionalDiscoveryResponse } from "@/lib/types/professional-dis
 import { Home, LocateFixed, Map, SlidersHorizontal, Search, Heart, ChevronDown, X } from "lucide-react";
 import { ServiceTypeDropdown } from "@/components/ServiceTypeDropdown";
 import { CityAutocompleteInput } from "@/components/CityAutocompleteInput";
+import { FilterSection } from "@/components/FilterSection";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { getAllStates } from "@/lib/india-locations";
+import { getAllStates, getCitiesByState } from "@/lib/india-locations";
 import { getCityCoordinates } from "@/lib/city-coordinates";
 import { PaginationControl } from "@/components/ui/pagination-control";
 import { capitalizeWords, cn } from "@/lib/utils";
@@ -453,6 +454,14 @@ function DiscoverContent() {
     () => categories.find((item) => item.id === subcategoryId) ?? null,
     [categories, subcategoryId],
   );
+  const dynamicStateCities = useMemo(
+    () =>
+      (results?.facets?.cities ?? [])
+        .map((item) => capitalizeWords(item.value.trim()))
+        .filter(Boolean),
+    [results?.facets?.cities],
+  );
+
   const subCategories = useMemo(
     () => (categoryId === null ? [] : categories.filter((item) => item.parentId === categoryId)),
     [categories, categoryId],
@@ -684,7 +693,7 @@ function DiscoverContent() {
       )}
 
       <div className="grid gap-6 lg:grid-cols-[260px_1fr]">
-        <aside className="rounded-2xl border border-border/75 bg-card p-6 shadow-xs ring-1 ring-black/[0.02] dark:ring-white/[0.04] h-fit lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto">
+        <aside className="h-fit rounded-2xl border border-border bg-card p-5 lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto">
           <div className="mb-4 flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <SlidersHorizontal className="h-4 w-4 text-primary" />
@@ -707,18 +716,18 @@ function DiscoverContent() {
 
           <div
             className={cn(
-              "mb-5 rounded-xl border px-2.5 py-2.5 transition-colors",
+              "mb-4 rounded-xl border p-3 transition-colors",
               showSavedOnly
                 ? "border-rose-300 bg-rose-50/70 dark:border-rose-800/60 dark:bg-rose-950/30"
-                : "border-border bg-background/50",
+                : "border-border bg-muted/20 hover:border-rose-300 dark:hover:border-rose-800",
             )}
           >
-            <label className="flex items-center justify-between gap-1.5 text-xs font-medium cursor-pointer select-none">
-              <span className="flex min-w-0 items-center gap-1.5 whitespace-nowrap">
+            <label className="flex cursor-pointer items-center justify-between text-sm font-medium">
+              <span className="flex items-center gap-2 text-foreground">
                 <Heart
-                  className={`h-3.5 w-3.5 shrink-0 ${showSavedOnly ? "fill-rose-500 text-rose-500" : "text-muted-foreground"}`}
+                  className={`h-4 w-4 ${showSavedOnly ? "fill-rose-500 text-rose-500" : "text-rose-500"}`}
                 />
-                <span>Saved professionals ({savedIds.length})</span>
+                Saved professionals ({savedIds.length})
               </span>
               <input
                 type="checkbox"
@@ -731,13 +740,13 @@ function DiscoverContent() {
                   setSelectedPoint(null);
                   setPage(1);
                 }}
-                className="h-4 w-4 shrink-0 rounded border-border accent-rose-500"
+                className="h-4 w-4 rounded border-border accent-rose-500"
               />
             </label>
           </div>
 
           <FilterSection title="Service type" active={Boolean(segment || categoryId || subcategoryId)}>
-            <div className="mb-3">
+            <div className="mb-2">
               <ServiceTypeDropdown
                 allowAll
                 value={segment}
@@ -795,7 +804,12 @@ function DiscoverContent() {
                           : "border-input font-medium text-foreground hover:border-foreground/30",
                       )}
                     >
-                      <option value="">All Subcategories</option>
+                      <option value="">
+                        All{" "}
+                        {selectedCategory?.name
+                          ? capitalizeWords(selectedCategory.name)
+                          : "Subcategories"}
+                      </option>
                       {subCategories.map((item) => (
                         <option key={item.id} value={item.id}>
                           {capitalizeWords(item.name)}
@@ -837,7 +851,18 @@ function DiscoverContent() {
                 <select
                   value={state}
                   onChange={(event) => {
-                    setState(event.target.value);
+                    const nextState = event.target.value;
+                    setState(nextState);
+                    if (
+                      nextState &&
+                      city.trim() &&
+                      !getCitiesByState(nextState).some(
+                        (item) => item.toLowerCase() === city.trim().toLowerCase(),
+                      )
+                    ) {
+                      setCity("");
+                      setDebouncedCity("");
+                    }
                     setOriginLat(null);
                     setOriginLng(null);
                     setLocationSource(null);
@@ -870,6 +895,11 @@ function DiscoverContent() {
                 )}
                 value={city}
                 stateFilter={state}
+                onStateDetect={(detected) => {
+                  setState(detected);
+                  setPage(1);
+                }}
+                extraCities={dynamicStateCities}
                 onChange={(val) => {
                   setCity(val);
                   setDistanceKm("");
@@ -877,11 +907,33 @@ function DiscoverContent() {
                   setSelectedProfessionalId(null);
                   setSelectedPoint(null);
                   if (!val.trim()) {
+                    setDebouncedCity("");
                     setOriginLat(null);
                     setOriginLng(null);
                     setLocationSource(null);
                     userLocationRef.current = null;
+                    setPage(1);
                   } else {
+                    const trimmed = val.trim().toLowerCase();
+                    if (!state && trimmed && results?.professionals?.length) {
+                      const matchedStates = Array.from(
+                        new Set(
+                          results.professionals
+                            .map((pro) => {
+                              const parts = (pro.location ?? "").split(",").map((p) => p.trim());
+                              if (parts.length >= 2 && parts[0]?.toLowerCase() === trimmed) {
+                                const candidateState = parts[parts.length - 1] ?? "";
+                                return getAllStates().includes(candidateState) ? candidateState : "";
+                              }
+                              return "";
+                            })
+                            .filter(Boolean),
+                        ),
+                      );
+                      if (matchedStates.length === 1) {
+                        setState(matchedStates[0]!);
+                      }
+                    }
                     const coords = getCityCoordinates(val);
                     if (coords) {
                       setOriginLat(coords.lat);
@@ -896,7 +948,6 @@ function DiscoverContent() {
                     }
                   }
                 }}
-                placeholder="e.g., Mumbai, Surat, Ahmedabad, Bengaluru"
               />
             </div>
           </FilterSection>
@@ -1170,7 +1221,7 @@ function DiscoverContent() {
                   onChange={(event) => {
                     setQuery(event.target.value);
                   }}
-                  placeholder="Try 'plumber', 'react developer', 'wedding photographer'"
+                  placeholder="Try 'electrician', 'plumber', 'AC repair', 'CCTV'"
                 />
               </div>
               <select
@@ -1512,28 +1563,6 @@ function ResultSkeleton() {
       <Skeleton className="mt-4" height={24} width="72%" />
       <Skeleton className="mt-6" height={14} count={2} />
       <Skeleton className="mt-5" height={38} borderRadius={8} />
-    </div>
-  );
-}
-
-function FilterSection({
-  title,
-  active = false,
-  children,
-}: {
-  title: string;
-  active?: boolean;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className="border-t border-border/80 py-4 first:border-t-0 first:pt-0">
-      <div className="mb-2.5 flex items-center justify-between gap-2">
-        <h3 className="text-xs font-semibold text-foreground/80">
-          {title}
-        </h3>
-        {active && <span className="h-1.5 w-1.5 rounded-full bg-primary" aria-label="Active filter" />}
-      </div>
-      <div className="space-y-2">{children}</div>
     </div>
   );
 }

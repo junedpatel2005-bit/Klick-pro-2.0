@@ -31,7 +31,6 @@ import {
   Briefcase,
   ExternalLink,
   ChevronDown,
-  ChevronUp,
   Loader2,
   Clock,
   Calendar,
@@ -43,11 +42,12 @@ import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "rea
 import { toast } from "sonner";
 import { useRealtimeRefresh } from "@/lib/use-realtime-refresh";
 import type { MarketplaceCategory } from "@/lib/types/marketplace";
-import { getAllStates } from "@/lib/india-locations";
+import { getAllStates, getCitiesByState, inferLocationFromAddress } from "@/lib/india-locations";
 import { getCityCoordinates } from "@/lib/city-coordinates";
 import { capitalizeWords, capitalizeFirst, cn } from "@/lib/utils";
 import { ServiceTypeDropdown } from "@/components/ServiceTypeDropdown";
 import { CityAutocompleteInput } from "@/components/CityAutocompleteInput";
+import { FilterSection } from "@/components/FilterSection";
 import { PaginationControl } from "@/components/ui/pagination-control";
 
 const ProfessionalJobsMap = dynamic(() => import("@/components/ProfessionalJobsMap"), {
@@ -731,6 +731,22 @@ function ProfessionalJobsContent() {
     return counts;
   }, [categories, jobs]);
 
+  const dynamicStateCities = useMemo(() => {
+    const stateTerm = state.trim().toLowerCase();
+    const list: string[] = [];
+    for (const job of jobs) {
+      if (stateTerm) {
+        const jobState = (job.locationState ?? "").trim().toLowerCase();
+        const jobAddr = (job.locationAddress ?? "").toLowerCase();
+        if (jobState !== stateTerm && !jobAddr.includes(stateTerm)) continue;
+      }
+      if (job.locationDistrict?.trim()) {
+        list.push(capitalizeWords(job.locationDistrict.trim()));
+      }
+    }
+    return list;
+  }, [jobs, state]);
+
   const filteredJobs = useMemo(() => {
     const value = query.trim().toLowerCase();
     const cityTerm = city.trim().toLowerCase();
@@ -791,7 +807,7 @@ function ProfessionalJobsContent() {
       const jobComparablePrice =
         job.timingType === "HOURLY"
           ? job.hourlyRate
-          : (job.budgetMin ?? job.budgetMax);
+          : (job.budgetMax ?? job.budgetMin);
       const matchesBudget =
         budgetCap === null ||
         !Number.isFinite(budgetCap) ||
@@ -1835,7 +1851,17 @@ function ProfessionalJobsContent() {
                     <select
                       value={state}
                       onChange={(event) => {
-                        setState(event.target.value);
+                        const nextState = event.target.value;
+                        setState(nextState);
+                        if (
+                          nextState &&
+                          city.trim() &&
+                          !getCitiesByState(nextState).some(
+                            (item) => item.toLowerCase() === city.trim().toLowerCase(),
+                          )
+                        ) {
+                          setCity("");
+                        }
                         if (nearMe) {
                           resetRadiusFilter();
                         }
@@ -1865,8 +1891,30 @@ function ProfessionalJobsContent() {
                     )}
                     value={city}
                     stateFilter={state}
+                    onStateDetect={(detected) => {
+                      setState(detected);
+                      setCurrentPage(1);
+                    }}
+                    extraCities={dynamicStateCities}
                     onChange={(nextCity) => {
                       setCity(nextCity);
+                      const trimmed = nextCity.trim().toLowerCase();
+                      if (!state && trimmed) {
+                        const matchedStates = Array.from(
+                          new Set(
+                            jobs
+                              .filter(
+                                (job) =>
+                                  job.locationDistrict?.trim().toLowerCase() === trimmed &&
+                                  job.locationState?.trim(),
+                              )
+                              .map((job) => job.locationState!.trim()),
+                          ),
+                        );
+                        if (matchedStates.length === 1) {
+                          setState(matchedStates[0]!);
+                        }
+                      }
                       if (nearMe) {
                         resetRadiusFilter();
                       }
@@ -2106,7 +2154,7 @@ function ProfessionalJobsContent() {
                     <Input
                       value={query}
                       onChange={(event) => setQuery(event.target.value)}
-                      placeholder="Try 'plumber', 'react developer', 'wedding photographer'"
+                      placeholder="Try 'electrician', 'plumber', 'AC repair', 'CCTV'"
                       className="pl-9"
                     />
                   </div>
@@ -2123,6 +2171,7 @@ function ProfessionalJobsContent() {
                         <option>Budget: Low to High</option>
                         <option>Budget: High to Low</option>
                       </select>
+                      <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                     </div>
                     <Button
                       variant="outline"
@@ -2327,14 +2376,14 @@ function ProfessionalJobsContent() {
                           key={job.id}
                           onClick={() => router.push(`/professional/job/${job.jobToken ?? job.id}`)}
                           className={`group flex h-full cursor-pointer flex-col justify-between rounded-2xl border bg-card p-5 shadow-xs transition-all hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md ${
-                            selectedJobId === job.id
+                            showMap && selectedJobId === job.id
                               ? "border-primary ring-1 ring-primary/20"
                               : "border-border/75"
                           }`}
                         >
                           <div>
-                            <div className="flex items-center justify-between gap-2">
-                              <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="flex min-h-[3.125rem] min-w-0 flex-wrap content-start items-center gap-1.5">
                                 <span className="truncate rounded-md bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
                                   {mainCategory}
                                 </span>
@@ -2372,7 +2421,7 @@ function ProfessionalJobsContent() {
                               </button>
                             </div>
 
-                            <h3 className="mt-3 line-clamp-2 font-display text-base font-semibold leading-snug text-foreground group-hover:text-primary transition-colors">
+                            <h3 className="mt-3 line-clamp-2 min-h-[2.75rem] font-display text-base font-semibold leading-snug text-foreground group-hover:text-primary transition-colors">
                               {capitalizeWords(job.title)}
                             </h3>
 
@@ -2381,12 +2430,22 @@ function ProfessionalJobsContent() {
                                 <MapPin className="h-3.5 w-3.5 shrink-0" />
                                 {job.workMode === "REMOTE"
                                   ? "Remote"
-                                  : capitalizeWords(
-                                      job.locationAddress ||
-                                        [job.locationDistrict, job.locationState]
-                                          .filter(Boolean)
-                                          .join(", "),
-                                    ) || "Location flexible"}
+                                  : (() => {
+                                      const inferred =
+                                        !job.locationDistrict && !job.locationState
+                                          ? inferLocationFromAddress(job.locationAddress)
+                                          : null;
+                                      const cityState = [
+                                        job.locationDistrict?.trim() || inferred?.district || "",
+                                        job.locationState?.trim() || inferred?.state || "",
+                                      ]
+                                        .filter(Boolean)
+                                        .join(", ");
+                                      return (
+                                        capitalizeWords(cityState || job.locationAddress) ||
+                                        "Location flexible"
+                                      );
+                                    })()}
                               </span>
                               {job.distanceKm !== null && (
                                 <>
@@ -2633,41 +2692,5 @@ export default function ProfessionalMyJobs() {
     <Suspense fallback={null}>
       <ProfessionalJobsContent />
     </Suspense>
-  );
-}
-
-function FilterSection({
-  title,
-  active = false,
-  children,
-  defaultOpen = true,
-}: {
-  title: string;
-  active?: boolean;
-  children: React.ReactNode;
-  defaultOpen?: boolean;
-}) {
-  const [open, setOpen] = useState(defaultOpen);
-  return (
-    <div className="border-t border-border/80 py-4 first:border-t-0 first:pt-0">
-      <button
-        type="button"
-        onClick={() => setOpen((prev) => !prev)}
-        className="flex w-full items-center justify-between text-left"
-      >
-        <span className="flex items-center gap-2">
-          <h3 className="text-xs font-semibold text-foreground/80">{title}</h3>
-          {active && (
-            <span className="h-1.5 w-1.5 rounded-full bg-primary" aria-label="Active filter" />
-          )}
-        </span>
-        {open ? (
-          <ChevronUp className="h-3.5 w-3.5 text-muted-foreground" />
-        ) : (
-          <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" />
-        )}
-      </button>
-      {open && <div className="mt-2.5 space-y-2">{children}</div>}
-    </div>
   );
 }

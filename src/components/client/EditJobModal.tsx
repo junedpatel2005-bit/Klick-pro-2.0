@@ -19,6 +19,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { AddressMapPicker } from "@/components/AddressMapPicker";
+import { CityAutocompleteInput } from "@/components/CityAutocompleteInput";
 import { JobDocumentsUploader } from "@/components/client/JobDocumentsUploader";
 import { ServiceTypeDropdown } from "@/components/ServiceTypeDropdown";
 import { Button } from "@/components/ui/button";
@@ -1186,10 +1187,13 @@ export function EditJobModal({
                         </select>
                       </ModalField>
                       <ModalField label="City">
-                        <Input
+                        <CityAutocompleteInput
                           value={form.locationDistrict}
-                          onChange={(event) => update("locationDistrict", event.target.value)}
+                          stateFilter={form.locationState}
+                          onStateDetect={(detected) => update("locationState", detected)}
+                          onChange={(city) => update("locationDistrict", city)}
                           placeholder="City"
+                          className="h-10 rounded-md text-sm"
                         />
                       </ModalField>
                     </div>

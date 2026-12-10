@@ -6,7 +6,6 @@ import { useEffect, useState } from "react";
 import {
   BarChart3,
   Bell,
-  BookOpen,
   Briefcase,
   BriefcaseBusiness,
   ChevronRight,
@@ -85,7 +84,6 @@ const linkGroups = [
       { href: "/admin/cms", label: "Webpage editor", icon: FileText },
       { href: "/admin/legal", label: "Terms & Privacy", icon: ShieldCheck },
       { href: "/admin/settings", label: "Platform settings", icon: Sliders },
-      { href: "/admin/api-docs", label: "API Docs (Swagger)", icon: BookOpen },
       { href: "/admin/notifications", label: "Notifications", icon: Bell, badge: "notifications" },
       { href: "/admin/messages", label: "Messages", icon: MessageSquare, badge: "messages" },
     ],

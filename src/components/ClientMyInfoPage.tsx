@@ -53,7 +53,8 @@ import type { ClientAccountSummaryResponse } from "@/lib/types/client-account";
 import { toast } from "sonner";
 import { PhoneVerification } from "@/components/PhoneVerification";
 import { AddressMapPicker } from "@/components/AddressMapPicker";
-import { getAllStates, inferLocationFromAddress } from "@/lib/india-locations";
+import { CityAutocompleteInput } from "@/components/CityAutocompleteInput";
+import { getAllStates, getCitiesByState, inferLocationFromAddress } from "@/lib/india-locations";
 import { LinkedAccountsCard } from "@/components/LinkedAccountsCard";
 import { capitalizeFirst, capitalizeWords } from "@/lib/utils";
 
@@ -817,7 +818,19 @@ export function ClientMyInfoPage({ data }: { data: ClientAccountSummaryResponse 
                         <select
                           id="primaryState"
                           value={draftState}
-                          onChange={(e) => setDraftState(e.target.value)}
+                          onChange={(e) => {
+                            const nextState = e.target.value;
+                            setDraftState(nextState);
+                            if (
+                              nextState &&
+                              draftCity.trim() &&
+                              !getCitiesByState(nextState).some(
+                                (item) => item.toLowerCase() === draftCity.trim().toLowerCase(),
+                              )
+                            ) {
+                              setDraftCity("");
+                            }
+                          }}
                           className="h-10 w-full rounded-lg border border-input bg-background px-3 text-sm shadow-xs outline-none transition focus:border-ring focus:ring-1 focus:ring-ring"
                         >
                           <option value="">Select state...</option>
@@ -832,11 +845,14 @@ export function ClientMyInfoPage({ data }: { data: ClientAccountSummaryResponse 
                         <Label htmlFor="primaryCity" className="text-xs font-semibold">
                           City / District
                         </Label>
-                        <Input
+                        <CityAutocompleteInput
                           id="primaryCity"
                           value={draftCity}
-                          onChange={(e) => setDraftCity(e.target.value)}
+                          stateFilter={draftState}
+                          onStateDetect={setDraftState}
+                          onChange={setDraftCity}
                           placeholder="Auto-detected from map"
+                          className="h-10 rounded-md text-sm"
                         />
                       </div>
                     </div>
@@ -1064,7 +1080,19 @@ export function ClientMyInfoPage({ data }: { data: ClientAccountSummaryResponse 
                         <select
                           id="locState"
                           value={locState}
-                          onChange={(e) => setLocState(e.target.value)}
+                          onChange={(e) => {
+                            const nextState = e.target.value;
+                            setLocState(nextState);
+                            if (
+                              nextState &&
+                              locCity.trim() &&
+                              !getCitiesByState(nextState).some(
+                                (item) => item.toLowerCase() === locCity.trim().toLowerCase(),
+                              )
+                            ) {
+                              setLocCity("");
+                            }
+                          }}
                           className="h-10 w-full rounded-lg border border-input bg-background px-3 text-sm shadow-xs outline-none transition focus:border-ring focus:ring-1 focus:ring-ring"
                         >
                           <option value="">Select state...</option>
@@ -1079,11 +1107,14 @@ export function ClientMyInfoPage({ data }: { data: ClientAccountSummaryResponse 
                         <Label htmlFor="locCity" className="text-xs font-semibold">
                           City / District
                         </Label>
-                        <Input
+                        <CityAutocompleteInput
                           id="locCity"
                           value={locCity}
-                          onChange={(e) => setLocCity(e.target.value)}
+                          stateFilter={locState}
+                          onStateDetect={setLocState}
+                          onChange={setLocCity}
                           placeholder="Auto-detected from map"
+                          className="h-10 rounded-md text-sm"
                         />
                       </div>
                     </div>

@@ -38,7 +38,8 @@ import type {
   MarketingItem,
 } from "@/lib/marketing-cms-shared";
 import type { MarketplaceCategory } from "@/lib/types/marketplace";
-import { getAllStates } from "@/lib/india-locations";
+import { CityAutocompleteInput } from "@/components/CityAutocompleteInput";
+import { getAllStates, getCitiesByState } from "@/lib/india-locations";
 import { capitalizeFirst, capitalizeWords } from "@/lib/utils";
 
 type ServiceJob = {
@@ -396,7 +397,17 @@ function ServicesJobsSection({ cmsMode }: { cmsMode: boolean }) {
                   <select
                     value={state}
                     onChange={(event) => {
-                      setState(event.target.value);
+                      const nextState = event.target.value;
+                      setState(nextState);
+                      if (
+                        nextState &&
+                        location.trim() &&
+                        !getCitiesByState(nextState).some(
+                          (item) => item.toLowerCase() === location.trim().toLowerCase(),
+                        )
+                      ) {
+                        setLocation("");
+                      }
                     }}
                     className="h-10 w-full rounded-lg border border-input bg-background px-3 text-sm"
                   >
@@ -591,11 +602,13 @@ function ServicesJobsSection({ cmsMode }: { cmsMode: boolean }) {
                   <p className="mb-3 text-xs font-medium uppercase tracking-[0.2em] text-muted-foreground">
                     City
                   </p>
-                  <input
+                  <CityAutocompleteInput
                     value={location}
-                    onChange={(event) => setLocation(event.target.value)}
+                    stateFilter={state}
+                    onStateDetect={setState}
+                    onChange={setLocation}
                     placeholder="e.g. Mumbai, Delhi, Bengaluru, Surat"
-                    className="h-10 w-full rounded-lg border border-input bg-background px-3 text-sm"
+                    className="h-10 w-full rounded-lg text-sm"
                   />
                 </div>
               </div>

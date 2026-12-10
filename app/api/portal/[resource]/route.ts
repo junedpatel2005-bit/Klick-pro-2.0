@@ -898,7 +898,7 @@ export async function GET(
           take: 20,
           include: {
             milestones: {
-              orderBy: { createdAt: "asc" },
+              orderBy: [{ createdAt: "asc" }, { id: "asc" }],
               include: { payment: { select: { status: true } } },
             },
             request: { select: { bidAmount: true } },

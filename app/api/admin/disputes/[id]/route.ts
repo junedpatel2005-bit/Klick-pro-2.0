@@ -785,7 +785,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     tracking
       ? db.projectMilestone.findMany({
           where: { trackingId: tracking.id },
-          orderBy: { createdAt: "asc" },
+          orderBy: [{ createdAt: "asc" }, { id: "asc" }],
           select: {
             id: true,
             title: true,

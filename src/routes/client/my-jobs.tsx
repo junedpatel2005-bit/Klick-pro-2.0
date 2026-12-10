@@ -50,6 +50,7 @@ type Job = {
   updatedAt: string;
   createdAt: string;
   jobDate: string | null;
+  deadline: string | null;
   agreedAmount?: number | null;
   attachments?: Array<{ id: number }>;
   milestoneStats?: {
@@ -59,12 +60,13 @@ type Job = {
   } | null;
 };
 
-type Filter = "ALL" | Job["status"] | "SCHEDULED";
+type Filter = "ALL" | Job["status"] | "SCHEDULED" | "EXPIRED";
 
 const filters: { value: Filter; label: string }[] = [
   { value: "ALL", label: "All projects" },
   { value: "OPEN", label: "Open" },
   { value: "SCHEDULED", label: "Scheduled jobs" },
+  { value: "EXPIRED", label: "Expired" },
   { value: "RUNNING", label: "In progress" },
   { value: "DRAFT", label: "Drafts" },
   { value: "COMPLETED", label: "Completed" },
@@ -75,10 +77,18 @@ function jobStatus(job: Job) {
   return job.status;
 }
 
+function isExpired(job: Job) {
+  if (job.status !== "OPEN" || job.projectId || !job.deadline) return false;
+  const startOfTodayUtc = new Date();
+  startOfTodayUtc.setUTCHours(0, 0, 0, 0);
+  return new Date(job.deadline).getTime() < startOfTodayUtc.getTime();
+}
+
 function isScheduled(job: Job) {
   return (
     job.status === "OPEN" &&
     !job.projectId &&
+    !isExpired(job) &&
     job.jobDate != null &&
     new Date(job.jobDate).getTime() > Date.now()
   );
@@ -121,7 +131,7 @@ export default function MyJobs() {
   const router = useRouter();
   const [jobs, setJobs] = useState<Job[]>([]);
   const [status, setStatus] = usePersistedTab<Filter>(
-    ["ALL", "OPEN", "SCHEDULED", "RUNNING", "DRAFT", "COMPLETED", "CLOSED"] as const,
+    ["ALL", "OPEN", "SCHEDULED", "EXPIRED", "RUNNING", "DRAFT", "COMPLETED", "CLOSED"] as const,
     "ALL",
   );
   const [message, setMessage] = useState("");
@@ -208,7 +218,7 @@ export default function MyJobs() {
   const summary = useMemo(
     () => ({
       total: jobs.length,
-      open: jobs.filter((job) => jobStatus(job) === "OPEN" && !isScheduled(job)).length,
+      open: jobs.filter((job) => jobStatus(job) === "OPEN" && !isScheduled(job) && !isExpired(job)).length,
       scheduled: jobs.filter(isScheduled).length,
       running: jobs.filter((job) => jobStatus(job) === "RUNNING").length,
       drafts: jobs.filter((job) => jobStatus(job) === "DRAFT").length,
@@ -224,9 +234,13 @@ export default function MyJobs() {
         ? jobs
         : status === "SCHEDULED"
           ? jobs.filter(isScheduled)
-          : jobs.filter(
-              (job) => jobStatus(job) === status && (status !== "OPEN" || !isScheduled(job)),
-            );
+          : status === "EXPIRED"
+            ? jobs.filter(isExpired)
+            : jobs.filter(
+                (job) =>
+                  jobStatus(job) === status &&
+                  (status !== "OPEN" || (!isScheduled(job) && !isExpired(job))),
+              );
     const filtered = q
       ? statusFiltered.filter((job) =>
           [job.title, job.category, job.locationAddress, job.locationDistrict, job.locationState]
@@ -478,6 +492,8 @@ export default function MyJobs() {
           ) : (
             paginatedJobs.map((job) => {
               const currentStatus = jobStatus(job);
+              const expired = isExpired(job);
+              const scheduled = isScheduled(job);
               const isDraft = currentStatus === "DRAFT";
               const canEdit = isDraft || (currentStatus === "OPEN" && !job.projectId);
               const href = job.projectId
@@ -488,7 +504,7 @@ export default function MyJobs() {
                   key={job.id}
                   onClick={() => (isDraft ? setEditingJobId(job.id) : router.push(href))}
                   className={`group cursor-pointer rounded-2xl border bg-card p-5 shadow-soft transition-all duration-200 hover:border-primary/25 hover:shadow-card sm:p-6 ${
-                    job.proposalCount > 0 && currentStatus === "OPEN"
+                    job.proposalCount > 0 && currentStatus === "OPEN" && !expired
                       ? "border-primary/30 shadow-[0_0_0_1px_rgba(59,130,246,0.12)]"
                       : "border-border"
                   }`}
@@ -504,11 +520,17 @@ export default function MyJobs() {
                             {capitalizeWords(job.title ?? `Untitled Job`)}
                           </h3>
                           <span
-                            className={`rounded-full border px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide ${isScheduled(job) ? "border-violet-200 bg-violet-50 text-violet-700" : statusStyle(currentStatus)}`}
+                            className={`rounded-full border px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide ${
+                              expired
+                                ? "border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-300"
+                                : scheduled
+                                  ? "border-violet-200 bg-violet-50 text-violet-700"
+                                  : statusStyle(currentStatus)
+                            }`}
                           >
-                            {isScheduled(job) ? "Scheduled" : readableStatus(currentStatus)}
+                            {expired ? "Expired" : scheduled ? "Scheduled" : readableStatus(currentStatus)}
                           </span>
-                          {currentStatus === "OPEN" && job.proposalCount > 0 && (
+                          {currentStatus === "OPEN" && !expired && job.proposalCount > 0 && (
                             <span className="animate-pulse rounded-full bg-primary/10 px-2 py-1 text-[11px] font-semibold text-primary ring-1 ring-primary/20">
                               {job.proposalCount}{" "}
                               {job.proposalCount === 1 ? "proposal" : "proposals"}
@@ -529,6 +551,21 @@ export default function MyJobs() {
                               year: "numeric",
                             })}
                           </span>
+                          {job.deadline && (
+                            <span
+                              className={`inline-flex items-center gap-1.5 ${
+                                expired ? "font-medium text-rose-600 dark:text-rose-400" : ""
+                              }`}
+                            >
+                              <CalendarDays className="h-3.5 w-3.5" />
+                              {expired ? "Expired" : "Deadline"}{" "}
+                              {new Date(job.deadline).toLocaleDateString(undefined, {
+                                month: "short",
+                                day: "numeric",
+                                year: "numeric",
+                              })}
+                            </span>
+                          )}
                           {(job.attachments?.length ?? 0) > 0 && (
                             <span className="inline-flex items-center gap-1 rounded-full border border-border/80 bg-muted/40 px-2 py-0.5 text-xs font-medium text-foreground/85">
                               <Paperclip className="h-3 w-3 text-primary" />

@@ -8,6 +8,7 @@ import pg from "pg";
 import { Server } from "socket.io";
 import { SOCKET_SESSION_QUERY } from "./src/lib/socket-session-sql.mjs";
 import { getBackendDashboardHtml } from "./backend/dashboard.mjs";
+import { getBackendApiDocsHtml, getSwaggerUiAsset } from "./backend/api-docs.mjs";
 
 const { Pool } = pg;
 
@@ -147,6 +148,61 @@ const httpServer = createServer(async (request, response) => {
       } catch (dashErr) {
         console.error("[Backend Dashboard Error]", dashErr);
       }
+    }
+
+    if (
+      pathname === "/api-docs" ||
+      pathname === "/api-docs/" ||
+      pathname === "/api-docs/swagger-ui.css" ||
+      pathname === "/api-docs/swagger-ui-bundle.js"
+    ) {
+      const apiDocsEnabled = dev || process.env.ENABLE_API_DOCS === "true";
+      const authorized = apiDocsEnabled && (dev || (await isAdminSessionRequest(request)));
+      if (!authorized) {
+        response.writeHead(404, {
+          "Content-Type": "text/plain; charset=utf-8",
+          "X-Robots-Tag": "noindex, nofollow",
+          ...securityHeaders,
+        });
+        if (request.method !== "HEAD") response.end("Not Found");
+        else response.end();
+        return;
+      }
+
+      if (pathname === "/api-docs/swagger-ui.css" || pathname === "/api-docs/swagger-ui-bundle.js") {
+        try {
+          const assetKey = pathname.endsWith(".css") ? "css" : "js";
+          const asset = await getSwaggerUiAsset(assetKey);
+          if (!asset) {
+            response.writeHead(404, { "Content-Type": "text/plain; charset=utf-8", ...securityHeaders });
+            response.end("Not Found");
+            return;
+          }
+          response.writeHead(200, {
+            "Content-Type": asset.contentType,
+            "X-Robots-Tag": "noindex, nofollow",
+            ...securityHeaders,
+          });
+          response.end(request.method === "HEAD" ? undefined : asset.body);
+          return;
+        } catch (assetErr) {
+          console.error("[Backend API Docs Asset Error]", assetErr);
+          response.writeHead(500, { "Content-Type": "text/plain; charset=utf-8", ...securityHeaders });
+          response.end("Failed to load Swagger UI asset");
+          return;
+        }
+      }
+
+      const html = getBackendApiDocsHtml();
+      response.writeHead(200, {
+        "Content-Type": "text/html; charset=utf-8",
+        "X-Robots-Tag": "noindex, nofollow",
+        "Content-Security-Policy":
+          "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-ancestors 'self'",
+        ...securityHeaders,
+      });
+      response.end(request.method === "HEAD" ? undefined : html);
+      return;
     }
 
     const isApiOrAsset =

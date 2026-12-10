@@ -116,7 +116,7 @@ export async function GET(
       },
       job: { include: { attachments: { orderBy: { createdAt: "asc" } } } },
       request: true,
-      milestones: { orderBy: { createdAt: "asc" }, include: { payment: true } },
+      milestones: { orderBy: [{ createdAt: "asc" }, { id: "asc" }], include: { payment: true } },
       timelineEvents: { orderBy: { createdAt: "asc" } },
       workUploads: { orderBy: { createdAt: "asc" } },
       payments: { orderBy: { createdAt: "asc" } },

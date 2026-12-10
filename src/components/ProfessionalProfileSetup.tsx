@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { CityAutocompleteInput } from "@/components/CityAutocompleteInput";
 import { getAllStates, getDistrictsByState } from "@/lib/india-locations";
 import type { MarketplaceCategory } from "@/lib/types/marketplace";
 import { capitalizeFirst, capitalizeWords, cn } from "@/lib/utils";
@@ -702,10 +703,12 @@ export function ProfessionalProfileSetup() {
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="professional-city">City</Label>
-              <Input
+              <CityAutocompleteInput
                 id="professional-city"
                 value={district}
-                onChange={(event) => setDistrict(event.target.value)}
+                stateFilter={state}
+                onStateDetect={setState}
+                onChange={setDistrict}
                 placeholder="City or district"
                 required
                 className="h-10"

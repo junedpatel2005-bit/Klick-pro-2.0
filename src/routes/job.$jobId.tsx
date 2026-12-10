@@ -1107,7 +1107,14 @@ export default function JobDetails({
   const effectiveProjectRef = job.projectToken ?? effectiveProjectId;
   const jobDateFormatted = formatDate(job.jobDate);
   const deadlineFormatted = formatDate(job.deadline);
-  const isDeadlinePassed = job.deadline ? new Date(job.deadline) < new Date() : false;
+  const isDeadlinePassed = (() => {
+    if (!job.deadline) return false;
+    const startOfTodayUtc = new Date();
+    startOfTodayUtc.setUTCHours(0, 0, 0, 0);
+    return new Date(job.deadline).getTime() < startOfTodayUtc.getTime();
+  })();
+  const isExpiredOpenJob = job.status === "OPEN" && !effectiveProjectId && isDeadlinePassed;
+  const displayJobStatus = isExpiredOpenJob ? "EXPIRED" : job.status;
 
   const clientReviewCount = job.client?.reviewsList?.length ?? job.client?.reviewCount ?? 0;
   const openSubmitProposalModal = () => {
@@ -1189,26 +1196,26 @@ export default function JobDetails({
                       {formatReadableLabel(job.categorySegment)}
                     </span>
                   )}
-                  {job.status && (
+                  {displayJobStatus && (
                     <span
                       className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-semibold ${
-                        job.status === "OPEN"
+                        displayJobStatus === "OPEN"
                           ? "border-emerald-400/30 bg-emerald-400/15 text-emerald-200"
-                          : job.status === "CLOSED"
+                          : displayJobStatus === "CLOSED" || displayJobStatus === "EXPIRED"
                             ? "border-rose-400/30 bg-rose-400/15 text-rose-200"
                             : "border-white/15 bg-white/10 text-white/85"
                       }`}
                     >
                       <span
                         className={`h-1.5 w-1.5 rounded-full ${
-                          job.status === "OPEN"
+                          displayJobStatus === "OPEN"
                             ? "bg-emerald-400"
-                            : job.status === "CLOSED"
+                            : displayJobStatus === "CLOSED" || displayJobStatus === "EXPIRED"
                               ? "bg-rose-400"
                               : "bg-white/60"
                         }`}
                       />
-                      {formatReadableLabel(job.status)}
+                      {formatReadableLabel(displayJobStatus)}
                     </span>
                   )}
                   <span className="rounded-full border border-white/15 bg-white/10 px-2.5 py-0.5 text-white/85">
@@ -1418,30 +1425,133 @@ export default function JobDetails({
             />
 
             {/* Project Location */}
-            {(job.locationAddress || (job.locationLat !== null && job.locationLng !== null)) && (
-              <section className="rounded-2xl border border-border/80 bg-card p-6 shadow-xs">
-                <div className="flex items-center justify-between gap-2">
-                  <div>
-                    <h2 className="font-display text-base font-bold tracking-tight text-foreground">
-                      Project Location
-                    </h2>
-                    <p className="mt-0.5 text-xs text-muted-foreground">
-                      {capitalizeWords(job.locationAddress || job.location || "Approximate area")}
-                    </p>
-                  </div>
-                </div>
-                <iframe
-                  title={`Map for ${job.title}`}
-                  className="mt-3 h-[260px] w-full rounded-xl border border-border/80"
-                  loading="lazy"
-                  src={
-                    job.locationLat !== null && job.locationLng !== null
-                      ? `https://www.google.com/maps?q=${job.locationLat},${job.locationLng}&z=15&output=embed`
-                      : `https://www.google.com/maps?q=${encodeURIComponent(job.locationAddress ?? job.location ?? "")}&output=embed`
+            {(job.locationAddress ||
+              job.locationDistrict ||
+              job.locationState ||
+              job.location ||
+              (job.locationLat !== null && job.locationLng !== null)) &&
+              (() => {
+                const cityState = [job.locationDistrict, job.locationState]
+                  .map((part) => part?.trim() ?? "")
+                  .filter(Boolean)
+                  .map((part) => capitalizeWords(part))
+                  .join(", ");
+                const manualAddress = job.locationAddress?.trim()
+                  ? capitalizeWords(job.locationAddress.trim())
+                  : "";
+                const areaLabel = job.location?.trim() ? capitalizeWords(job.location.trim()) : "";
+                const hasDistinctArea =
+                  Boolean(areaLabel) &&
+                  areaLabel.toLowerCase() !== cityState.toLowerCase() &&
+                  areaLabel.toLowerCase() !== manualAddress.toLowerCase();
+                const fullWithCityState = (() => {
+                  const parts: string[] = [];
+                  if (manualAddress) parts.push(manualAddress);
+                  if (
+                    cityState &&
+                    (!manualAddress ||
+                      !manualAddress.toLowerCase().includes(cityState.toLowerCase()))
+                  ) {
+                    parts.push(cityState);
                   }
-                />
-              </section>
-            )}
+                  if (parts.length > 0) return parts.join(", ");
+                  return areaLabel || "Approximate area";
+                })();
+                const mapQuery =
+                  job.locationLat !== null && job.locationLng !== null
+                    ? `${job.locationLat},${job.locationLng}`
+                    : fullWithCityState;
+
+                return (
+                  <section className="rounded-2xl border border-border/80 bg-card p-6 shadow-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/60 pb-4">
+                      <div className="flex min-w-0 items-center gap-3">
+                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                          <MapPin className="h-4 w-4" />
+                        </div>
+                        <div className="min-w-0">
+                          <h2 className="font-display text-base font-bold tracking-tight text-foreground">
+                            Project Location
+                          </h2>
+                          <p className="mt-0.5 truncate text-xs text-muted-foreground">
+                            {fullWithCityState}
+                          </p>
+                        </div>
+                      </div>
+
+                      {mapQuery && (
+                        <Button asChild variant="outline" size="sm" className="h-8 gap-1.5 text-xs">
+                          <a
+                            href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(mapQuery)}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                          >
+                            <ExternalLink className="h-3.5 w-3.5 text-muted-foreground" />
+                            Open in Maps
+                          </a>
+                        </Button>
+                      )}
+                    </div>
+
+                    {((job.locationLat !== null && job.locationLng !== null) ||
+                      manualAddress ||
+                      cityState ||
+                      areaLabel) && (
+                      <div className="mt-4 overflow-hidden rounded-xl border border-border/80 bg-muted/20">
+                        <iframe
+                          title={`Map for ${job.title}`}
+                          className="h-[260px] w-full border-0"
+                          loading="lazy"
+                          src={
+                            job.locationLat !== null && job.locationLng !== null
+                              ? `https://www.google.com/maps?q=${job.locationLat},${job.locationLng}&z=15&output=embed`
+                              : `https://www.google.com/maps?q=${encodeURIComponent(mapQuery)}&output=embed`
+                          }
+                        />
+                      </div>
+                    )}
+
+                    {(cityState || manualAddress || hasDistinctArea) && (
+                      <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                        {cityState && (
+                          <div className="rounded-xl border border-border/70 bg-muted/20 px-4 py-3">
+                            <p className="text-[11px] font-medium text-muted-foreground">
+                              City &amp; State
+                            </p>
+                            <p className="mt-1 text-sm font-semibold text-foreground">
+                              {cityState}
+                            </p>
+                          </div>
+                        )}
+                        {manualAddress && (
+                          <div
+                            className={`rounded-xl border border-border/70 bg-muted/20 px-4 py-3 ${
+                              !cityState ? "sm:col-span-2" : ""
+                            }`}
+                          >
+                            <p className="text-[11px] font-medium text-muted-foreground">
+                              Address
+                            </p>
+                            <p className="mt-1 text-sm font-medium text-foreground">
+                              {manualAddress}
+                            </p>
+                          </div>
+                        )}
+                        {hasDistinctArea && (
+                          <div className="rounded-xl border border-border/70 bg-muted/20 px-4 py-3 sm:col-span-2">
+                            <p className="text-[11px] font-medium text-muted-foreground">
+                              Area / Landmark
+                            </p>
+                            <p className="mt-1 text-sm font-medium text-foreground">
+                              {areaLabel}
+                            </p>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </section>
+                );
+              })()}
 
             {/* Client History & Reviews from Professionals */}
             {job.client && (
@@ -2473,8 +2583,12 @@ export default function JobDetails({
                 )}
                 <div className="flex items-center justify-between gap-3">
                   <dt className="text-xs text-muted-foreground">Status</dt>
-                  <dd className="font-medium text-foreground">
-                    {formatReadableLabel(job.status)}
+                  <dd
+                    className={`font-medium ${
+                      isExpiredOpenJob ? "text-destructive" : "text-foreground"
+                    }`}
+                  >
+                    {formatReadableLabel(displayJobStatus)}
                   </dd>
                 </div>
               </dl>
@@ -2493,11 +2607,11 @@ export default function JobDetails({
                   <Button
                     size="default"
                     className="mt-4 w-full font-semibold"
-                    disabled={job.status !== "OPEN"}
+                    disabled={job.status !== "OPEN" || isExpiredOpenJob}
                     onClick={openSubmitProposalModal}
                   >
                     <Send className="mr-1.5 h-4 w-4" />
-                    Submit Proposal
+                    {isExpiredOpenJob ? "Deadline Expired" : "Submit Proposal"}
                   </Button>
                 </div>
               ) : null

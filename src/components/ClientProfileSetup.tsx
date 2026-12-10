@@ -14,6 +14,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { CityAutocompleteInput } from "@/components/CityAutocompleteInput";
 import { getAllStates, getDistrictsByState } from "@/lib/india-locations";
 import { capitalizeWords } from "@/lib/utils";
 import { invalidateCurrentUser } from "@/lib/current-user";
@@ -405,10 +406,12 @@ export function ClientProfileSetup() {
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="district">City / District</Label>
-              <Input
+              <CityAutocompleteInput
                 id="district"
                 value={district}
-                onChange={(event) => setDistrict(event.target.value)}
+                stateFilter={state}
+                onStateDetect={setState}
+                onChange={setDistrict}
                 placeholder="City or district"
                 className="h-10"
               />

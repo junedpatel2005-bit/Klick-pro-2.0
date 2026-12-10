@@ -397,7 +397,7 @@ export async function POST(request: NextRequest) {
         );
       const firstMilestone = await db.projectMilestone.findFirst({
         where: { trackingId: project.id, status: "UPCOMING" },
-        orderBy: { createdAt: "asc" },
+        orderBy: [{ createdAt: "asc" }, { id: "asc" }],
         select: { id: true, title: true },
       });
       if (firstMilestone) {
