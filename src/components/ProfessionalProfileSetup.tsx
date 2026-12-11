@@ -113,9 +113,9 @@ export function ProfessionalProfileSetup() {
       document.cookie = "klick_skip_setup=1; path=/; max-age=31536000; SameSite=Lax";
       await fetch("/api/auth/skip-setup", { method: "POST" }).catch(() => null);
       toast.success("Setup skipped. You will not be redirected here on login");
-      router.push(isEdit ? "/professional-profile" : "/professional-home");
+      router.replace(isEdit ? "/professional-profile" : "/professional-home");
     } catch {
-      router.push(isEdit ? "/professional-profile" : "/professional-home");
+      router.replace(isEdit ? "/professional-profile" : "/professional-home");
     } finally {
       setSkippingSetup(false);
     }
@@ -474,6 +474,7 @@ export function ProfessionalProfileSetup() {
           : "Add the core details clients review before inviting or hiring you."
       }
       backHref={isEdit ? "/professional-profile" : "/professional/dashboard"}
+      preferBackHref={!isEdit}
       skippingSetup={skippingSetup}
       onSkipSetup={handleDontShowAgain}
       showSetupReminder={showSetupReminder}

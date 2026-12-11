@@ -8,7 +8,7 @@ import { GoogleMark } from "@/components/GoogleMark";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { CheckCircle2, Loader2 } from "lucide-react";
+import { CheckCircle2, Eye, EyeOff, Loader2 } from "lucide-react";
 import { FullPageLogoLoader } from "@/components/FullPageLogoLoader";
 import { LegalConsentDialog, LegalDocumentDialog } from "@/components/LegalDocumentDialog";
 import { PasswordRequirements } from "@/components/PasswordRequirements";
@@ -675,16 +675,21 @@ function Field({
           onBlur={onBlur}
           aria-invalid={Boolean(error)}
           aria-describedby={error ? `${name}-error` : undefined}
-          className={`h-11 ${trailingAction ? "pr-16" : ""} ${error ? "border-destructive placeholder:text-destructive focus-visible:ring-destructive" : ""}`}
+          className={`h-11 ${trailingAction ? "pr-11" : ""} ${error ? "border-destructive placeholder:text-destructive focus-visible:ring-destructive" : ""}`}
         />
         {trailingAction && (
           <button
             type="button"
             onClick={trailingAction.onClick}
-            className="absolute right-2 top-1/2 -translate-y-1/2 text-xs font-medium text-primary transition-all duration-200 hover:scale-105 hover:underline active:scale-95"
+            disabled={disabled}
+            className="absolute inset-y-0 right-0 flex items-center pr-3.5 text-muted-foreground transition-colors hover:text-foreground disabled:opacity-50"
             aria-label={trailingAction.label}
           >
-            {trailingAction.label.startsWith("Show") ? "Show" : "Hide"}
+            {trailingAction.label.startsWith("Hide") ? (
+              <EyeOff className="h-4 w-4" />
+            ) : (
+              <Eye className="h-4 w-4" />
+            )}
           </button>
         )}
       </div>

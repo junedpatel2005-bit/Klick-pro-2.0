@@ -64,9 +64,9 @@ export function ClientProfileSetup() {
       document.cookie = "klick_skip_setup=1; path=/; max-age=31536000; SameSite=Lax";
       await fetch("/api/auth/skip-setup", { method: "POST" }).catch(() => null);
       toast.success("Setup skipped. You will not be redirected here on login");
-      router.push("/dashboard");
+      router.replace("/dashboard");
     } catch {
-      router.push("/dashboard");
+      router.replace("/dashboard");
     } finally {
       setSkippingSetup(false);
     }
@@ -290,6 +290,7 @@ export function ClientProfileSetup() {
           : "Add your name, verify your phone, and set a primary address so local professionals can reach you."
       }
       backHref="/dashboard"
+      preferBackHref={!isEdit}
       skippingSetup={skippingSetup}
       onSkipSetup={handleDontShowAgain}
       showSetupReminder={showSetupReminder}

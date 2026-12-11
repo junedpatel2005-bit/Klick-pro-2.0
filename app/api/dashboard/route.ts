@@ -26,6 +26,8 @@ export async function GET(request: NextRequest) {
             avatarUrl: true,
             averageRating: true,
             phoneVerifiedAt: true,
+            address: true,
+            clientProfiles: { select: { address: true } },
           },
         }),
         db.clientJob.findMany({
@@ -90,7 +92,16 @@ export async function GET(request: NextRequest) {
       status: runningJobIds.has(job.id) ? "RUNNING" : job.status,
     }));
     return NextResponse.json({
-      user,
+      user: {
+        firstName: user.firstName,
+        lastName: user.lastName,
+        avatarUrl: user.avatarUrl,
+        averageRating: user.averageRating,
+        phoneVerifiedAt: user.phoneVerifiedAt,
+        hasClientProfile: Boolean(
+          user.clientProfiles?.address?.trim() || user.address?.trim(),
+        ),
+      },
       walletBalance: wallet?.balance ?? 0,
       jobs: jobsWithStatus.slice(0, 4),
       projectSummary: {

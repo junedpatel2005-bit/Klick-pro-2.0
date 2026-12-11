@@ -151,9 +151,6 @@ export function JobDocumentsUploader({
             Optional
           </span>
         </label>
-        <span className="text-xs text-muted-foreground tabular-nums">
-          {attachments.length}/{MAX_FILES} files · Skip if not needed
-        </span>
       </div>
 
       <div

@@ -16,7 +16,8 @@ export const metadata: Metadata = {
 };
 
 export default async function ProfessionalHomePage() {
-  const token = (await cookies()).get(sessionCookie)?.value;
+  const cookieStore = await cookies();
+  const token = cookieStore.get(sessionCookie)?.value;
   if (!token) redirect("/login");
 
   let session;
@@ -31,6 +32,7 @@ export default async function ProfessionalHomePage() {
     where: { id: session.userId },
     select: {
       emailVerifiedAt: true,
+      lastLoginAt: true,
       professionalCategory: true,
       professionalLatitude: true,
       professionalLongitude: true,
@@ -38,10 +40,13 @@ export default async function ProfessionalHomePage() {
   });
 
   if (!user?.emailVerifiedAt) redirect("/verify");
+  const skipSetup = cookieStore.get("klick_skip_setup")?.value === "1";
   if (
-    !user.professionalCategory ||
-    user.professionalLatitude === null ||
-    user.professionalLongitude === null
+    !skipSetup &&
+    !user.lastLoginAt &&
+    (!user.professionalCategory ||
+      user.professionalLatitude === null ||
+      user.professionalLongitude === null)
   ) {
     redirect("/professional/setup?profileSetup=1");
   }

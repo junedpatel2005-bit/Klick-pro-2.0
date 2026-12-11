@@ -20,14 +20,13 @@ import {
   Trash2,
 } from "lucide-react";
 import { AddressMapPicker } from "@/components/AddressMapPicker";
-import { CityAutocompleteInput } from "@/components/CityAutocompleteInput";
 import { JobDocumentsUploader } from "@/components/client/JobDocumentsUploader";
 import { PageActionLoading } from "@/components/PageActionLoading";
 import { ServiceTypeDropdown } from "@/components/ServiceTypeDropdown";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { MarketplaceCategory } from "@/lib/types/marketplace";
-import { getAllStates, inferLocationFromAddress, matchIndiaLocation } from "@/lib/india-locations";
+import { inferLocationFromAddress, matchIndiaLocation } from "@/lib/india-locations";
 import { capitalizeFirst, capitalizeWords } from "@/lib/utils";
 import {
   HOURS_PER_WORK_DAY,
@@ -1562,30 +1561,21 @@ export default function PostJob() {
                 </div>
                 <div className="grid gap-4 sm:grid-cols-2">
                   <Field label="State">
-                    <select
+                    <Input
                       value={form.locationState}
-                      onChange={(event) => {
-                        update("locationState", event.target.value);
-                        update("locationDistrict", "");
-                      }}
-                      className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"
-                    >
-                      <option value="">Select state</option>
-                      {getAllStates().map((item) => (
-                        <option key={item} value={item}>
-                          {item}
-                        </option>
-                      ))}
-                    </select>
+                      readOnly
+                      disabled
+                      placeholder="State will be auto-selected from map"
+                      className="h-10 rounded-md bg-muted/40 text-sm"
+                    />
                   </Field>
                   <Field label="City">
-                    <CityAutocompleteInput
+                    <Input
                       value={form.locationDistrict}
-                      stateFilter={form.locationState}
-                      onStateDetect={(detected) => update("locationState", detected)}
-                      onChange={(city) => update("locationDistrict", city)}
-                      placeholder="City will be detected from the address"
-                      className="h-10 rounded-md text-sm"
+                      readOnly
+                      disabled
+                      placeholder="City will be auto-selected from map"
+                      className="h-10 rounded-md bg-muted/40 text-sm"
                     />
                   </Field>
                 </div>
@@ -1603,101 +1593,167 @@ export default function PostJob() {
           </div>
         )}
         {step === 5 && (
-          <div className="space-y-5">
-            <h2 className="text-lg font-bold tracking-tight text-foreground">Review your job</h2>
-            <Review label="Title" value={capitalizeWords(form.title) || "Not set"} onEdit={() => setStep(0)} />
-            <Review
-              label="Service Type"
-              value={segment ? (segmentOptions.find((s) => s[0] === segment)?.[1] || capitalizeWords(segment)) : "Not set"}
-              onEdit={() => setStep(0)}
-            />
-            <Review label="Category" value={form.category ? capitalizeWords(form.category) : "Not set"} onEdit={() => setStep(0)} />
-            <Review
-              label="Description"
-              value={capitalizeFirst(form.description) || "Not set"}
-              onEdit={() => setStep(0)}
-            />
-            <Review
-              label="Documents & media"
-              value={
-                form.attachments.length > 0
-                  ? form.attachments.map((att) => att.fileName).join("\n")
-                  : "None attached"
+          <div className="space-y-3.5">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-lg font-bold tracking-tight text-foreground">Review your job</h2>
+              <span className="text-xs text-muted-foreground">Verify details before posting</span>
+            </div>
+
+            <ReviewSection title="Scope & attachments" onEdit={() => setStep(0)}>
+              <div className="grid gap-x-6 gap-y-2.5 sm:grid-cols-2">
+                <ReviewField
+                  label="Title"
+                  value={capitalizeWords(form.title) || "Not set"}
+                  className="sm:col-span-2"
+                />
+                <ReviewField
+                  label="Service type"
+                  value={
+                    segment
+                      ? segmentOptions.find((s) => s[0] === segment)?.[1] || capitalizeWords(segment)
+                      : "Not set"
+                  }
+                />
+                <ReviewField
+                  label="Category"
+                  value={form.category ? capitalizeWords(form.category) : "Not set"}
+                />
+                <ReviewField
+                  label="Description"
+                  value={capitalizeFirst(form.description) || "Not set"}
+                  className="sm:col-span-2 line-clamp-3"
+                />
+                {form.attachments.length > 0 ? (
+                  <div className="sm:col-span-2">
+                    <dt className="text-xs text-muted-foreground">
+                      Documents &amp; media ({form.attachments.length})
+                    </dt>
+                    <dd className="mt-1 flex flex-wrap gap-1.5">
+                      {form.attachments.map((att, idx) => (
+                        <span
+                          key={`${att.fileName}-${idx}`}
+                          className="inline-flex max-w-[220px] truncate rounded-md border bg-muted/40 px-2 py-0.5 text-xs font-medium text-foreground"
+                          title={att.fileName}
+                        >
+                          {att.fileName}
+                        </span>
+                      ))}
+                    </dd>
+                  </div>
+                ) : null}
+              </div>
+            </ReviewSection>
+
+            <ReviewSection title="Budget & schedule" onEdit={() => setStep(1)}>
+              <div className="grid gap-x-6 gap-y-2.5 sm:grid-cols-3">
+                <ReviewField
+                  label="Budget"
+                  value={
+                    form.timingType === "HOURLY"
+                      ? `${money(form.hourlyRate === "" ? null : Number(form.hourlyRate))}/hr × ${form.totalJobHours || "0"}h = ${money(hourlyProjectTotal)}`
+                      : `${money(form.budgetMin === "" ? null : Number(form.budgetMin))} – ${money(form.budgetMax === "" ? null : Number(form.budgetMax))}`
+                  }
+                  className="sm:col-span-2"
+                />
+                <ReviewField
+                  label="Payment"
+                  value={form.paymentMethod === "OFFLINE" ? "Offline payment" : "Wallet payment"}
+                />
+                <ReviewField
+                  label="Urgency"
+                  value={{ HIGH: "Urgent", MEDIUM: "Soon", LOW: "Flexible" }[form.urgency]}
+                />
+                <ReviewField
+                  label="Posting date"
+                  value={postingTiming === "TODAY" ? "Today" : form.jobDate || "Not set"}
+                />
+                <ReviewField
+                  label="End date"
+                  value={
+                    form.deadline
+                      ? form.timingType === "HOURLY" &&
+                        Number(form.totalJobHours) > 0 &&
+                        calculatedDays > 0
+                        ? `${form.deadline} (${calculatedDays} ${calculatedDays === 1 ? "day" : "days"})`
+                        : form.deadline
+                      : "Not set"
+                  }
+                />
+              </div>
+            </ReviewSection>
+
+            <ReviewSection title="Milestones" onEdit={() => setStep(2)}>
+              {form.milestones.length > 0 ? (
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {form.milestones.map((m, idx) => {
+                    const milestonePercent = Number(m.percentage) || 0;
+                    const budgetTotal =
+                      form.timingType === "HOURLY" ? hourlyProjectTotal : Number(form.budgetMax);
+                    const amountText = budgetTotal
+                      ? ` • ₹${Math.round((budgetTotal * milestonePercent) / 100).toLocaleString("en-IN")}`
+                      : "";
+                    const validityLabel = m.validityDays ? `${m.validityDays}d validity` : "Instant";
+                    return (
+                      <div
+                        key={`${m.title}-${idx}`}
+                        className="rounded-lg border border-border/70 bg-muted/25 px-3 py-2 text-xs"
+                      >
+                        <div className="flex items-center justify-between gap-2 font-semibold text-foreground">
+                          <span className="truncate">
+                            {idx + 1}. {capitalizeWords(m.title)}
+                          </span>
+                          <span className="shrink-0 text-primary">
+                            {m.percentage}%{amountText}
+                          </span>
+                        </div>
+                        <p className="mt-0.5 text-[11px] text-muted-foreground">
+                          {validityLabel}
+                          {m.description ? ` — ${capitalizeFirst(m.description)}` : ""}
+                        </p>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <p className="text-sm font-medium text-foreground">
+                  Default: 100% on Project Completion
+                </p>
+              )}
+            </ReviewSection>
+
+            <ReviewSection
+              title="Work mode & location"
+              actions={
+                <div className="flex items-center gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setStep(3)}
+                    className="text-xs font-semibold text-primary hover:underline cursor-pointer"
+                  >
+                    Edit type
+                  </button>
+                  {form.workMode !== "REMOTE" && (
+                    <button
+                      type="button"
+                      onClick={() => setStep(4)}
+                      className="text-xs font-semibold text-primary hover:underline cursor-pointer"
+                    >
+                      Edit location
+                    </button>
+                  )}
+                </div>
               }
-              onEdit={() => setStep(0)}
-            />
-            <Review
-              label="Budget"
-              value={
-                form.timingType === "HOURLY"
-                  ? `${money(form.hourlyRate === "" ? null : Number(form.hourlyRate))} / hour × ${form.totalJobHours || "0"} hours = ${money(hourlyProjectTotal)}`
-                  : `${money(form.budgetMin === "" ? null : Number(form.budgetMin))} – ${money(form.budgetMax === "" ? null : Number(form.budgetMax))}`
-              }
-              onEdit={() => setStep(1)}
-            />
-            <Review
-              label="Payment method"
-              value={form.paymentMethod === "OFFLINE" ? "Offline payment" : "Wallet payment"}
-              onEdit={() => setStep(1)}
-            />
-            <Review
-              label="Urgency"
-              value={{ HIGH: "Urgent", MEDIUM: "Soon", LOW: "Flexible" }[form.urgency]}
-              onEdit={() => setStep(1)}
-            />
-            <Review
-              label="Project end date"
-              value={
-                form.deadline
-                  ? form.timingType === "HOURLY" &&
-                    Number(form.totalJobHours) > 0 &&
-                    calculatedDays > 0
-                    ? `${form.deadline} (${calculatedDays} ${calculatedDays === 1 ? "day" : "days"} at ${workPaceHours}h/day)`
-                    : form.deadline
-                  : "Not set"
-              }
-              onEdit={() => setStep(1)}
-            />
-            <Review
-              label="Posting date"
-              value={postingTiming === "TODAY" ? "Today" : form.jobDate || "Not set"}
-              onEdit={() => setStep(1)}
-            />
-            <Review
-              label="Milestones"
-              value={
-                form.milestones.length > 0
-                  ? form.milestones
-                      .map((m, idx) => {
-                        const milestonePercent = Number(m.percentage) || 0;
-                        const validityLabel = m.validityDays ? ` • ${m.validityDays}d validity` : " • Instant";
-                        return `${idx + 1}. ${capitalizeWords(m.title)} (${m.percentage}%${
-                          (
-                            form.timingType === "HOURLY"
-                              ? hourlyProjectTotal
-                              : Number(form.budgetMax)
-                          )
-                            ? ` • ₹${Math.round(((form.timingType === "HOURLY" ? hourlyProjectTotal : Number(form.budgetMax))! * milestonePercent) / 100).toLocaleString("en-IN")}`
-                            : ""
-                        }${validityLabel})${m.description ? `\n   ${capitalizeFirst(m.description)}` : ""}`;
-                      })
-                      .join("\n")
-                  : "Default: 100% on Project Completion"
-              }
-              onEdit={() => setStep(2)}
-            />
-            <Review
-              label="Job type"
-              value={{ ON_SITE: "On-site", REMOTE: "Remote", BOTH: "Hybrid" }[form.workMode]}
-              onEdit={() => setStep(3)}
-            />
-            {form.workMode !== "REMOTE" && (
-              <Review
-                label="Location"
-                value={formatJobLocationSummary(form)}
-                onEdit={() => setStep(4)}
-              />
-            )}
+            >
+              <div className="grid gap-x-6 gap-y-2.5 sm:grid-cols-2">
+                <ReviewField
+                  label="Job type"
+                  value={{ ON_SITE: "On-site", REMOTE: "Remote", BOTH: "Hybrid" }[form.workMode]}
+                />
+                {form.workMode !== "REMOTE" && (
+                  <ReviewField label="Location" value={formatJobLocationSummary(form)} />
+                )}
+              </div>
+            </ReviewSection>
           </div>
         )}
         {message && (
@@ -1919,22 +1975,52 @@ function Mode({
     </button>
   );
 }
-function Review({ label, value, onEdit }: { label: string; value: string; onEdit?: () => void }) {
+function ReviewSection({
+  title,
+  onEdit,
+  actions,
+  children,
+}: {
+  title: string;
+  onEdit?: () => void;
+  actions?: React.ReactNode;
+  children: React.ReactNode;
+}) {
   return (
-    <div className="flex items-start justify-between gap-3 border-b pb-3">
-      <div>
-        <dt className="text-sm text-muted-foreground">{label}</dt>
-        <dd className="mt-1 whitespace-pre-wrap font-medium">{value}</dd>
+    <div className="rounded-xl border border-border/80 bg-muted/15 p-3.5 sm:p-4">
+      <div className="mb-2.5 flex items-center justify-between gap-2 border-b border-border/60 pb-2">
+        <h3 className="text-xs font-semibold text-muted-foreground">{title}</h3>
+        {actions ??
+          (onEdit ? (
+            <button
+              type="button"
+              onClick={onEdit}
+              className="text-xs font-semibold text-primary hover:underline cursor-pointer"
+            >
+              Edit
+            </button>
+          ) : null)}
       </div>
-      {onEdit && (
-        <button
-          type="button"
-          onClick={onEdit}
-          className="shrink-0 text-sm font-medium text-primary hover:underline"
-        >
-          Edit
-        </button>
-      )}
+      {children}
+    </div>
+  );
+}
+
+function ReviewField({
+  label,
+  value,
+  className = "",
+}: {
+  label: string;
+  value: string;
+  className?: string;
+}) {
+  return (
+    <div className={`min-w-0 ${className}`.trim()}>
+      <dt className="text-xs text-muted-foreground">{label}</dt>
+      <dd className="mt-0.5 whitespace-pre-wrap text-sm font-medium text-foreground break-words">
+        {value}
+      </dd>
     </div>
   );
 }

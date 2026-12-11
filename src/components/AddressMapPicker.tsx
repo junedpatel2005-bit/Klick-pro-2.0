@@ -13,7 +13,7 @@ const GoogleMapView = dynamic(() => import("@/components/GoogleAddressMap"), {
   loading: () => <div className="h-64 animate-pulse rounded-lg bg-muted" />,
 });
 
-type Result = {
+type GeocodeResult = {
   address: string;
   lat: number;
   lon: number;
@@ -21,6 +21,57 @@ type Result = {
   city?: string | null;
   district?: string | null;
 };
+
+type SearchOption = {
+  key: string;
+  placeId?: string;
+  address: string;
+  mainText: string;
+  secondaryText?: string;
+  lat?: number;
+  lon?: number;
+  state?: string | null;
+  city?: string | null;
+  district?: string | null;
+};
+
+type GeocodeResponse = {
+  results?: GeocodeResult[];
+  suggestions?: Array<{
+    placeId: string;
+    address: string;
+    mainText?: string;
+    secondaryText?: string;
+  }>;
+  error?: string;
+};
+
+function mapResponseToOptions(data: GeocodeResponse): SearchOption[] {
+  if (Array.isArray(data.suggestions) && data.suggestions.length > 0) {
+    return data.suggestions
+      .filter((item) => Boolean(item.placeId && item.address))
+      .map((item) => ({
+        key: item.placeId,
+        placeId: item.placeId,
+        address: item.address,
+        mainText: item.mainText || item.address,
+        secondaryText: item.secondaryText || "",
+      }));
+  }
+
+  return (data.results ?? [])
+    .filter((item) => Number.isFinite(item.lat) && Number.isFinite(item.lon))
+    .map((item) => ({
+      key: `${item.lat}-${item.lon}-${item.address}`,
+      address: item.address,
+      mainText: item.address,
+      lat: item.lat,
+      lon: item.lon,
+      state: item.state,
+      city: item.city,
+      district: item.district,
+    }));
+}
 
 export function AddressMapPicker({
   id,
@@ -51,7 +102,7 @@ export function AddressMapPicker({
   onManualAddressChange?: (value: string) => void;
   suppressSearchValue?: string;
 }) {
-  const [results, setResults] = useState<Result[]>([]);
+  const [results, setResults] = useState<SearchOption[]>([]);
   const [point, setPoint] = useState<[number, number]>(
     coordinates && Number.isFinite(coordinates[0]) && Number.isFinite(coordinates[1])
       ? coordinates
@@ -68,26 +119,21 @@ export function AddressMapPicker({
 
   // Track the address that was selected by user or resolved from pin to prevent unwanted dropdowns
   const lastSelectedAddressRef = useRef<string>(value);
-  const autoHideTimerRef = useRef<NodeJS.Timeout | null>(null);
+  const searchContainerRef = useRef<HTMLDivElement | null>(null);
   const hasCenteredFromInitialValueRef = useRef(false);
 
-  const clearAutoHideTimer = useCallback(() => {
-    if (autoHideTimerRef.current) {
-      clearTimeout(autoHideTimerRef.current);
-      autoHideTimerRef.current = null;
-    }
-  }, []);
-
-  const startAutoHideTimer = useCallback(() => {
-    clearAutoHideTimer();
-    autoHideTimerRef.current = setTimeout(() => {
-      setShowDropdown(false);
-    }, 3500);
-  }, [clearAutoHideTimer]);
-
   useEffect(() => {
-    return () => clearAutoHideTimer();
-  }, [clearAutoHideTimer]);
+    function handleClickOutside(event: MouseEvent) {
+      if (
+        searchContainerRef.current &&
+        !searchContainerRef.current.contains(event.target as Node)
+      ) {
+        setShowDropdown(false);
+      }
+    }
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
 
   useEffect(() => {
     if (coordinates && Number.isFinite(coordinates[0]) && Number.isFinite(coordinates[1])) {
@@ -113,7 +159,7 @@ export function AddressMapPicker({
       signal: controller.signal,
     })
       .then((res) => (res.ok ? res.json() : null))
-      .then((d: { results?: Result[] } | null) => {
+      .then((d: { results?: GeocodeResult[] } | null) => {
         const first = d?.results?.[0];
         if (first && Number.isFinite(first.lat) && Number.isFinite(first.lon)) {
           setPoint([first.lat, first.lon]);
@@ -130,7 +176,6 @@ export function AddressMapPicker({
       lastSelectedAddressRef.current = value;
       setResults([]);
       setShowDropdown(false);
-      clearAutoHideTimer();
       setSearching(false);
       return;
     }
@@ -138,7 +183,6 @@ export function AddressMapPicker({
     if (value.trim().length < 3) {
       setResults([]);
       setShowDropdown(false);
-      clearAutoHideTimer();
       setSearching(false);
       setSearched(false);
       setSearchStatus("");
@@ -150,20 +194,13 @@ export function AddressMapPicker({
       const controller = new AbortController();
       const timeout = setTimeout(() => controller.abort(), 10000);
       try {
-        const r = await fetch(`/api/geocode?q=${encodeURIComponent(value)}`, {
+        const r = await fetch(`/api/geocode?q=${encodeURIComponent(value)}&autocomplete=1`, {
           signal: controller.signal,
         });
-        const d = (await r.json()) as { results?: Result[]; error?: string };
-        const valid = (d.results ?? []).filter(
-          (item) => Number.isFinite(item.lat) && Number.isFinite(item.lon),
-        );
+        const d = (await r.json()) as GeocodeResponse;
+        const valid = mapResponseToOptions(d);
         setResults(valid);
-        if (valid.length > 0) {
-          setShowDropdown(true);
-          startAutoHideTimer();
-        } else {
-          setShowDropdown(false);
-        }
+        setShowDropdown(valid.length > 0);
         setSearchStatus(d.error ?? "");
       } catch (error) {
         setResults([]);
@@ -178,12 +215,12 @@ export function AddressMapPicker({
         setSearching(false);
         setSearched(true);
       }
-    }, 500);
+    }, 350);
     return () => clearTimeout(t);
-  }, [value, suppressSearchValue, startAutoHideTimer, clearAutoHideTimer]);
+  }, [value, suppressSearchValue]);
 
-  const handleSelectLocation = useCallback(
-    (item: Result) => {
+  const applyResolvedLocation = useCallback(
+    (item: GeocodeResult) => {
       lastSelectedAddressRef.current = item.address;
       onChange(item.address);
       if (onManualAddressChange) onManualAddressChange(item.address);
@@ -194,11 +231,49 @@ export function AddressMapPicker({
       onLocationChange?.(matched.state, item.city || item.district || matched.district);
       setResults([]);
       setShowDropdown(false);
-      clearAutoHideTimer();
       setSearched(false);
       setSearchStatus("");
+      setPinStatus("");
     },
-    [onChange, onManualAddressChange, onCoordinatesChange, onLocationChange, clearAutoHideTimer],
+    [onChange, onManualAddressChange, onCoordinatesChange, onLocationChange],
+  );
+
+  const handleSelectLocation = useCallback(
+    async (item: SearchOption) => {
+      if (item.lat !== undefined && item.lon !== undefined) {
+        applyResolvedLocation({
+          address: item.address,
+          lat: item.lat,
+          lon: item.lon,
+          state: item.state,
+          city: item.city,
+          district: item.district,
+        });
+        return;
+      }
+
+      if (!item.placeId) return;
+      lastSelectedAddressRef.current = item.address;
+      onChange(item.address);
+      setShowDropdown(false);
+      setPinStatus("Locating selected area…");
+      try {
+        const res = await fetch(`/api/geocode?placeId=${encodeURIComponent(item.placeId)}`);
+        const data = (await res.json()) as GeocodeResponse;
+        const resolved = data.results?.[0];
+        if (resolved && Number.isFinite(resolved.lat) && Number.isFinite(resolved.lon)) {
+          applyResolvedLocation({
+            ...resolved,
+            address: resolved.address || item.address,
+          });
+        } else {
+          setPinStatus(data.error ?? "Could not pinpoint that location. Try dragging the pin.");
+        }
+      } catch {
+        setPinStatus("Could not pinpoint that location. Try dragging the pin.");
+      }
+    },
+    [applyResolvedLocation, onChange],
   );
 
   const handleInputFocusOrClick = useCallback(async () => {
@@ -207,26 +282,22 @@ export function AddressMapPicker({
     }
     if (results.length > 0) {
       setShowDropdown(true);
-      startAutoHideTimer();
       return;
     }
     if (value.trim().length >= 3) {
       try {
-        const r = await fetch(`/api/geocode?q=${encodeURIComponent(value)}`);
-        const d = (await r.json()) as { results?: Result[] };
-        const valid = (d.results ?? []).filter(
-          (item) => Number.isFinite(item.lat) && Number.isFinite(item.lon),
-        );
+        const r = await fetch(`/api/geocode?q=${encodeURIComponent(value)}&autocomplete=1`);
+        const d = (await r.json()) as GeocodeResponse;
+        const valid = mapResponseToOptions(d);
         if (valid.length > 0) {
           setResults(valid);
           setShowDropdown(true);
-          startAutoHideTimer();
         }
       } catch {
         // Ignored
       }
     }
-  }, [results.length, value, suppressSearchValue, startAutoHideTimer]);
+  }, [results.length, value, suppressSearchValue]);
 
   async function resolve(lat: number, lon: number) {
     setPoint([lat, lon]);
@@ -235,20 +306,9 @@ export function AddressMapPicker({
     setPinStatus("Finding address…");
     try {
       const r = await fetch(`/api/geocode?lat=${lat}&lon=${lon}`);
-      const d = (await r.json()) as { results?: Result[]; error?: string };
+      const d = (await r.json()) as { results?: GeocodeResult[]; error?: string };
       if (d.results?.[0]) {
-        lastSelectedAddressRef.current = d.results[0].address;
-        onChange(d.results[0].address);
-        if (onManualAddressChange) onManualAddressChange(d.results[0].address);
-        const matched = matchIndiaLocation(d.results[0].state, d.results[0].district);
-        onLocationChange?.(
-          matched.state,
-          d.results[0].city || d.results[0].district || matched.district,
-        );
-        setResults([]);
-        setShowDropdown(false);
-        clearAutoHideTimer();
-        setPinStatus("");
+        applyResolvedLocation(d.results[0]);
       } else {
         setPinStatus(d.error ?? "Address not found for that point.");
       }
@@ -256,6 +316,83 @@ export function AddressMapPicker({
       setPinStatus("Could not look up that location. You can still enter an address manually.");
     }
   }
+
+  const searchSection = (
+    <div ref={searchContainerRef} className="space-y-1.5">
+      <div className="space-y-1.5">
+        <Label htmlFor={id} className={mapFirst ? "text-xs font-semibold" : undefined}>
+          {mapFirst ? "Search location or area" : "Search or enter address"}
+        </Label>
+        <Input
+          id={id}
+          value={value}
+          onChange={(e) => {
+            if (
+              lastSelectedAddressRef.current &&
+              e.target.value !== lastSelectedAddressRef.current
+            ) {
+              lastSelectedAddressRef.current = "";
+            }
+            onChange(e.target.value);
+          }}
+          onClick={() => void handleInputFocusOrClick()}
+          onFocus={() => void handleInputFocusOrClick()}
+          onKeyDown={(e) => {
+            if (e.key !== "Enter" || !results[0]) return;
+            e.preventDefault();
+            void handleSelectLocation(results[0]);
+          }}
+          placeholder={
+            mapFirst
+              ? "Type area, landmark, or street to locate on map..."
+              : "Enter complete address: house no., street, area, city, state and PIN code"
+          }
+          maxLength={300}
+        />
+      </div>
+      {searching && (
+        <p className={mapFirst ? "text-xs text-muted-foreground" : "text-sm text-muted-foreground"}>
+          Searching…
+        </p>
+      )}
+      {!searching && showDropdown && results.length > 0 && (
+        <ul
+          className={`${mapFirst ? "max-h-56" : "max-h-72"} overflow-y-auto rounded-lg border bg-card shadow-md animate-in fade-in-50 duration-150`}
+        >
+          {results.map((item) => (
+            <li key={item.key}>
+              <button
+                type="button"
+                className={`flex w-full items-start gap-2 px-3 ${mapFirst ? "py-2 text-xs" : "py-2.5 text-sm"} text-left transition-colors hover:bg-muted cursor-pointer`}
+                onClick={() => void handleSelectLocation(item)}
+              >
+                <MapPin
+                  className={`mt-0.5 ${mapFirst ? "size-3.5" : "size-4"} shrink-0 text-primary`}
+                  aria-hidden="true"
+                />
+                <span className="min-w-0">
+                  <span className="block truncate font-medium">{item.mainText}</span>
+                  {item.secondaryText ? (
+                    <span className="block truncate text-muted-foreground">
+                      {item.secondaryText}
+                    </span>
+                  ) : null}
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {!searching && searched && results.length === 0 && (
+        <p className={mapFirst ? "text-xs text-muted-foreground" : "text-sm text-muted-foreground"}>
+          {searchStatus ||
+            (mapFirst
+              ? "No matches found. Drag the pin on the map or enter address manually."
+              : "No matches found. You can drop a pin on the map or enter the address manually.")}
+        </p>
+      )}
+    </div>
+  );
 
   if (mapFirst) {
     return (
@@ -293,62 +430,7 @@ export function AddressMapPicker({
         {pinStatus && <p className="text-xs text-amber-600 dark:text-amber-400">{pinStatus}</p>}
 
         {/* 2. Search address */}
-        <div className="space-y-1.5">
-          <Label htmlFor={id} className="text-xs font-semibold">
-            Search location or area
-          </Label>
-          <Input
-            id={id}
-            value={value}
-            onChange={(e) => {
-              if (
-                lastSelectedAddressRef.current &&
-                e.target.value !== lastSelectedAddressRef.current
-              ) {
-                lastSelectedAddressRef.current = "";
-              }
-              onChange(e.target.value);
-            }}
-            onClick={handleInputFocusOrClick}
-            onFocus={handleInputFocusOrClick}
-            onKeyDown={(e) => {
-              if (e.key !== "Enter" || !results[0]) return;
-              e.preventDefault();
-              handleSelectLocation(results[0]);
-            }}
-            placeholder="Type area, landmark, or street to locate on map..."
-            maxLength={300}
-          />
-        </div>
-        {searching && <p className="text-xs text-muted-foreground">Searching…</p>}
-        {!searching && showDropdown && results.length > 0 && (
-          <ul
-            onMouseEnter={clearAutoHideTimer}
-            onMouseLeave={startAutoHideTimer}
-            className="max-h-56 overflow-y-auto rounded-lg border bg-card shadow-md animate-in fade-in-50 duration-150"
-          >
-            {results.map((item) => (
-              <li key={`${item.lat}-${item.lon}`}>
-                <button
-                  type="button"
-                  className="flex w-full items-start gap-2 px-3 py-2 text-left text-xs transition-colors hover:bg-muted cursor-pointer"
-                  onClick={() => handleSelectLocation(item)}
-                >
-                  <MapPin className="mt-0.5 size-3.5 shrink-0 text-primary" aria-hidden="true" />
-                  <span className="min-w-0">
-                    <span className="block font-medium">Select this location</span>
-                    <span className="block truncate text-muted-foreground">{item.address}</span>
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        )}
-        {!searching && searched && results.length === 0 && (
-          <p className="text-xs text-muted-foreground">
-            {searchStatus || "No matches found. Drag the pin on the map or enter address manually."}
-          </p>
-        )}
+        {searchSection}
 
         {/* 3. Manual address input */}
         {showManualAddress && (
@@ -410,61 +492,7 @@ export function AddressMapPicker({
         </Button>
         {pinStatus && <span className="text-sm text-muted-foreground">{pinStatus}</span>}
       </div>
-      <div className="space-y-1.5">
-        <Label htmlFor={id}>Search or enter address</Label>
-        <Input
-          id={id}
-          value={value}
-          onChange={(e) => {
-            if (
-              lastSelectedAddressRef.current &&
-              e.target.value !== lastSelectedAddressRef.current
-            ) {
-              lastSelectedAddressRef.current = "";
-            }
-            onChange(e.target.value);
-          }}
-          onClick={handleInputFocusOrClick}
-          onFocus={handleInputFocusOrClick}
-          onKeyDown={(e) => {
-            if (e.key !== "Enter" || !results[0]) return;
-            e.preventDefault();
-            handleSelectLocation(results[0]);
-          }}
-          placeholder="Enter complete address: house no., street, area, city, state and PIN code"
-          maxLength={300}
-        />
-      </div>
-      {searching && <p className="text-sm text-muted-foreground">Searching…</p>}
-      {!searching && showDropdown && results.length > 0 && (
-        <ul
-          onMouseEnter={clearAutoHideTimer}
-          onMouseLeave={startAutoHideTimer}
-          className="max-h-72 overflow-y-auto rounded-lg border bg-card shadow-md animate-in fade-in-50 duration-150"
-        >
-          {results.map((item) => (
-            <li key={`${item.lat}-${item.lon}`}>
-              <button
-                type="button"
-                className="flex w-full items-start gap-2 px-3 py-2.5 text-left text-sm transition-colors hover:bg-muted cursor-pointer"
-                onClick={() => handleSelectLocation(item)}
-              >
-                <MapPin className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden="true" />
-                <span className="min-w-0">
-                  <span className="block font-medium">Select this location</span>
-                  <span className="block truncate text-muted-foreground">{item.address}</span>
-                </span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-      {!searching && searched && results.length === 0 && (
-        <p className="text-sm text-muted-foreground">
-          {searchStatus ||
-            "No matches found. You can drop a pin on the map or enter the address manually."}
-        </p>
-      )}
+      {searchSection}
       <p className="order-3 text-xs text-muted-foreground">Map data © Google</p>
     </div>
   );

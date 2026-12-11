@@ -18,6 +18,7 @@ export function SetupWorkspaceShell({
   title,
   subtitle,
   backHref,
+  preferBackHref = false,
   skippingSetup,
   onSkipSetup,
   showSetupReminder,
@@ -33,6 +34,7 @@ export function SetupWorkspaceShell({
   title: string;
   subtitle: string;
   backHref: string;
+  preferBackHref?: boolean;
   skippingSetup: boolean;
   onSkipSetup: () => void;
   showSetupReminder: boolean;
@@ -73,7 +75,13 @@ export function SetupWorkspaceShell({
             </button>
             <button
               type="button"
-              onClick={() => goBackSmart(router, backHref)}
+              onClick={() => {
+                if (preferBackHref) {
+                  router.push(backHref);
+                  return;
+                }
+                goBackSmart(router, backHref);
+              }}
               className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-border/80 bg-background px-3 text-xs font-medium text-foreground transition-colors hover:bg-muted sm:text-sm cursor-pointer"
             >
               <ArrowLeft className="h-4 w-4 text-muted-foreground" strokeWidth={1.75} />

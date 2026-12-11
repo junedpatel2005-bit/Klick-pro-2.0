@@ -752,6 +752,7 @@ export async function GET(
           firstName: true,
           lastName: true,
           avatarUrl: true,
+          phoneVerifiedAt: true,
           professionalCategory: true,
           professionalCity: true,
           averageRating: true,

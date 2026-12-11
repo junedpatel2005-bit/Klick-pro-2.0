@@ -6,6 +6,7 @@ import { usePersistedTab } from "@/lib/use-persisted-tab";
 import { fetchPortalNotifications } from "@/lib/notifications-client";
 import { Button } from "@/components/ui/button";
 import { DashboardSkeleton } from "@/components/LoadingSkeleton";
+import { DashboardReminderBanner } from "@/components/DashboardReminderBanner";
 import { capitalizeFirst, capitalizeWords, formatReadableLabel } from "@/lib/utils";
 import {
   Activity,
@@ -44,8 +45,11 @@ type DashboardData = {
     firstName: string;
     lastName: string;
     avatarUrl: string | null;
+    phoneVerifiedAt?: string | null;
     professionalCategory: string | null;
     professionalCity: string | null;
+    professionalLatitude?: number | null;
+    professionalLongitude?: number | null;
     averageRating: number;
     reviewCount: number;
     isVerified: boolean;
@@ -130,6 +134,8 @@ export default function ProfessionalDashboard() {
     ["proposals", "invites"] as const,
     "proposals",
   );
+  const [setupReminderDismissed, setSetupReminderDismissed] = useState(false);
+  const [phoneReminderDismissed, setPhoneReminderDismissed] = useState(false);
 
   const inFlightRef = useRef(false);
   const lastLoadedRef = useRef(0);
@@ -172,6 +178,16 @@ export default function ProfessionalDashboard() {
   }, []);
 
   useEffect(() => {
+    try {
+      setSetupReminderDismissed(
+        window.sessionStorage.getItem("klickpro-pro-setup-reminder-dismissed") === "1",
+      );
+      setPhoneReminderDismissed(
+        window.localStorage.getItem("servio-pro-phone-reminder-dismissed") === "1",
+      );
+    } catch {
+      // ignore storage access errors
+    }
     loadData();
   }, [loadData]);
 
@@ -230,9 +246,53 @@ export default function ProfessionalDashboard() {
   const availableBalance = wallet?.available ?? 0;
   const reservedBalance = wallet?.reserved ?? 0;
   const activeList = activeTab === "proposals" ? data.proposals : offers;
+  const isProfileSetupComplete = Boolean(
+    professional.professionalCategory &&
+      professional.professionalLatitude != null &&
+      professional.professionalLongitude != null,
+  );
 
   return (
     <div className="space-y-6">
+      {/* Profile Setup / Phone Reminder Notice */}
+      {!isProfileSetupComplete && !setupReminderDismissed ? (
+        <DashboardReminderBanner
+          title="Your profile setup is remaining"
+          description={
+            professional.phoneVerifiedAt
+              ? "Complete your service category and service area so clients can discover and hire you."
+              : "Complete your service category, service area, and phone verification so clients can discover and hire you."
+          }
+          actionHref="/professional/setup?from=dashboard"
+          actionLabel="Complete profile"
+          dismissLabel="Dismiss profile setup reminder"
+          onDismiss={() => {
+            try {
+              window.sessionStorage.setItem("klickpro-pro-setup-reminder-dismissed", "1");
+            } catch {
+              // ignore storage access errors
+            }
+            setSetupReminderDismissed(true);
+          }}
+        />
+      ) : !professional.phoneVerifiedAt && !phoneReminderDismissed ? (
+        <DashboardReminderBanner
+          title="Your phone number is not verified"
+          description="Verify your phone number from your profile to receive instant job invites and payout alerts."
+          actionHref="/professional/setup?from=dashboard"
+          actionLabel="Verify phone"
+          dismissLabel="Dismiss phone verification reminder"
+          onDismiss={() => {
+            try {
+              window.localStorage.setItem("servio-pro-phone-reminder-dismissed", "1");
+            } catch {
+              // ignore storage access errors
+            }
+            setPhoneReminderDismissed(true);
+          }}
+        />
+      ) : null}
+
       {/* Workspace Header */}
       <section className="rounded-2xl border border-border/80 bg-gradient-to-r from-slate-950 via-slate-900 to-indigo-950 p-6 text-white shadow-xs">
         <div className="flex flex-col gap-5 lg:flex-row lg:items-center lg:justify-between">

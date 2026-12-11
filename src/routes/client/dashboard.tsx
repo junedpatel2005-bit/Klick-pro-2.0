@@ -7,7 +7,6 @@ import { usePersistedTab } from "@/lib/use-persisted-tab";
 import { toast } from "sonner";
 import {
   Activity,
-  AlertCircle,
   ArrowRight,
   BellRing,
   Bookmark,
@@ -25,10 +24,10 @@ import {
   TrendingUp,
   UsersRound,
   Wallet,
-  X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DashboardSkeleton } from "@/components/LoadingSkeleton";
+import { DashboardReminderBanner } from "@/components/DashboardReminderBanner";
 import { capitalizeFirst, capitalizeWords } from "@/lib/utils";
 
 type DashboardData = {
@@ -38,6 +37,7 @@ type DashboardData = {
     avatarUrl?: string | null;
     averageRating: number;
     phoneVerifiedAt: string | null;
+    hasClientProfile?: boolean;
   };
   walletBalance?: number;
   spent: number;
@@ -132,6 +132,7 @@ export default function Dashboard() {
     "proposals",
   );
   const [phoneReminderDismissed, setPhoneReminderDismissed] = useState(false);
+  const [setupReminderDismissed, setSetupReminderDismissed] = useState(false);
   const inFlightRef = useRef(false);
   const lastLoadedRef = useRef(0);
 
@@ -185,6 +186,13 @@ export default function Dashboard() {
     setPhoneReminderDismissed(
       window.localStorage.getItem("servio-phone-reminder-dismissed") === "1",
     );
+    try {
+      setSetupReminderDismissed(
+        window.sessionStorage.getItem("klickpro-client-setup-reminder-dismissed") === "1",
+      );
+    } catch {
+      // ignore sessionStorage errors
+    }
     void loadDashboard();
   }, [loadDashboard]);
 
@@ -221,38 +229,40 @@ export default function Dashboard() {
 
   return (
     <div className="space-y-6">
-      {/* Phone Reminder Notice */}
-      {!data.user.phoneVerifiedAt && !phoneReminderDismissed && (
-        <section className="flex flex-col gap-3 rounded-2xl border border-amber-300/80 bg-amber-50/90 p-4 text-amber-950 dark:border-amber-500/30 dark:bg-amber-950/30 dark:text-amber-200 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-start gap-3">
-            <div className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-amber-500/20 text-amber-800 dark:text-amber-300">
-              <AlertCircle className="h-4 w-4" />
-            </div>
-            <div>
-              <p className="text-sm font-semibold">Your phone number is not verified</p>
-              <p className="mt-0.5 text-xs text-amber-800/80 dark:text-amber-300/80">
-                Verify your phone number from your profile to keep your account safe and receive instant job updates.
-              </p>
-            </div>
-          </div>
-          <div className="flex shrink-0 items-center gap-2">
-            <Button asChild size="sm" className="bg-amber-600 hover:bg-amber-700 text-white font-semibold">
-              <Link href="/client/setup?from=dashboard">Verify phone</Link>
-            </Button>
-            <button
-              type="button"
-              aria-label="Dismiss phone verification reminder"
-              onClick={() => {
-                window.localStorage.setItem("servio-phone-reminder-dismissed", "1");
-                setPhoneReminderDismissed(true);
-              }}
-              className="rounded-lg p-1.5 text-amber-800 hover:bg-amber-200 dark:text-amber-300 dark:hover:bg-amber-800/40"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          </div>
-        </section>
-      )}
+      {/* Profile Setup / Phone Reminder Notice */}
+      {!data.user.hasClientProfile && !setupReminderDismissed ? (
+        <DashboardReminderBanner
+          title="Your profile setup is remaining"
+          description={
+            data.user.phoneVerifiedAt
+              ? "Complete your client profile and primary address so local professionals can reach you."
+              : "Complete your client profile, verify your phone number, and add your primary address."
+          }
+          actionHref="/client/setup?from=dashboard"
+          actionLabel="Complete profile"
+          dismissLabel="Dismiss profile setup reminder"
+          onDismiss={() => {
+            try {
+              window.sessionStorage.setItem("klickpro-client-setup-reminder-dismissed", "1");
+            } catch {
+              // ignore sessionStorage errors
+            }
+            setSetupReminderDismissed(true);
+          }}
+        />
+      ) : !data.user.phoneVerifiedAt && !phoneReminderDismissed ? (
+        <DashboardReminderBanner
+          title="Your phone number is not verified"
+          description="Verify your phone number from your profile to keep your account safe and receive instant job updates."
+          actionHref="/client/setup?from=dashboard"
+          actionLabel="Verify phone"
+          dismissLabel="Dismiss phone verification reminder"
+          onDismiss={() => {
+            window.localStorage.setItem("servio-phone-reminder-dismissed", "1");
+            setPhoneReminderDismissed(true);
+          }}
+        />
+      ) : null}
 
       {/* Workspace Header */}
       <section className="rounded-2xl border border-border/80 bg-gradient-to-r from-slate-950 via-slate-900 to-indigo-950 p-6 text-white shadow-xs">

@@ -34,6 +34,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { capitalizeFirst, capitalizeWords } from "@/lib/utils";
+import { inferLocationFromAddress } from "@/lib/india-locations";
 import {
   defaultProfessionalHomeContent,
   type HomeContent,
@@ -47,12 +48,29 @@ type HomeJob = {
   category: string | null;
   description: string | null;
   locationAddress: string | null;
+  locationState?: string | null;
+  locationDistrict?: string | null;
+  workMode?: string | null;
   budgetMin: number | null;
   budgetMax: number | null;
   hourlyRate: number | null;
   timingType: "HOURLY" | string;
   clientName: string;
 };
+
+function formatJobCityState(
+  job: Pick<HomeJob, "workMode" | "locationDistrict" | "locationState" | "locationAddress">,
+): string {
+  if (job.workMode?.toUpperCase() === "REMOTE") return "Remote";
+  const directCity = job.locationDistrict?.trim() || "";
+  const directState = job.locationState?.trim() || "";
+  const inferred =
+    !directCity && !directState ? inferLocationFromAddress(job.locationAddress) : null;
+  const city = directCity || inferred?.district || "";
+  const state = directState || inferred?.state || "";
+  const formatted = [city, state].filter(Boolean).join(", ");
+  return formatted ? capitalizeWords(formatted) : "Location flexible";
+}
 
 const MASTER_CATEGORIES = [
   {
@@ -1017,7 +1035,7 @@ export default function ProfessionalHome({
                       </p>
                       <p className="mt-4 inline-flex items-center gap-1.5 text-xs text-slate-500">
                         <MapPin className="h-3.5 w-3.5 text-slate-400" />
-                        {capitalizeWords(job.locationAddress) || "Remote"}
+                        {formatJobCityState(job)}
                       </p>
                       <div className="mt-auto flex items-end justify-between border-t border-slate-100 pt-4">
                         <div>
@@ -1069,7 +1087,7 @@ export default function ProfessionalHome({
                       </p>
                       <p className="mt-4 inline-flex items-center gap-1.5 text-xs text-slate-500">
                         <MapPin className="h-3.5 w-3.5 text-slate-400" />
-                        {capitalizeWords(job.locationAddress) || "Remote"}
+                        {formatJobCityState(job)}
                       </p>
                       <div className="mt-auto flex items-end justify-between border-t border-slate-100 pt-4">
                         <div>

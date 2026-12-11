@@ -162,19 +162,21 @@ function getAuthRedirect(
   if (user.role === "ADMIN") return "/admin";
   if (!user.emailVerifiedAt) return "/verify";
 
+  const isInitialSetupWindow = !user.lastLoginAt && !skipSetupCookie;
+
   if (user.role === "PROFESSIONAL") {
     const hasProProfile =
       Boolean(user.professionalCategory) &&
       user.professionalLatitude !== null &&
       user.professionalLongitude !== null;
-    if (skipSetupCookie || hasProProfile) {
+    if (!isInitialSetupWindow || hasProProfile) {
       return "/professional-home";
     }
     return "/professional/setup?profileSetup=1";
   }
 
-  // Client role: open setup until a client profile exists or setup is explicitly skipped
-  if (skipSetupCookie || hasClientProfile) {
+  // Client role: open setup on registration / first login until profile exists or setup is skipped
+  if (!isInitialSetupWindow || hasClientProfile) {
     return "/dashboard";
   }
   return "/client/setup?profileSetup=1";
@@ -504,11 +506,14 @@ export async function GET(
       const response = NextResponse.redirect(new URL(safeRedirect, appOrigin));
       response.cookies.set(
         sessionCookie,
-        await createSession({
-          userId: user.id,
-          role: user.role,
-          emailVerifiedAt: user.emailVerifiedAt,
-        }),
+        await createSession(
+          {
+            userId: user.id,
+            role: user.role,
+            emailVerifiedAt: user.emailVerifiedAt,
+          },
+          { updateLastLogin: !createdAccount },
+        ),
         sessionOptions,
       );
       response.cookies.set("servio_google_oauth", "", { httpOnly: true, path: "/", maxAge: 0 });
