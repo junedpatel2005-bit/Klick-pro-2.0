@@ -11,7 +11,7 @@ import {
 } from "@/lib/reports/pdf/JobDossierDocument";
 import { pdfResponse, renderReportPdf } from "@/lib/reports/pdf/render";
 import { resolveRouteEntityId } from "@/lib/secure-link";
-import { formatProjectPdfFilename } from "@/lib/utils";
+import { capitalizeFirst, capitalizeWords, formatProjectPdfFilename } from "@/lib/utils";
 
 export const runtime = "nodejs";
 
@@ -116,7 +116,7 @@ export async function GET(
   const hasSubmittedProposal = job.projectRequests.some((r) => r.professionalId === session.userId);
   const canViewContractDetails = isOwner || isAdmin || isAssignedPro;
 
-  if (!canViewContractDetails && (!hasSubmittedProposal || Boolean(trackingProject))) {
+  if (!canViewContractDetails && !hasSubmittedProposal) {
     return NextResponse.json(
       { error: "Access denied to export this job record." },
       { status: 403 },
@@ -141,9 +141,11 @@ export async function GET(
     if (review) {
       reviewsData = {
         clientRating: review.rating ? String(review.rating) : undefined,
-        clientComment: review.comment || undefined,
+        clientComment: review.comment ? capitalizeFirst(review.comment) : undefined,
         proRating: review.professionalRating ? String(review.professionalRating) : undefined,
-        proComment: review.professionalComment || undefined,
+        proComment: review.professionalComment
+          ? capitalizeFirst(review.professionalComment)
+          : undefined,
       };
     }
   }
@@ -155,12 +157,12 @@ export async function GET(
   });
 
   const proposals: DossierProposal[] = visibleRequests.map((r) => ({
-    proName: `${r.professional.firstName} ${r.professional.lastName}`.trim(),
+    proName: capitalizeWords(`${r.professional.firstName} ${r.professional.lastName}`.trim()),
     bidAmount: formatMoney(r.bidAmount),
-    duration: r.duration,
+    duration: capitalizeFirst(r.duration),
     status: r.status,
     submittedAt: formatDate(r.createdAt),
-    coverLetter: r.coverLetter || undefined,
+    coverLetter: r.coverLetter ? capitalizeFirst(r.coverLetter) : undefined,
   }));
 
   const visibleNegotiations: DossierNegotiation[] = negotiations
@@ -173,8 +175,8 @@ export async function GET(
       senderName: n.senderRole,
       bidAmount: formatMoney(n.bidAmount),
       previousBidAmount: n.previousBidAmount ? formatMoney(n.previousBidAmount) : undefined,
-      duration: n.duration || undefined,
-      message: n.message,
+      duration: n.duration ? capitalizeFirst(n.duration) : undefined,
+      message: capitalizeFirst(n.message),
       createdAt: formatDate(n.createdAt),
     }));
 
@@ -183,20 +185,20 @@ export async function GET(
     canViewContractDetails && trackingProject?.milestones?.length
       ? trackingProject.milestones.map((m, idx) => ({
           number: idx + 1,
-          title: m.title,
+          title: capitalizeWords(m.title),
           amount: formatMoney(m.amount),
           status: m.status,
           dueDate: formatDate(m.dueDate),
           approvedAt: formatDate(m.approvedAt),
-          description: m.description || undefined,
+          description: m.description ? capitalizeFirst(m.description) : undefined,
         }))
       : job.milestones.map((m, idx) => ({
           number: idx + 1,
-          title: m.title,
+          title: capitalizeWords(m.title),
           amount: m.amount != null ? formatMoney(m.amount) : `${m.percentage}%`,
           percentage: `${m.percentage}%`,
           status: "PLANNED",
-          description: m.description || undefined,
+          description: m.description ? capitalizeFirst(m.description) : undefined,
         }));
 
   // Payments (only visible to owner, assigned pro, or admin)
@@ -219,15 +221,17 @@ export async function GET(
     };
   });
 
-  const clientName = `${job.user.firstName} ${job.user.lastName}`.trim();
+  const clientName = capitalizeWords(`${job.user.firstName} ${job.user.lastName}`.trim());
   const proUser = canViewContractDetails ? trackingProject?.professional : undefined;
-  const proName = proUser ? `${proUser.firstName} ${proUser.lastName}`.trim() : undefined;
+  const proName = proUser
+    ? capitalizeWords(`${proUser.firstName} ${proUser.lastName}`.trim())
+    : undefined;
 
   const dossierData: JobDossierData = {
     jobId: job.id,
-    title: job.title || "Service Job Posting",
+    title: capitalizeWords(job.title || "Service Job Posting"),
     status: job.status,
-    category: job.category || "General",
+    category: capitalizeWords(job.category || "General"),
     workMode: job.workMode,
     timingType: job.timingType,
     urgency: job.urgency,
@@ -240,8 +244,8 @@ export async function GET(
         : job.budgetMin && job.budgetMax
           ? `${formatMoney(job.budgetMin)} – ${formatMoney(job.budgetMax)}`
           : formatMoney(job.budgetMax || job.budgetMin),
-    location: job.locationAddress || job.locationLabel || "Remote",
-    description: job.description || undefined,
+    location: capitalizeWords(job.locationAddress || job.locationLabel || "Remote"),
+    description: job.description ? capitalizeFirst(job.description) : undefined,
     viewerRole,
     generatedFor:
       viewerRole === "CLIENT"

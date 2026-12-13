@@ -1,6 +1,7 @@
 import { Document, Page, Text, View, StyleSheet, Image } from "@react-pdf/renderer";
 import { reportTheme } from "./theme";
 import { getBrandLogoBase64 } from "./brand-logo";
+import { capitalizeFirst, capitalizeWords } from "@/lib/utils";
 import type { ReportColumn, ReportOrientation, ReportPageSize } from "./types";
 
 export type ReportSummaryStat = {
@@ -227,7 +228,7 @@ export function ReportHeader({
               <Text style={styles.brandSub}>Enterprise Operations & Audit Division</Text>
             </View>
           </View>
-          <Text style={styles.title}>{title}</Text>
+          <Text style={styles.title}>{capitalizeWords(title)}</Text>
         </View>
 
         <View style={styles.headerRight}>
@@ -235,8 +236,8 @@ export function ReportHeader({
             <Text style={styles.confidentialText}>Confidential Audit</Text>
           </View>
           <Text style={styles.meta}>Generated: {formatGeneratedAt()} IST</Text>
-          {generatedFor ? <Text style={styles.meta}>Auditor: {generatedFor}</Text> : null}
-          {filterSummary ? <Text style={styles.meta}>Scope: {filterSummary}</Text> : null}
+          {generatedFor ? <Text style={styles.meta}>Prepared For: {capitalizeWords(generatedFor)}</Text> : null}
+          {filterSummary ? <Text style={styles.meta}>Scope: {capitalizeFirst(filterSummary)}</Text> : null}
         </View>
       </View>
       <View style={styles.accentBar} fixed />
@@ -272,6 +273,22 @@ export function ReportFooter() {
   );
 }
 
+function formatPdfTableCellValue(raw: string): string {
+  const trimmed = raw.trim();
+  if (
+    !trimmed ||
+    trimmed === "—" ||
+    trimmed.includes("@") ||
+    trimmed.startsWith("http") ||
+    trimmed.startsWith("₹") ||
+    trimmed.startsWith("#") ||
+    /^[+-]?\d/.test(trimmed)
+  ) {
+    return trimmed || "—";
+  }
+  return capitalizeFirst(trimmed);
+}
+
 export function ReportTable<T>({ columns, rows }: { columns: ReportColumn<T>[]; rows: T[] }) {
   return (
     <View style={styles.table}>
@@ -303,7 +320,7 @@ export function ReportTable<T>({ columns, rows }: { columns: ReportColumn<T>[]; 
             const formatted = column.format(row);
             const displayValue =
               formatted !== null && formatted !== undefined && formatted !== ""
-                ? String(formatted)
+                ? formatPdfTableCellValue(String(formatted))
                 : "—";
             return (
               <Text

@@ -159,6 +159,8 @@ type ViewJob = {
   } | null;
   createdAt: string;
   status?: "DRAFT" | "OPEN" | "CLOSED";
+  isNoLongerAvailable?: boolean;
+  noLongerAvailableReason?: string | null;
   proposalCount?: number;
   client?: {
     id?: number;
@@ -248,6 +250,8 @@ function fromMarketplace(job: MarketplaceJob): ViewJob {
     categorySegment: job.categorySegment ?? null,
     locationLat: job.locationLat,
     locationLng: job.locationLng,
+    isNoLongerAvailable: job.isNoLongerAvailable,
+    noLongerAvailableReason: job.noLongerAvailableReason ?? null,
     proposalCount: job.proposalCount,
     client: job.client,
     attachments: job.attachments,
@@ -1114,7 +1118,14 @@ export default function JobDetails({
     return new Date(job.deadline).getTime() < startOfTodayUtc.getTime();
   })();
   const isExpiredOpenJob = job.status === "OPEN" && !effectiveProjectId && isDeadlinePassed;
-  const displayJobStatus = isExpiredOpenJob ? "EXPIRED" : job.status;
+  const isJobNoLongerAvailable = Boolean(
+    !isOwner && !effectiveProjectId && (job.isNoLongerAvailable || job.status !== "OPEN"),
+  );
+  const displayJobStatus = isJobNoLongerAvailable
+    ? "No Longer Available"
+    : isExpiredOpenJob
+      ? "EXPIRED"
+      : job.status;
 
   const clientReviewCount = job.client?.reviewsList?.length ?? job.client?.reviewCount ?? 0;
   const openSubmitProposalModal = () => {
@@ -1177,6 +1188,19 @@ export default function JobDetails({
           </div>
         )}
 
+        {isJobNoLongerAvailable && (
+          <div className="flex items-start gap-3 rounded-2xl border border-amber-500/35 bg-amber-500/10 p-4 text-amber-950 dark:text-amber-200 sm:p-5">
+            <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-amber-600 dark:text-amber-400" />
+            <div>
+              <p className="text-sm font-bold">No Longer Available</p>
+              <p className="mt-0.5 text-xs leading-relaxed text-amber-900/85 dark:text-amber-200/85">
+                {job.noLongerAvailableReason ||
+                  "This job is no longer accepting proposals. You can still review the job details and your submitted proposal below."}
+              </p>
+            </div>
+          </div>
+        )}
+
         {/* Hero Job Header */}
         <section className="overflow-hidden rounded-2xl border border-border/80 bg-card shadow-xs">
           <div className="bg-gradient-to-r from-slate-950 via-slate-900 to-indigo-950 p-6 text-white sm:px-7">
@@ -1201,7 +1225,9 @@ export default function JobDetails({
                       className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 font-semibold ${
                         displayJobStatus === "OPEN"
                           ? "border-emerald-400/30 bg-emerald-400/15 text-emerald-200"
-                          : displayJobStatus === "CLOSED" || displayJobStatus === "EXPIRED"
+                          : displayJobStatus === "CLOSED" ||
+                              displayJobStatus === "EXPIRED" ||
+                              isJobNoLongerAvailable
                             ? "border-rose-400/30 bg-rose-400/15 text-rose-200"
                             : "border-white/15 bg-white/10 text-white/85"
                       }`}
@@ -1210,12 +1236,16 @@ export default function JobDetails({
                         className={`h-1.5 w-1.5 rounded-full ${
                           displayJobStatus === "OPEN"
                             ? "bg-emerald-400"
-                            : displayJobStatus === "CLOSED" || displayJobStatus === "EXPIRED"
+                            : displayJobStatus === "CLOSED" ||
+                                displayJobStatus === "EXPIRED" ||
+                                isJobNoLongerAvailable
                               ? "bg-rose-400"
                               : "bg-white/60"
                         }`}
                       />
-                      {formatReadableLabel(displayJobStatus)}
+                      {isJobNoLongerAvailable
+                        ? "No Longer Available"
+                        : formatReadableLabel(displayJobStatus)}
                     </span>
                   )}
                   <span className="rounded-full border border-white/15 bg-white/10 px-2.5 py-0.5 text-white/85">
@@ -1294,6 +1324,8 @@ export default function JobDetails({
                     viewerRole === "PROFESSIONAL" &&
                     !ownProposal &&
                     !effectiveProjectId &&
+                    !isJobNoLongerAvailable &&
+                    !isExpiredOpenJob &&
                     job.status === "OPEN" && (
                       <Button
                         size="sm"
@@ -2212,7 +2244,9 @@ export default function JobDetails({
                       : "Your Proposal"}
                   </h2>
                   <p className="text-xs text-muted-foreground">
-                    Review terms, negotiate, or access your project workroom.
+                    {isJobNoLongerAvailable
+                      ? "This job is no longer available. Review your submitted proposal details below."
+                      : "Review terms, negotiate, or access your project workroom."}
                   </p>
                 </div>
               </div>
@@ -2400,113 +2434,122 @@ export default function JobDetails({
 
                 {/* The 4 Standard Action Buttons: Accept | Reject | Negotiate | Work */}
                 <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-border/70 pt-4">
-                  {/* Button 1: Accept */}
-                  {ownProposal.status === "PENDING" && ownProposal.lastActorRole === "CLIENT" ? (
-                    <Button
-                      size="sm"
-                      className="bg-emerald-600 hover:bg-emerald-700 text-white font-medium shadow-sm h-8 px-3 text-xs"
-                      onClick={() => void respondToRequest("ownProposal", ownProposal.id, "accept")}
-                    >
-                      <Check className="h-3.5 w-3.5 mr-1" /> Accept Terms
-                    </Button>
-                  ) : ownProposal.status === "ACCEPTED" ? (
-                    <Button
-                      size="sm"
-                      disabled
-                      variant="outline"
-                      className="border-emerald-500/30 text-emerald-600 bg-emerald-500/10 h-8 px-3 text-xs"
-                    >
-                      <Check className="h-3.5 w-3.5 mr-1" /> Terms Accepted
-                    </Button>
+                  {isJobNoLongerAvailable ? (
+                    <span className="inline-flex items-center gap-1.5 rounded-full border border-rose-500/30 bg-rose-500/10 px-3 py-1 text-xs font-semibold text-rose-700 dark:text-rose-300">
+                      <AlertCircle className="h-3.5 w-3.5" />
+                      Job No Longer Available · Submissions Closed
+                    </span>
                   ) : (
-                    <Button
-                      size="sm"
-                      disabled
-                      variant="outline"
-                      className="text-muted-foreground opacity-50 h-8 px-3 text-xs"
-                    >
-                      <Check className="h-3.5 w-3.5 mr-1" /> Accept
-                    </Button>
-                  )}
+                    <>
+                      {/* Button 1: Accept */}
+                      {ownProposal.status === "PENDING" && ownProposal.lastActorRole === "CLIENT" ? (
+                        <Button
+                          size="sm"
+                          className="bg-emerald-600 hover:bg-emerald-700 text-white font-medium shadow-sm h-8 px-3 text-xs"
+                          onClick={() => void respondToRequest("ownProposal", ownProposal.id, "accept")}
+                        >
+                          <Check className="h-3.5 w-3.5 mr-1" /> Accept Terms
+                        </Button>
+                      ) : ownProposal.status === "ACCEPTED" ? (
+                        <Button
+                          size="sm"
+                          disabled
+                          variant="outline"
+                          className="border-emerald-500/30 text-emerald-600 bg-emerald-500/10 h-8 px-3 text-xs"
+                        >
+                          <Check className="h-3.5 w-3.5 mr-1" /> Terms Accepted
+                        </Button>
+                      ) : (
+                        <Button
+                          size="sm"
+                          disabled
+                          variant="outline"
+                          className="text-muted-foreground opacity-50 h-8 px-3 text-xs"
+                        >
+                          <Check className="h-3.5 w-3.5 mr-1" /> Accept
+                        </Button>
+                      )}
 
-                  {/* Button 2: Reject / Decline */}
-                  {ownProposal.status === "PENDING" && ownProposal.lastActorRole === "CLIENT" ? (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="text-destructive border-destructive/30 hover:bg-destructive/10 h-8 px-3 text-xs"
-                      onClick={() => void respondToRequest("ownProposal", ownProposal.id, "reject")}
-                    >
-                      <X className="h-3.5 w-3.5 mr-1" /> Decline
-                    </Button>
-                  ) : ownProposal.status === "REJECTED" ? (
-                    <Button
-                      size="sm"
-                      disabled
-                      variant="outline"
-                      className="text-destructive/60 border-destructive/20 h-8 px-3 text-xs"
-                    >
-                      <X className="h-3.5 w-3.5 mr-1" /> Declined
-                    </Button>
-                  ) : (
-                    <Button
-                      size="sm"
-                      disabled
-                      variant="outline"
-                      className="text-muted-foreground opacity-50 h-8 px-3 text-xs"
-                    >
-                      <X className="h-3.5 w-3.5 mr-1" /> Decline
-                    </Button>
-                  )}
+                      {/* Button 2: Reject / Decline */}
+                      {ownProposal.status === "PENDING" && ownProposal.lastActorRole === "CLIENT" ? (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="text-destructive border-destructive/30 hover:bg-destructive/10 h-8 px-3 text-xs"
+                          onClick={() => void respondToRequest("ownProposal", ownProposal.id, "reject")}
+                        >
+                          <X className="h-3.5 w-3.5 mr-1" /> Decline
+                        </Button>
+                      ) : ownProposal.status === "REJECTED" ? (
+                        <Button
+                          size="sm"
+                          disabled
+                          variant="outline"
+                          className="text-destructive/60 border-destructive/20 h-8 px-3 text-xs"
+                        >
+                          <X className="h-3.5 w-3.5 mr-1" /> Declined
+                        </Button>
+                      ) : (
+                        <Button
+                          size="sm"
+                          disabled
+                          variant="outline"
+                          className="text-muted-foreground opacity-50 h-8 px-3 text-xs"
+                        >
+                          <X className="h-3.5 w-3.5 mr-1" /> Decline
+                        </Button>
+                      )}
 
-                  {/* Button 3: Negotiate */}
-                  {ownProposal.status === "PENDING" && ownProposal.lastActorRole === "CLIENT" ? (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="hover:bg-muted font-medium h-8 px-3 text-xs"
-                      onClick={() => openNegotiate("ownProposal", ownProposal)}
-                    >
-                      <ArrowUpDown className="h-3.5 w-3.5 mr-1" /> Counter-Offer
-                    </Button>
-                  ) : ownProposal.status === "PENDING" &&
-                    ownProposal.lastActorRole === "PROFESSIONAL" ? (
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="hover:bg-muted font-medium h-8 px-3 text-xs"
-                      onClick={() => {
-                        setProposalMessageTouched(Boolean(ownProposal.coverLetter));
-                        setShowProposalForm(true);
-                      }}
-                    >
-                      <ArrowUpDown className="h-3.5 w-3.5 mr-1" /> Modify Proposal
-                    </Button>
-                  ) : ownProposal.status === "REJECTED" ? (
-                    <Button
-                      size="sm"
-                      className="bg-primary hover:bg-primary/90 text-primary-foreground font-medium h-8 px-3 text-xs shadow-xs"
-                      onClick={() => {
-                        setProposalPrice(String(ownProposal.bidAmount || ""));
-                        setProposalHourlyRate(String(ownProposal.hourlyRate || ""));
-                        setProposalTotalJobHours(String(ownProposal.totalJobHours || ""));
-                        setProposalDuration(ownProposal.duration || "");
-                        setProposalMessage(ownProposal.coverLetter || "");
-                        setProposalMessageTouched(Boolean(ownProposal.coverLetter));
-                        setShowProposalForm(true);
-                      }}
-                    >
-                      <RotateCcw className="h-3.5 w-3.5 mr-1" /> Re-apply
-                    </Button>
-                  ) : (
-                    <Button
-                      size="sm"
-                      disabled
-                      variant="outline"
-                      className="text-muted-foreground opacity-50 h-8 px-3 text-xs"
-                    >
-                      <ArrowUpDown className="h-3.5 w-3.5 mr-1" /> Negotiate
-                    </Button>
+                      {/* Button 3: Negotiate */}
+                      {ownProposal.status === "PENDING" && ownProposal.lastActorRole === "CLIENT" ? (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="hover:bg-muted font-medium h-8 px-3 text-xs"
+                          onClick={() => openNegotiate("ownProposal", ownProposal)}
+                        >
+                          <ArrowUpDown className="h-3.5 w-3.5 mr-1" /> Counter-Offer
+                        </Button>
+                      ) : ownProposal.status === "PENDING" &&
+                        ownProposal.lastActorRole === "PROFESSIONAL" ? (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="hover:bg-muted font-medium h-8 px-3 text-xs"
+                          onClick={() => {
+                            setProposalMessageTouched(Boolean(ownProposal.coverLetter));
+                            setShowProposalForm(true);
+                          }}
+                        >
+                          <ArrowUpDown className="h-3.5 w-3.5 mr-1" /> Modify Proposal
+                        </Button>
+                      ) : ownProposal.status === "REJECTED" ? (
+                        <Button
+                          size="sm"
+                          className="bg-primary hover:bg-primary/90 text-primary-foreground font-medium h-8 px-3 text-xs shadow-xs"
+                          onClick={() => {
+                            setProposalPrice(String(ownProposal.bidAmount || ""));
+                            setProposalHourlyRate(String(ownProposal.hourlyRate || ""));
+                            setProposalTotalJobHours(String(ownProposal.totalJobHours || ""));
+                            setProposalDuration(ownProposal.duration || "");
+                            setProposalMessage(ownProposal.coverLetter || "");
+                            setProposalMessageTouched(Boolean(ownProposal.coverLetter));
+                            setShowProposalForm(true);
+                          }}
+                        >
+                          <RotateCcw className="h-3.5 w-3.5 mr-1" /> Re-apply
+                        </Button>
+                      ) : (
+                        <Button
+                          size="sm"
+                          disabled
+                          variant="outline"
+                          className="text-muted-foreground opacity-50 h-8 px-3 text-xs"
+                        >
+                          <ArrowUpDown className="h-3.5 w-3.5 mr-1" /> Negotiate
+                        </Button>
+                      )}
+                    </>
                   )}
 
                   {/* Button 4: Work / Go to Project Tracking */}
@@ -2596,7 +2639,20 @@ export default function JobDetails({
 
             {/* Submit Proposal / Owner Actions */}
             {!isOwner && job.client && viewerRole === "PROFESSIONAL" ? (
-              !ownProposal ? (
+              isJobNoLongerAvailable ? (
+                <div className="rounded-2xl border border-amber-500/30 bg-amber-500/5 p-5 shadow-xs">
+                  <h2 className="font-display text-base font-bold tracking-tight text-foreground">
+                    No Longer Available
+                  </h2>
+                  <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                    {job.noLongerAvailableReason ||
+                      "Another professional's proposal has been accepted for this job."}
+                  </p>
+                  <Button size="default" className="mt-4 w-full font-semibold" disabled variant="outline">
+                    No Longer Available
+                  </Button>
+                </div>
+              ) : !ownProposal ? (
                 <div className="rounded-2xl border border-border/80 bg-card p-5 shadow-xs">
                   <h2 className="font-display text-base font-bold tracking-tight text-foreground">
                     Apply for This Job

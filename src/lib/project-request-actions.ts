@@ -94,6 +94,9 @@ export async function respondToProjectRequest(
   }
 
   if (action === "counter") {
+    if (!job || job.status !== "OPEN") {
+      return { error: "This job is no longer available for counter-offers.", status: 409 as const };
+    }
     if (!counterInput)
       return { error: "Counter offer details are required.", status: 400 as const };
     const hourlyProjectTotal =

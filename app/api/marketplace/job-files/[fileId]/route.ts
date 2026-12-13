@@ -58,11 +58,12 @@ export async function GET(
 
     let isOwner = file.ownerId === session?.userId;
     let isSelectedProfessional = false;
+    let isApplicantProfessional = false;
 
     if (job) {
       isOwner = job.userId === session?.userId;
       if (session?.userId && session.role === "PROFESSIONAL") {
-        const [tracking, acceptedRequest] = await Promise.all([
+        const [tracking, acceptedRequest, applicantRequest] = await Promise.all([
           db.projectTracking.findFirst({
             where: { jobId: job.id, professionalId: session.userId },
             select: { id: true },
@@ -71,8 +72,13 @@ export async function GET(
             where: { jobId: job.id, professionalId: session.userId, status: "ACCEPTED" },
             select: { id: true },
           }),
+          db.projectRequest.findFirst({
+            where: { jobId: job.id, professionalId: session.userId },
+            select: { id: true },
+          }),
         ]);
         isSelectedProfessional = Boolean(tracking || acceptedRequest);
+        isApplicantProfessional = Boolean(applicantRequest);
       }
 
       if (wantsDownload) {
@@ -86,8 +92,15 @@ export async function GET(
           );
         }
       } else {
-        // Inline preview: OPEN jobs are viewable by anyone; draft/closed jobs only by owner, selected professional, or admin
-        if (job.status !== "OPEN" && !isOwner && !isAdmin && !isSelectedProfessional) {
+        // Inline preview: OPEN jobs are viewable by anyone; closed jobs also allow prior applicants
+        const canPreviewClosed = job.status === "CLOSED" && isApplicantProfessional;
+        if (
+          job.status !== "OPEN" &&
+          !isOwner &&
+          !isAdmin &&
+          !isSelectedProfessional &&
+          !canPreviewClosed
+        ) {
           return NextResponse.json({ error: "File not found." }, { status: 404 });
         }
       }

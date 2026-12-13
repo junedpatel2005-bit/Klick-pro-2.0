@@ -228,6 +228,130 @@ async function sendEmailVerificationLink(
   );
 }
 
+type VerifiedUserRedirectSubject = {
+  id: number;
+  role: string;
+  emailVerifiedAt: Date | null;
+  lastLoginAt: Date | null;
+  professionalCategory: string | null;
+  professionalLatitude: number | null;
+  professionalLongitude: number | null;
+};
+
+type EmailVerificationTokenInspection =
+  | { status: "already_verified"; alreadyVerified: true; redirect: string }
+  | { status: "ready"; alreadyVerified: false }
+  | { status: "invalid" | "expired" | "inactive"; alreadyVerified: false; error: string };
+
+async function resolveVerifiedRedirectTarget(
+  request: NextRequest,
+  verifiedUser: VerifiedUserRedirectSubject,
+  requestedRedirect?: string | null,
+): Promise<string> {
+  const currentToken = request.cookies.get(sessionCookie)?.value;
+  let isSameSignedInUser = false;
+  if (currentToken) {
+    try {
+      const currentSession = await verifySession(currentToken);
+      isSameSignedInUser = currentSession.userId === verifiedUser.id;
+    } catch {
+      isSameSignedInUser = false;
+    }
+  }
+  if (!isSameSignedInUser) {
+    return "/login?verified=1";
+  }
+
+  const skipSetupCookie = request.cookies.get("klick_skip_setup")?.value === "1";
+  const hasClientProfile =
+    verifiedUser.role !== "CLIENT" ||
+    Boolean(
+      await db.clientProfile.findFirst({
+        where: { userId: verifiedUser.id },
+        select: { id: true },
+      }),
+    );
+  const defaultRedirect = getAuthRedirect(verifiedUser, hasClientProfile, skipSetupCookie);
+  return getSafeRedirectUrl(requestedRedirect, defaultRedirect, verifiedUser.role);
+}
+
+async function inspectEmailVerificationToken(
+  token: string | null | undefined,
+  request: NextRequest,
+  requestedRedirect?: string | null,
+): Promise<EmailVerificationTokenInspection> {
+  if (!token || token.length < 32) {
+    return {
+      status: "invalid",
+      alreadyVerified: false,
+      error: "This verification link is invalid or has expired.",
+    };
+  }
+
+  const hashed = tokenHash(token);
+  const existingToken = await db.apiToken.findUnique({
+    where: { tokenHash: hashed },
+    select: { userId: true, kind: true, usedAt: true, expiresAt: true },
+  });
+
+  if (!existingToken || existingToken.kind !== "EMAIL_VERIFICATION") {
+    return {
+      status: "invalid",
+      alreadyVerified: false,
+      error: "This verification link is invalid or has expired.",
+    };
+  }
+
+  const user = await db.user.findUnique({
+    where: { id: existingToken.userId },
+    select: {
+      id: true,
+      role: true,
+      emailVerifiedAt: true,
+      isActive: true,
+      lastLoginAt: true,
+      professionalCategory: true,
+      professionalLatitude: true,
+      professionalLongitude: true,
+    },
+  });
+
+  if (!user) {
+    return {
+      status: "invalid",
+      alreadyVerified: false,
+      error: "This verification link is invalid or has expired.",
+    };
+  }
+
+  if (!user.isActive) {
+    return {
+      status: "inactive",
+      alreadyVerified: false,
+      error: "This account is unavailable or inactive.",
+    };
+  }
+
+  if (user.emailVerifiedAt) {
+    const redirect = await resolveVerifiedRedirectTarget(request, user, requestedRedirect);
+    return {
+      status: "already_verified",
+      alreadyVerified: true,
+      redirect,
+    };
+  }
+
+  if (!existingToken.usedAt && existingToken.expiresAt > new Date()) {
+    return { status: "ready", alreadyVerified: false };
+  }
+
+  return {
+    status: "expired",
+    alreadyVerified: false,
+    error: "This verification link is invalid or has expired.",
+  };
+}
+
 export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ action: string }> },
@@ -555,6 +679,28 @@ export async function GET(
       });
     } catch {
       return NextResponse.json({ user: null });
+    }
+  }
+
+  if (action === "verify-email") {
+    const tokenParam = request.nextUrl.searchParams.get("token")?.trim() ?? "";
+    const redirectParam = request.nextUrl.searchParams.get("redirect")?.trim() || null;
+    const rateKey = buildRateLimitKey(
+      "verify-email-status",
+      request,
+      tokenParam ? tokenHash(tokenParam).slice(0, 16) : null,
+    );
+    if (!rateLimit(rateKey, 60, 60_000)) {
+      return safe("Too many attempts. Please try again shortly.", 429);
+    }
+    try {
+      const inspection = await inspectEmailVerificationToken(tokenParam, request, redirectParam);
+      return NextResponse.json(inspection, {
+        headers: { "Cache-Control": "no-store" },
+      });
+    } catch (error) {
+      logServerError("auth.email_verification_status.failed", error);
+      return safe("Unable to check verification link right now.", 500);
     }
   }
 
@@ -1384,67 +1530,20 @@ export async function POST(
       });
 
       if (updated.count === 0) {
-        const existingToken = await db.apiToken.findUnique({
-          where: { tokenHash: hashed },
-          select: { userId: true, kind: true, usedAt: true },
-        });
-        if (existingToken?.kind === "EMAIL_VERIFICATION" && existingToken.usedAt) {
-          const verifiedUser = await db.user.findUnique({
-            where: { id: existingToken.userId },
-            select: {
-              id: true,
-              role: true,
-              emailVerifiedAt: true,
-              isActive: true,
-              lastLoginAt: true,
-              professionalCategory: true,
-              professionalLatitude: true,
-              professionalLongitude: true,
-            },
+        const inspection = await inspectEmailVerificationToken(
+          parsed.data.token,
+          request,
+          parsed.data.redirect,
+        );
+        if (inspection.status === "already_verified") {
+          return NextResponse.json({
+            success: true,
+            alreadyVerified: true,
+            redirect: inspection.redirect,
           });
-          if (verifiedUser?.isActive && verifiedUser.emailVerifiedAt) {
-            const currentToken = request.cookies.get(sessionCookie)?.value;
-            let isSameSignedInUser = false;
-            if (currentToken) {
-              try {
-                const currentSession = await verifySession(currentToken);
-                isSameSignedInUser = currentSession.userId === verifiedUser.id;
-              } catch {
-                isSameSignedInUser = false;
-              }
-            }
-            if (isSameSignedInUser) {
-              const skipSetupCookie = request.cookies.get("klick_skip_setup")?.value === "1";
-              const hasClientProfile =
-                verifiedUser.role !== "CLIENT" ||
-                Boolean(
-                  await db.clientProfile.findFirst({
-                    where: { userId: verifiedUser.id },
-                    select: { id: true },
-                  }),
-                );
-              const defaultRedirect = getAuthRedirect(
-                verifiedUser,
-                hasClientProfile,
-                skipSetupCookie,
-              );
-              const safeRedirect = getSafeRedirectUrl(
-                parsed.data.redirect,
-                defaultRedirect,
-                verifiedUser.role,
-              );
-              return NextResponse.json({
-                success: true,
-                alreadyVerified: true,
-                redirect: safeRedirect,
-              });
-            }
-            return NextResponse.json({
-              success: true,
-              alreadyVerified: true,
-              redirect: "/login?verified=1",
-            });
-          }
+        }
+        if (inspection.status === "inactive") {
+          return safe(inspection.error, 403);
         }
         return safe("This verification link is invalid or has expired.", 400);
       }
@@ -1466,12 +1565,15 @@ export async function POST(
         return safe("This account is unavailable or inactive.", 403);
       }
 
-      const user = await db.user.update({
-        where: { id: tokenRecord.userId },
-        data: { emailVerifiedAt: new Date() },
-      });
+      const wasAlreadyVerified = Boolean(existingUser.emailVerifiedAt);
+      const user = wasAlreadyVerified
+        ? await db.user.findUniqueOrThrow({ where: { id: tokenRecord.userId } })
+        : await db.user.update({
+            where: { id: tokenRecord.userId },
+            data: { emailVerifiedAt: new Date() },
+          });
 
-      if (!existingUser?.emailVerifiedAt && user.role !== "ADMIN") {
+      if (!wasAlreadyVerified && user.role !== "ADMIN") {
         await sendWelcomeToUserIfNeeded(user);
       }
 
@@ -1482,7 +1584,7 @@ export async function POST(
           await db.clientProfile.findFirst({ where: { userId: user.id }, select: { id: true } }),
         );
       const defaultRedirect = getAuthRedirect(
-        { ...user, emailVerifiedAt: new Date() },
+        { ...user, emailVerifiedAt: user.emailVerifiedAt ?? new Date() },
         hasClientProfile,
         skipSetupCookie,
       );
@@ -1496,6 +1598,7 @@ export async function POST(
 
       const response = NextResponse.json({
         success: true,
+        ...(wasAlreadyVerified ? { alreadyVerified: true } : {}),
         redirect: safeRedirect,
       });
       response.cookies.set(

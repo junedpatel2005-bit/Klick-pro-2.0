@@ -539,6 +539,7 @@ export default function SharedProjectTrackingPage() {
   const [disputeType, setDisputeType] = useState("PAYMENT");
   const [disputePriority, setDisputePriority] = useState("MEDIUM");
   const [disputeMessage, setDisputeMessage] = useState("");
+  const [previewAttachment, setPreviewAttachment] = useState<Attachment | null>(null);
   const actionInFlight = useRef(false);
   const projectNumericIdRef = useRef<number | null>(null);
   projectNumericIdRef.current = data?.project?.id ?? null;
@@ -3605,15 +3606,14 @@ export default function SharedProjectTrackingPage() {
                                           {uploadFiles.map((file) => (
                                             <Button
                                               key={file.id}
+                                              type="button"
                                               size="sm"
                                               variant="outline"
-                                              asChild
+                                              onClick={() => setPreviewAttachment(file)}
                                               className="h-7 gap-1.5 text-xs bg-background"
                                             >
-                                              <a href={file.url} target="_blank" rel="noreferrer">
-                                                <FileText className="h-3 w-3 text-muted-foreground" />
-                                                {file.name}
-                                              </a>
+                                              <FileText className="h-3 w-3 text-muted-foreground" />
+                                              {file.name}
                                             </Button>
                                           ))}
                                         </div>
@@ -3669,15 +3669,14 @@ export default function SharedProjectTrackingPage() {
                                           {latestFiles.map((file) => (
                                             <Button
                                               key={file.id}
+                                              type="button"
                                               size="sm"
                                               variant="outline"
-                                              asChild
+                                              onClick={() => setPreviewAttachment(file)}
                                               className="h-8 gap-1.5 bg-card text-xs font-medium"
                                             >
-                                              <a href={file.url} target="_blank" rel="noreferrer">
-                                                <FileText className="h-3.5 w-3.5 text-primary" />
-                                                {file.name}
-                                              </a>
+                                              <FileText className="h-3.5 w-3.5 text-primary" />
+                                              {file.name}
                                             </Button>
                                           ))}
                                         </div>
@@ -4009,13 +4008,19 @@ export default function SharedProjectTrackingPage() {
                                   </p>
                                 </div>
                                 <div className="flex flex-wrap gap-2">
-                                  <Button size="sm" variant="outline" asChild>
-                                    <a href={file.url} target="_blank" rel="noreferrer">
-                                      Preview
-                                    </a>
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="outline"
+                                    onClick={() => setPreviewAttachment(file)}
+                                  >
+                                    Preview
                                   </Button>
                                   <Button size="sm" variant="outline" asChild>
-                                    <a href={file.url} download={file.name}>
+                                    <a
+                                      href={`${file.url}${file.url.includes("?") ? "&" : "?"}download=1`}
+                                      download={file.name}
+                                    >
                                       Download
                                     </a>
                                   </Button>
@@ -4094,14 +4099,13 @@ export default function SharedProjectTrackingPage() {
                           {attachments(event).map((file) => (
                             <li key={file.id} className="flex flex-wrap items-center gap-2">
                               <span>{file.name}</span>
-                              <a
-                                href={file.url}
-                                target="_blank"
-                                rel="noreferrer"
+                              <button
+                                type="button"
+                                onClick={() => setPreviewAttachment(file)}
                                 className="font-medium text-primary hover:underline"
                               >
                                 View
-                              </a>
+                              </button>
                             </li>
                           ))}
                         </ul>
@@ -5665,6 +5669,89 @@ export default function SharedProjectTrackingPage() {
         loading={busy === "delete-milestone"}
         onConfirm={executeDeleteMilestone}
       />
+
+      <Dialog
+        open={Boolean(previewAttachment)}
+        onOpenChange={(open) => {
+          if (!open) setPreviewAttachment(null);
+        }}
+      >
+        <DialogContent className="max-w-3xl overflow-hidden p-0">
+          {previewAttachment && (() => {
+            const mime = (previewAttachment.mimeType ?? "").toLowerCase();
+            const ext = previewAttachment.name.split(".").pop()?.toLowerCase() ?? "";
+            const isImage =
+              mime.startsWith("image/") ||
+              ["png", "jpg", "jpeg", "webp", "gif", "bmp", "svg"].includes(ext);
+            const isPdf = mime === "application/pdf" || ext === "pdf";
+            const isVideo = mime.startsWith("video/") || ["mp4", "webm", "mov"].includes(ext);
+            const isAudio = mime.startsWith("audio/") || ["mp3", "wav", "m4a", "ogg"].includes(ext);
+            const downloadHref = `${previewAttachment.url}${previewAttachment.url.includes("?") ? "&" : "?"}download=1`;
+
+            return (
+              <div className="flex flex-col">
+                <DialogHeader className="border-b border-border/80 bg-muted/20 px-6 py-4 pr-12">
+                  <DialogTitle className="truncate text-base font-semibold">
+                    {previewAttachment.name}
+                  </DialogTitle>
+                  <DialogDescription className="text-xs text-muted-foreground">
+                    {[previewAttachment.mimeType || "Attachment", previewAttachment.sizeBytes ? formatFileSize(previewAttachment.sizeBytes) : null]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </DialogDescription>
+                </DialogHeader>
+
+                <div className="max-h-[70vh] overflow-auto bg-muted/10 p-6">
+                  {isImage ? (
+                    <img
+                      src={previewAttachment.url}
+                      alt={previewAttachment.name}
+                      className="mx-auto max-h-[60vh] rounded-xl border border-border object-contain bg-background"
+                    />
+                  ) : isPdf ? (
+                    <iframe
+                      src={previewAttachment.url}
+                      title={previewAttachment.name}
+                      className="h-[60vh] w-full rounded-xl border border-border bg-white"
+                    />
+                  ) : isVideo ? (
+                    <video
+                      controls
+                      src={previewAttachment.url}
+                      className="mx-auto max-h-[60vh] w-full rounded-xl border border-border bg-black"
+                    />
+                  ) : isAudio ? (
+                    <div className="flex flex-col items-center justify-center gap-4 py-10">
+                      <FileText className="h-10 w-10 text-primary" />
+                      <audio controls src={previewAttachment.url} className="w-full max-w-md" />
+                    </div>
+                  ) : (
+                    <div className="flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-border bg-card p-8 text-center">
+                      <FileText className="h-10 w-10 text-primary" />
+                      <p className="text-sm font-medium text-foreground">{previewAttachment.name}</p>
+                      <p className="text-xs text-muted-foreground">
+                        Preview is not available for this file format. Download the file to open it.
+                      </p>
+                    </div>
+                  )}
+                </div>
+
+                <DialogFooter className="border-t border-border/80 bg-muted/20 px-6 py-3 flex items-center justify-end gap-2">
+                  <Button variant="outline" size="sm" onClick={() => setPreviewAttachment(null)}>
+                    Close
+                  </Button>
+                  <Button size="sm" asChild className="gap-1.5">
+                    <a href={downloadHref} download={previewAttachment.name}>
+                      <Download className="h-4 w-4" />
+                      Download File
+                    </a>
+                  </Button>
+                </DialogFooter>
+              </div>
+            );
+          })()}
+        </DialogContent>
+      </Dialog>
 
       <PageActionLoading
         active={busy !== null && busy !== "send-dispute-message"}

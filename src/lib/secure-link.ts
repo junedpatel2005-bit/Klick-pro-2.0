@@ -7,7 +7,7 @@ import {
   timingSafeEqual,
 } from "node:crypto";
 
-export type RouteEntityType = "user" | "pro" | "client" | "job" | "project";
+export type RouteEntityType = "user" | "pro" | "client" | "job" | "project" | "file";
 
 const LEGACY_PREFIX = "enc_";
 const TOKEN_VERSION = 0x02;
@@ -17,6 +17,7 @@ const ENTITY_CODES: Record<RouteEntityType, number> = {
   client: 3,
   job: 4,
   project: 5,
+  file: 6,
 };
 const CODE_TO_ENTITY: Record<number, RouteEntityType> = {
   1: "user",
@@ -24,6 +25,7 @@ const CODE_TO_ENTITY: Record<number, RouteEntityType> = {
   3: "client",
   4: "job",
   5: "project",
+  6: "file",
 };
 
 function getRouteSecret(): string {
@@ -81,7 +83,7 @@ function decryptLegacyToken(
     const decipher = createDecipheriv("aes-256-gcm", getCipherKey(), iv);
     decipher.setAuthTag(tag);
     const decrypted = Buffer.concat([decipher.update(ciphertext), decipher.final()]).toString("utf8");
-    const match = decrypted.match(/^kp1:(user|pro|client|job|project):(\d+)$/);
+    const match = decrypted.match(/^kp1:(user|pro|client|job|project|file):(\d+)$/);
     if (!match) return null;
     const [, tokenType, idStr] = match;
     if (expectedType && tokenType !== expectedType) {
@@ -179,6 +181,47 @@ export function buildEncryptedAppPath(
       return `/project/${token}${cleanSuffix}`;
     case "user":
       return `/admin/users/${token}${cleanSuffix}`;
+    case "file":
+      return `/api/v1/portal/project-files/${token}${cleanSuffix}`;
+  }
+}
+
+export function buildProjectFileUrl(fileId: number): string {
+  return buildEncryptedAppPath("file", fileId);
+}
+
+/**
+ * Rewrites legacy raw numeric project-file URLs inside serialized JSON arrays
+ * (`/api/v1/portal/project-files/10` or `/api/portal/project-files/10`) to encrypted tokens.
+ */
+export function rewriteProjectFileJsonUrls(rawJson: string | null | undefined): string | null | undefined {
+  if (!rawJson) return rawJson;
+  try {
+    const parsed: unknown = JSON.parse(rawJson);
+    if (!Array.isArray(parsed)) return rawJson;
+    let changed = false;
+    const rewritten = parsed.map((item) => {
+      if (!item || typeof item !== "object") return item;
+      const record = item as Record<string, unknown>;
+      const id = typeof record.id === "number" && Number.isSafeInteger(record.id) && record.id > 0
+        ? record.id
+        : null;
+      const url = typeof record.url === "string" ? record.url : null;
+      const numericMatch = url?.match(/^(\/api(?:\/v1)?\/portal\/project-files)\/(\d+)([?#].*)?$/);
+      const targetId = numericMatch ? Number(numericMatch[2]) : id;
+      if (targetId && Number.isSafeInteger(targetId) && targetId > 0) {
+        const suffix = numericMatch?.[3] ?? "";
+        const nextUrl = `${buildProjectFileUrl(targetId)}${suffix}`;
+        if (nextUrl !== url) {
+          changed = true;
+          return { ...record, url: nextUrl };
+        }
+      }
+      return item;
+    });
+    return changed ? JSON.stringify(rewritten) : rawJson;
+  } catch {
+    return rawJson;
   }
 }
 

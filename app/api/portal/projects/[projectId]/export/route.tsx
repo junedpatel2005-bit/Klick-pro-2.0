@@ -8,7 +8,7 @@ import {
 } from "@/lib/reports/pdf/ProjectArchiveDocument";
 import { pdfResponse, renderReportPdf } from "@/lib/reports/pdf/render";
 import { resolveRouteEntityId } from "@/lib/secure-link";
-import { formatProjectPdfFilename } from "@/lib/utils";
+import { capitalizeFirst, capitalizeWords, formatProjectPdfFilename } from "@/lib/utils";
 import { isCommissionEnabled } from "@/lib/platform-settings";
 
 export const runtime = "nodejs";
@@ -25,10 +25,12 @@ function formatDate(value: Date | string | null | undefined) {
 
 function formatStatus(value: string | null | undefined) {
   return value
-    ? value
-        .replaceAll("_", " ")
-        .toLowerCase()
-        .replace(/\b\w/g, (c) => c.toUpperCase())
+    ? capitalizeFirst(
+        value
+          .replaceAll("_", " ")
+          .toLowerCase()
+          .replace(/\b\w/g, (c) => c.toUpperCase()),
+      )
     : "Not recorded";
 }
 
@@ -43,7 +45,7 @@ function formatMoney(amount: number | null | undefined, currency = "INR") {
 }
 
 function fullName(person: { firstName: string; lastName: string }) {
-  return `${person.firstName} ${person.lastName}`.trim();
+  return capitalizeWords(`${person.firstName} ${person.lastName}`.trim());
 }
 
 function extractFileNames(value: string | null | undefined) {
@@ -184,33 +186,33 @@ export async function GET(
       ? clientName
       : session.userId === project.professionalId
         ? professionalName
-        : "Klick-Pro administrator";
+        : "Klick-Pro Administrator";
 
   const requestEntries = [
     ...revisions.map((item) => ({
       sortDate: item.createdAt,
       entry: {
-        title: "Revision requested",
+        title: "Revision Requested",
         meta: formatDate(item.createdAt),
         details: [{ label: "Status", value: formatStatus(item.status) }],
-        body: item.note ?? "No note provided.",
+        body: item.note ? capitalizeFirst(item.note) : "No note provided.",
       } satisfies ArchiveEntry,
     })),
     ...completionRequests.map((item) => ({
       sortDate: item.submittedAt,
       entry: {
-        title: "Project completion requested",
+        title: "Project Completion Requested",
         meta: formatDate(item.submittedAt),
         details: [{ label: "Status", value: formatStatus(item.status) }],
-        body: item.note ?? "No note provided.",
+        body: item.note ? capitalizeFirst(item.note) : "No note provided.",
       } satisfies ArchiveEntry,
     })),
     ...reviewRequests.map((item) => ({
       sortDate: item.createdAt,
       entry: {
-        title: "Client review requested",
+        title: "Client Review Requested",
         meta: formatDate(item.createdAt),
-        body: item.note ?? "No note provided.",
+        body: item.note ? capitalizeFirst(item.note) : "No note provided.",
       } satisfies ArchiveEntry,
     })),
   ]
@@ -220,13 +222,13 @@ export async function GET(
   const reviews: ArchiveEntry[] = [];
   if (review?.rating != null) {
     reviews.push({
-      title: `Client review of ${professionalName}`,
+      title: `Client Review of ${professionalName}`,
       meta: formatDate(review.clientReviewedAt ?? review.createdAt),
       details: [{ label: "Rating", value: `${review.rating} / 5` }],
       body: [
-        review.comment ?? "No comment provided.",
+        review.comment ? capitalizeFirst(review.comment) : "No comment provided.",
         review.professionalResponse
-          ? `Professional response: ${review.professionalResponse}`
+          ? `Professional response: ${capitalizeFirst(review.professionalResponse)}`
           : null,
       ]
         .filter(Boolean)
@@ -235,49 +237,56 @@ export async function GET(
   }
   if (review?.professionalRating != null) {
     reviews.push({
-      title: `Professional review of ${clientName}`,
+      title: `Professional Review of ${clientName}`,
       meta: formatDate(review.professionalReviewedAt ?? review.createdAt),
       details: [{ label: "Rating", value: `${review.professionalRating} / 5` }],
-      body: review.professionalComment ?? "No comment provided.",
+      body: review.professionalComment ? capitalizeFirst(review.professionalComment) : "No comment provided.",
     });
   }
 
   const archive: ProjectArchiveData = {
     projectId: project.id,
-    title: project.job.title?.trim() || "Marketplace Project",
+    title: capitalizeWords(project.job.title?.trim() || "Marketplace Project"),
     status: formatStatus(project.status),
+    rawStatus: project.status,
     generatedFor: viewerName,
     completedAt: formatDate(project.completedAt),
     overview: [
-      { label: "Category", value: project.job.category ?? "Not provided" },
-      { label: "Work mode", value: formatStatus(project.job.workMode) },
-      { label: "Payment method", value: formatStatus(project.job.paymentMethod) },
+      { label: "Category", value: project.job.category ? capitalizeWords(project.job.category) : "Not provided" },
+      { label: "Work Mode", value: formatStatus(project.job.workMode) },
+      { label: "Payment Method", value: formatStatus(project.job.paymentMethod) },
       { label: "Progress", value: `${project.progress}%` },
       { label: "Posted", value: formatDate(project.job.createdAt) },
-      { label: "Proposal accepted", value: formatDate(project.acceptedAt) },
-      { label: "Work started", value: formatDate(project.startedAt) },
+      { label: "Proposal Accepted", value: formatDate(project.acceptedAt) },
+      { label: "Work Started", value: formatDate(project.startedAt) },
       { label: "Completed", value: formatDate(project.completedAt) },
-      { label: "Job date", value: formatDate(project.job.jobDate) },
+      { label: "Job Date", value: formatDate(project.job.jobDate) },
       { label: "Deadline", value: formatDate(project.job.deadline) },
       {
-        label: "Original budget",
+        label: "Original Budget",
         value:
           project.job.budgetMin != null || project.job.budgetMax != null
-            ? `${formatMoney(project.job.budgetMin)} - ${formatMoney(project.job.budgetMax)}`
+            ? `${formatMoney(project.job.budgetMin)} – ${formatMoney(project.job.budgetMax)}`
             : "Not provided",
       },
-      { label: "Agreed proposal", value: formatMoney(project.request.bidAmount) },
+      { label: "Agreed Proposal", value: formatMoney(project.request.bidAmount) },
       {
         label: "Location",
-        value: project.job.locationAddress ?? project.job.locationLabel ?? "Not provided",
+        value:
+          project.job.locationAddress || project.job.locationLabel
+            ? capitalizeWords(project.job.locationAddress ?? project.job.locationLabel ?? "")
+            : "Not provided",
       },
-      { label: "Current/final stage", value: project.currentStage ?? "Not provided" },
+      {
+        label: "Current / Final Stage",
+        value: project.currentStage ? capitalizeWords(project.currentStage) : "Not provided",
+      },
     ],
     client: [
       { label: "Name", value: clientName },
       { label: "Email", value: project.client.email },
       { label: "Phone", value: project.client.phone ?? "Not provided" },
-      { label: "Address", value: project.client.address ?? "Not provided" },
+      { label: "Address", value: project.client.address ? capitalizeWords(project.client.address) : "Not provided" },
     ],
     professional: [
       { label: "Name", value: professionalName },
@@ -285,41 +294,48 @@ export async function GET(
       { label: "Phone", value: project.professional.phone ?? "Not provided" },
       {
         label: "Category",
-        value: project.professional.professionalCategory ?? "Not provided",
+        value: project.professional.professionalCategory
+          ? capitalizeWords(project.professional.professionalCategory)
+          : "Not provided",
       },
-      { label: "City", value: project.professional.professionalCity ?? "Not provided" },
+      {
+        label: "City",
+        value: project.professional.professionalCity
+          ? capitalizeWords(project.professional.professionalCity)
+          : "Not provided",
+      },
     ],
-    description: project.job.description ?? undefined,
+    description: project.job.description ? capitalizeFirst(project.job.description) : undefined,
     proposal: {
-      title: `${professionalName}'s accepted proposal`,
+      title: `${professionalName}'s Accepted Proposal`,
       meta: `Submitted ${formatDate(project.request.createdAt)}`,
       details: [
         { label: "Bid", value: formatMoney(project.request.bidAmount) },
-        { label: "Duration", value: project.request.duration },
+        { label: "Duration", value: project.request.duration ? capitalizeFirst(project.request.duration) : "Not specified" },
         { label: "Status", value: formatStatus(project.request.status) },
         { label: "Origin", value: formatStatus(project.request.origin) },
-        { label: "Last updated", value: formatDate(project.request.updatedAt) },
+        { label: "Last Updated", value: formatDate(project.request.updatedAt) },
       ],
-      body: project.request.coverLetter || "No cover letter provided.",
+      body: project.request.coverLetter ? capitalizeFirst(project.request.coverLetter) : "No cover letter provided.",
       files: extractFileNames(project.request.attachmentsJson),
     },
     negotiations: negotiations.map((item) => ({
-      title: `${formatStatus(item.senderRole)} message`,
+      title: `${formatStatus(item.senderRole)} Counter-Offer`,
       meta: formatDate(item.createdAt),
       details: [
-        { label: "Offered bid", value: formatMoney(item.bidAmount) },
-        { label: "Offered duration", value: item.duration ?? "Not changed" },
-        { label: "Previous bid", value: formatMoney(item.previousBidAmount) },
-        { label: "Previous duration", value: item.previousDuration ?? "Not recorded" },
+        { label: "Offered Bid", value: formatMoney(item.bidAmount) },
+        { label: "Offered Duration", value: item.duration ? capitalizeFirst(item.duration) : "Not changed" },
+        { label: "Previous Bid", value: formatMoney(item.previousBidAmount) },
+        { label: "Previous Duration", value: item.previousDuration ? capitalizeFirst(item.previousDuration) : "Not recorded" },
       ],
-      body: item.message,
+      body: item.message ? capitalizeFirst(item.message) : "",
     })),
     milestones: project.milestones.map((item, index) => ({
-      title: `${index + 1}. ${item.title}`,
+      title: `${index + 1}. ${capitalizeWords(item.title)}`,
       meta: formatStatus(item.status),
       details: [
         { label: "Amount", value: formatMoney(item.amount) },
-        { label: "Due", value: formatDate(item.dueDate) },
+        { label: "Due Date", value: formatDate(item.dueDate) },
         { label: "Submitted", value: formatDate(item.submittedAt) },
         { label: "Approved", value: formatDate(item.approvedAt) },
         {
@@ -327,10 +343,10 @@ export async function GET(
           value: item.payment ? formatStatus(item.payment.status) : "No payment record",
         },
       ],
-      body: item.description ?? "No description provided.",
+      body: item.description ? capitalizeFirst(item.description) : "No description provided.",
     })),
     workUploads: project.workUploads.map((item) => ({
-      title: item.title,
+      title: capitalizeWords(item.title),
       meta: formatDate(item.createdAt),
       details: [
         { label: "Round", value: String(item.roundNumber) },
@@ -338,11 +354,11 @@ export async function GET(
         {
           label: "Milestone",
           value: item.milestoneId
-            ? (project.milestones.find((m) => m.id === item.milestoneId)?.title ?? "Linked Milestone")
-            : "Final/general upload",
+            ? capitalizeWords(project.milestones.find((m) => m.id === item.milestoneId)?.title ?? "Linked Milestone")
+            : "Final / General Upload",
         },
       ],
-      body: item.note ?? "No note provided.",
+      body: item.note ? capitalizeFirst(item.note) : "No note provided.",
       files: [item.fileName, ...extractFileNames(item.filesJson)].filter(
         (value, index, values): value is string =>
           Boolean(value) && values.indexOf(value) === index,
@@ -354,42 +370,42 @@ export async function GET(
         session.role === "ADMIN"
           ? [
               { label: "Charged", value: formatMoney(item.amount, item.currency) },
-              { label: "Base amount", value: formatMoney(item.baseAmount, item.currency) },
+              { label: "Base Amount", value: formatMoney(item.baseAmount, item.currency) },
               ...(commissionEnabled && item.clientFeeAmount > 0
-                ? [{ label: "Client fee", value: formatMoney(item.clientFeeAmount, item.currency) }]
+                ? [{ label: "Client Fee", value: formatMoney(item.clientFeeAmount, item.currency) }]
                 : []),
               {
-                label: "Professional payout",
+                label: "Professional Payout",
                 value: formatMoney(
                   commissionEnabled ? item.professionalPayoutAmount : item.baseAmount,
                   item.currency,
                 ),
               },
               ...(commissionEnabled && item.adminNetAmount > 0
-                ? [{ label: "Platform amount", value: formatMoney(item.adminNetAmount, item.currency) }]
+                ? [{ label: "Platform Amount", value: formatMoney(item.adminNetAmount, item.currency) }]
                 : []),
             ]
           : session.userId === project.clientId
             ? [
                 { label: "Charged", value: formatMoney(item.amount, item.currency) },
                 {
-                  label: "Milestone amount",
+                  label: "Milestone Amount",
                   value: formatMoney(item.baseAmount, item.currency),
                 },
                 ...(commissionEnabled && item.clientFeeAmount > 0
-                  ? [{ label: "Client service fee", value: formatMoney(item.clientFeeAmount, item.currency) }]
+                  ? [{ label: "Client Service Fee", value: formatMoney(item.clientFeeAmount, item.currency) }]
                   : []),
               ]
             : [
                 {
-                  label: "Client milestone payment",
+                  label: "Client Milestone Payment",
                   value: formatMoney(item.baseAmount, item.currency),
                 },
                 ...(commissionEnabled && item.commissionAmount > 0
-                  ? [{ label: "Platform commission", value: formatMoney(item.commissionAmount, item.currency) }]
+                  ? [{ label: "Platform Commission", value: formatMoney(item.commissionAmount, item.currency) }]
                   : []),
                 {
-                  label: "Net earnings",
+                  label: "Net Earnings",
                   value: formatMoney(
                     commissionEnabled ? item.professionalPayoutAmount : item.baseAmount,
                     item.currency,
@@ -397,8 +413,9 @@ export async function GET(
                 },
               ];
       return {
-        title:
+        title: capitalizeWords(
           project.milestones.find((m) => m.id === item.milestoneId)?.title ?? "Milestone Payment",
+        ),
         meta: formatDate(item.createdAt),
         details: [
           { label: "Status", value: formatStatus(item.status) },
@@ -410,11 +427,11 @@ export async function GET(
           },
           { label: "Captured", value: formatDate(item.capturedAt) },
         ],
-        body: item.failureReason ? `Failure reason: ${item.failureReason}` : undefined,
+        body: item.failureReason ? `Failure reason: ${capitalizeFirst(item.failureReason)}` : undefined,
       };
     }),
     transactions: transactions.map((item) => ({
-      title: item.description,
+      title: capitalizeFirst(item.description),
       meta: formatDate(item.createdAt),
       details: [
         { label: "Type", value: formatStatus(item.type) },
@@ -423,42 +440,42 @@ export async function GET(
         {
           label: "Milestone",
           value: item.milestoneId
-            ? (project.milestones.find((m) => m.id === item.milestoneId)?.title ?? "Linked Milestone")
+            ? capitalizeWords(project.milestones.find((m) => m.id === item.milestoneId)?.title ?? "Linked Milestone")
             : "Not linked",
         },
       ],
     })),
     timeline: project.timelineEvents.map((item) => ({
-      title: item.title,
+      title: capitalizeFirst(item.title),
       meta: formatDate(item.createdAt),
       details: [
         { label: "Actor", value: formatStatus(item.actorRole) },
         { label: "Event", value: formatStatus(item.type) },
         { label: "Progress", value: item.progress != null ? `${item.progress}%` : "Not changed" },
-        { label: "Stage", value: item.stage ?? "Not changed" },
+        { label: "Stage", value: item.stage ? capitalizeWords(item.stage) : "Not changed" },
       ],
-      body: item.description ?? undefined,
+      body: item.description ? capitalizeFirst(item.description) : undefined,
       files: extractFileNames(item.attachmentJson),
     })),
     reviews,
     dispute: dispute
       ? {
-          title: `${formatStatus(dispute.issueType)} dispute`,
+          title: `${formatStatus(dispute.issueType)} Dispute`,
           meta: `Opened ${formatDate(dispute.createdAt)}`,
           details: [
             { label: "Status", value: formatStatus(dispute.status) },
             { label: "Priority", value: formatStatus(dispute.priority) },
-            { label: "Reported by", value: formatStatus(dispute.reporterRole) },
-            { label: "Last updated", value: formatDate(dispute.updatedAt) },
+            { label: "Reported By", value: formatStatus(dispute.reporterRole) },
+            { label: "Last Updated", value: formatDate(dispute.updatedAt) },
           ],
-          body: dispute.message,
+          body: capitalizeFirst(dispute.message),
           files: extractFileNames(dispute.attachmentsJson),
         }
       : undefined,
     disputeMessages: disputeMessages.map((item) => ({
-      title: `${formatStatus(item.senderRole)} message`,
+      title: `${formatStatus(item.senderRole)} Message`,
       meta: formatDate(item.createdAt),
-      body: item.message,
+      body: capitalizeFirst(item.message),
     })),
   };
 

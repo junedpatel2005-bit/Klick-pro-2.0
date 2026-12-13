@@ -30,6 +30,7 @@ import {
   claimProjectReopenSlot,
   countReopenMarkers,
 } from "@/lib/project-reopen";
+import { buildProjectFileUrl } from "@/lib/secure-link";
 
 const attachmentIds = z.array(z.number().int().positive()).min(1).max(10);
 
@@ -401,7 +402,7 @@ export async function POST(request: NextRequest) {
         name: file.fileName,
         mimeType: file.mimeType,
         sizeBytes: file.sizeBytes,
-        url: `/api/v1/portal/project-files/${file.id}`,
+        url: buildProjectFileUrl(file.id),
       }));
     };
 

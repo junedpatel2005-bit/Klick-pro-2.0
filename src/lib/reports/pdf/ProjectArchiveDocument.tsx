@@ -1,6 +1,7 @@
 import { Document, Page, Text, View, StyleSheet, Image } from "@react-pdf/renderer";
 import { reportTheme } from "./theme";
 import { getBrandLogoBase64 } from "./brand-logo";
+import { capitalizeFirst, capitalizeWords } from "@/lib/utils";
 
 export type ArchiveField = { label: string; value: string };
 export type ArchiveEntry = {
@@ -15,6 +16,7 @@ export type ProjectArchiveData = {
   projectId: number;
   title: string;
   status: string;
+  rawStatus?: string;
   generatedFor: string;
   completedAt: string;
   overview: ArchiveField[];
@@ -36,40 +38,114 @@ export type ProjectArchiveData = {
 
 const styles = StyleSheet.create({
   page: {
-    paddingTop: 104,
-    paddingBottom: 54,
-    paddingHorizontal: 34,
+    paddingTop: 112,
+    paddingBottom: 52,
+    paddingHorizontal: 36,
     fontFamily: "Helvetica",
     fontSize: 8.5,
-    lineHeight: 1.4,
+    lineHeight: 1.45,
     color: reportTheme.ink,
+    backgroundColor: reportTheme.white,
   },
   header: {
     position: "absolute",
     top: 0,
     left: 0,
     right: 0,
-    height: 86,
-    paddingHorizontal: 34,
-    paddingTop: 20,
+    height: 92,
+    paddingHorizontal: 36,
+    paddingTop: 16,
+    paddingBottom: 12,
     backgroundColor: reportTheme.ink,
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "flex-start",
   },
-  brand: {
-    color: reportTheme.cta,
-    fontSize: 8,
+  headerLeft: {
+    flex: 1,
+    paddingRight: 16,
+  },
+  brandRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    marginBottom: 7,
+  },
+  logoBox: {
+    width: 26,
+    height: 26,
+    backgroundColor: reportTheme.white,
+    borderRadius: 5,
+    padding: 3,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  logoImage: {
+    width: 20,
+    height: 20,
+    objectFit: "contain",
+  },
+  brandName: {
+    color: reportTheme.white,
+    fontSize: 10.5,
     fontWeight: "bold",
-    letterSpacing: 1.8,
+    letterSpacing: 1.4,
+  },
+  brandSub: {
+    color: reportTheme.cta,
+    fontSize: 6.5,
+    fontWeight: "bold",
+    letterSpacing: 1,
+    textTransform: "uppercase",
+    marginTop: 1,
+  },
+  title: {
+    color: reportTheme.white,
+    fontSize: 15.5,
+    fontWeight: "bold",
+    lineHeight: 1.25,
+  },
+  headerMeta: {
+    marginTop: 3,
+    color: "#cbd5e1",
+    fontSize: 7.5,
+    lineHeight: 1.35,
+  },
+  headerRight: {
+    alignItems: "flex-end",
+    minWidth: 145,
+  },
+  confidentialBadge: {
+    backgroundColor: "#1e293b",
+    borderWidth: 0.8,
+    borderColor: "#334155",
+    borderRadius: 3,
+    paddingVertical: 3,
+    paddingHorizontal: 7,
+    marginBottom: 5,
+  },
+  confidentialText: {
+    fontSize: 6.5,
+    fontWeight: "bold",
+    color: "#38bdf8",
+    letterSpacing: 0.8,
     textTransform: "uppercase",
   },
-  title: { marginTop: 5, color: reportTheme.white, fontSize: 18, fontWeight: "bold" },
-  headerMeta: { marginTop: 5, color: "#cbd5e1", fontSize: 8 },
+  accentBar: {
+    position: "absolute",
+    top: 92,
+    left: 0,
+    right: 0,
+    height: 2.5,
+    backgroundColor: reportTheme.cta,
+  },
   footer: {
     position: "absolute",
     bottom: 0,
     left: 0,
     right: 0,
     height: 38,
-    paddingHorizontal: 34,
+    paddingHorizontal: 36,
     paddingTop: 10,
     borderTopWidth: 1,
     borderTopColor: reportTheme.border,
@@ -78,90 +154,181 @@ const styles = StyleSheet.create({
   },
   footerText: { color: reportTheme.muted, fontSize: 7.5 },
   hero: {
-    marginBottom: 16,
-    padding: 14,
+    marginBottom: 18,
+    paddingVertical: 14,
+    paddingHorizontal: 16,
     borderWidth: 1,
     borderColor: reportTheme.border,
+    borderLeftWidth: 3.5,
+    borderLeftColor: reportTheme.primary,
     borderRadius: 6,
     backgroundColor: reportTheme.zebra,
   },
-  heroTop: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  heroTitle: { maxWidth: "78%", fontSize: 14, fontWeight: "bold" },
+  heroTop: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10 },
+  heroTitle: {
+    flex: 1,
+    fontSize: 14,
+    fontWeight: "bold",
+    color: reportTheme.ink,
+    lineHeight: 1.3,
+  },
   statusBadge: {
     paddingVertical: 4,
-    paddingHorizontal: 9,
-    borderRadius: 10,
-    backgroundColor: "#dcfce7",
+    paddingHorizontal: 10,
+    borderRadius: 12,
+    borderWidth: 0.8,
   },
   statusText: {
-    color: "#15803d",
     fontSize: 7,
     fontWeight: "bold",
-    letterSpacing: 0.4,
+    letterSpacing: 0.5,
     textTransform: "uppercase",
   },
-  section: { marginBottom: 15 },
+  heroMeta: {
+    marginTop: 6,
+    fontSize: 8,
+    color: reportTheme.muted,
+    lineHeight: 1.35,
+  },
+  section: { marginBottom: 16 },
   sectionTitle: {
-    marginBottom: 7,
+    marginBottom: 9,
     paddingBottom: 4,
     borderBottomWidth: 1.5,
     borderBottomColor: reportTheme.cta,
     color: reportTheme.ink,
     fontSize: 10.5,
     fontWeight: "bold",
+    letterSpacing: 0.2,
   },
-  grid: { flexDirection: "row", flexWrap: "wrap", marginHorizontal: -4 },
-  gridCell: { width: "50%", paddingHorizontal: 4, marginBottom: 7 },
+  overviewCard: {
+    paddingTop: 11,
+    paddingHorizontal: 12,
+    paddingBottom: 4,
+    borderWidth: 1,
+    borderColor: reportTheme.border,
+    borderRadius: 6,
+    backgroundColor: reportTheme.white,
+  },
+  grid: { flexDirection: "row", flexWrap: "wrap" },
+  gridCell: { width: "50%", paddingRight: 12, marginBottom: 9 },
   label: {
     color: reportTheme.muted,
-    fontSize: 6.8,
+    fontSize: 6.5,
     fontWeight: "bold",
-    letterSpacing: 0.45,
+    letterSpacing: 0.5,
     textTransform: "uppercase",
   },
-  value: { marginTop: 1.5, color: reportTheme.ink, fontSize: 8.5 },
-  parties: { flexDirection: "row", marginHorizontal: -5 },
+  value: {
+    marginTop: 2,
+    color: reportTheme.ink,
+    fontSize: 8.5,
+    fontWeight: "bold",
+    lineHeight: 1.35,
+  },
+  parties: { flexDirection: "row", gap: 12 },
   party: {
-    width: "50%",
-    marginHorizontal: 5,
-    padding: 10,
+    flex: 1,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: reportTheme.border,
+    borderTopWidth: 2.5,
+    borderTopColor: reportTheme.primary,
+    borderRadius: 6,
+    backgroundColor: reportTheme.white,
+  },
+  partyTitle: {
+    marginBottom: 8,
+    paddingBottom: 4,
+    borderBottomWidth: 0.8,
+    borderBottomColor: reportTheme.border,
+    color: reportTheme.primary,
+    fontSize: 9.2,
+    fontWeight: "bold",
+    letterSpacing: 0.3,
+  },
+  partyField: { marginBottom: 7 },
+  bodyBox: {
+    padding: 12,
+    borderLeftWidth: 2.5,
+    borderLeftColor: reportTheme.primary,
+    borderRadius: 4,
+    backgroundColor: reportTheme.zebra,
+    color: "#334155",
+    fontSize: 8.5,
+    lineHeight: 1.5,
+  },
+  entry: {
+    marginBottom: 9,
+    padding: 11,
     borderWidth: 1,
     borderColor: reportTheme.border,
     borderRadius: 5,
+    backgroundColor: reportTheme.white,
   },
-  partyTitle: { marginBottom: 7, color: reportTheme.primary, fontSize: 9, fontWeight: "bold" },
-  bodyBox: {
-    padding: 10,
-    borderLeftWidth: 2,
-    borderLeftColor: reportTheme.primary,
-    backgroundColor: reportTheme.zebra,
-    color: "#334155",
+  entryHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "flex-start",
+    paddingBottom: 5,
+    borderBottomWidth: 0.6,
+    borderBottomColor: "#e2e8f0",
+    gap: 8,
   },
-  entry: {
-    marginBottom: 8,
-    padding: 9,
-    borderWidth: 1,
-    borderColor: reportTheme.border,
-    borderRadius: 4,
+  entryTitle: { flex: 1, fontSize: 9.2, fontWeight: "bold", color: reportTheme.ink },
+  entryMeta: {
+    textAlign: "right",
+    fontSize: 7.5,
+    fontWeight: "bold",
+    color: reportTheme.muted,
   },
-  entryHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start" },
-  entryTitle: { width: "62%", fontSize: 9, fontWeight: "bold", color: reportTheme.ink },
-  entryMeta: { width: "36%", textAlign: "right", fontSize: 7.5, color: reportTheme.muted },
-  inlineFields: { flexDirection: "row", flexWrap: "wrap", marginTop: 6, marginHorizontal: -4 },
-  inlineField: { width: "33.333%", paddingHorizontal: 4, marginBottom: 5 },
-  entryBody: { marginTop: 6, color: "#334155", fontSize: 8.2 },
-  files: { marginTop: 6, paddingTop: 5, borderTopWidth: 1, borderTopColor: reportTheme.border },
-  file: { color: reportTheme.muted, fontSize: 7.5, marginTop: 1.5 },
+  inlineFields: { flexDirection: "row", flexWrap: "wrap", marginTop: 8 },
+  inlineField: { width: "33.333%", paddingRight: 10, marginBottom: 6 },
+  entryBody: { marginTop: 6, color: "#334155", fontSize: 8.3, lineHeight: 1.45 },
+  files: { marginTop: 7, paddingTop: 6, borderTopWidth: 0.8, borderTopColor: reportTheme.border },
+  file: { color: reportTheme.muted, fontSize: 7.6, marginTop: 2 },
   empty: {
-    padding: 10,
+    padding: 12,
     borderWidth: 1,
     borderColor: reportTheme.border,
-    borderRadius: 4,
+    borderRadius: 5,
+    backgroundColor: reportTheme.zebra,
     color: reportTheme.muted,
     fontSize: 8,
     textAlign: "center",
   },
 });
+
+function formatArchiveValue(value: string | undefined | null): string {
+  if (!value) return "Not provided";
+  const trimmed = value.trim();
+  if (!trimmed) return "Not provided";
+  if (
+    trimmed.includes("@") ||
+    trimmed.startsWith("http") ||
+    trimmed.startsWith("INR") ||
+    trimmed.startsWith("₹") ||
+    trimmed.startsWith("#") ||
+    /^\d/.test(trimmed)
+  ) {
+    return trimmed;
+  }
+  return capitalizeFirst(trimmed);
+}
+
+function getStatusBadgeColors(status: string, rawStatus?: string) {
+  const key = (rawStatus || status).toUpperCase();
+  if (key.includes("COMPLET") || key.includes("APPROV") || key.includes("PAID")) {
+    return { bg: "#dcfce7", border: "#86efac", text: "#15803d" };
+  }
+  if (key.includes("DISPUT") || key.includes("CANCEL") || key.includes("DECLIN")) {
+    return { bg: "#fee2e2", border: "#fca5a5", text: "#b91c1c" };
+  }
+  if (key.includes("REVISION") || key.includes("PENDING") || key.includes("READY")) {
+    return { bg: "#fef3c7", border: "#fcd34d", text: "#b45309" };
+  }
+  return { bg: "#e0f2fe", border: "#7dd3fc", text: "#0369a1" };
+}
 
 function Fields({ fields, columns = 2 }: { fields: ArchiveField[]; columns?: 2 | 3 }) {
   return (
@@ -171,8 +338,8 @@ function Fields({ fields, columns = 2 }: { fields: ArchiveField[]; columns?: 2 |
           key={`${field.label}-${index}`}
           style={columns === 2 ? styles.gridCell : styles.inlineField}
         >
-          <Text style={styles.label}>{field.label}</Text>
-          <Text style={styles.value}>{field.value || "Not provided"}</Text>
+          <Text style={styles.label}>{capitalizeWords(field.label)}</Text>
+          <Text style={styles.value}>{formatArchiveValue(field.value)}</Text>
         </View>
       ))}
     </View>
@@ -183,14 +350,14 @@ function Entry({ entry }: { entry: ArchiveEntry }) {
   return (
     <View style={styles.entry} wrap={false}>
       <View style={styles.entryHeader}>
-        <Text style={styles.entryTitle}>{entry.title}</Text>
-        {entry.meta ? <Text style={styles.entryMeta}>{entry.meta}</Text> : null}
+        <Text style={styles.entryTitle}>{capitalizeFirst(entry.title)}</Text>
+        {entry.meta ? <Text style={styles.entryMeta}>{capitalizeFirst(entry.meta)}</Text> : null}
       </View>
       {entry.details?.length ? <Fields fields={entry.details} columns={3} /> : null}
-      {entry.body ? <Text style={styles.entryBody}>{entry.body}</Text> : null}
+      {entry.body ? <Text style={styles.entryBody}>{capitalizeFirst(entry.body)}</Text> : null}
       {entry.files?.length ? (
         <View style={styles.files}>
-          <Text style={styles.label}>Files</Text>
+          <Text style={styles.label}>Attachments</Text>
           {entry.files.map((file, index) => (
             <Text key={`${file}-${index}`} style={styles.file}>
               {index + 1}. {file}
@@ -205,13 +372,13 @@ function Entry({ entry }: { entry: ArchiveEntry }) {
 function Section({ title, entries }: { title: string; entries: ArchiveEntry[] }) {
   return (
     <View style={styles.section}>
-      <Text style={styles.sectionTitle} minPresenceAhead={32}>
-        {title}
+      <Text style={styles.sectionTitle} minPresenceAhead={40}>
+        {capitalizeWords(title)}
       </Text>
       {entries.length ? (
         entries.map((entry, index) => <Entry key={`${title}-${index}`} entry={entry} />)
       ) : (
-        <Text style={styles.empty}>No records.</Text>
+        <Text style={styles.empty}>No records available.</Text>
       )}
     </View>
   );
@@ -219,28 +386,49 @@ function Section({ title, entries }: { title: string; entries: ArchiveEntry[] })
 
 function Header({ data }: { data: ProjectArchiveData }) {
   const brandLogo = getBrandLogoBase64();
+  const isCompleted =
+    data.rawStatus === "COMPLETED" || data.status.toLowerCase().includes("completed");
+  const safeTitle = capitalizeWords(data.title || "Marketplace Project");
+  const safeViewer = capitalizeWords(data.generatedFor || "Account Holder");
+
   return (
-    <View style={styles.header} fixed>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 4 }}>
-        <View style={{ width: 26, height: 26, backgroundColor: "#ffffff", borderRadius: 5, padding: 3, justifyContent: "center", alignItems: "center" }}>
-          {brandLogo ? (
-            <Image src={brandLogo} style={{ width: 20, height: 20, objectFit: "contain" }} />
-          ) : null}
+    <>
+      <View style={styles.header} fixed>
+        <View style={styles.headerLeft}>
+          <View style={styles.brandRow}>
+            <View style={styles.logoBox}>
+              {brandLogo ? (
+                <Image src={brandLogo} style={styles.logoImage} />
+              ) : (
+                <Text style={{ fontSize: 9, fontWeight: "bold", color: reportTheme.ink }}>KP</Text>
+              )}
+            </View>
+            <View>
+              <Text style={styles.brandName}>KLICK-PRO</Text>
+              <Text style={styles.brandSub}>Official Project Audit Record</Text>
+            </View>
+          </View>
+          <Text style={styles.title}>
+            {isCompleted ? "Completed Project Details" : "Project Progress & Audit Record"}
+          </Text>
         </View>
-        <Text style={styles.brand}>Klick-Pro project record</Text>
+        <View style={styles.headerRight}>
+          <View style={styles.confidentialBadge}>
+            <Text style={styles.confidentialText}>Official Record</Text>
+          </View>
+          <Text style={styles.headerMeta}>Project: {safeTitle}</Text>
+          <Text style={styles.headerMeta}>Prepared For: {safeViewer}</Text>
+        </View>
       </View>
-      <Text style={styles.title}>Completed project details</Text>
-      <Text style={styles.headerMeta}>
-        {data.title ? `${data.title} - ` : ""}Generated for {data.generatedFor}
-      </Text>
-    </View>
+      <View style={styles.accentBar} fixed />
+    </>
   );
 }
 
 function Footer() {
   return (
     <View style={styles.footer} fixed>
-      <Text style={styles.footerText}>Klick-Pro - Confidential project record</Text>
+      <Text style={styles.footerText}>Klick-Pro Enterprise Platform · Confidential Project Record</Text>
       <Text
         style={styles.footerText}
         render={({ pageNumber, totalPages }) => `Page ${pageNumber} of ${totalPages}`}
@@ -250,57 +438,85 @@ function Footer() {
 }
 
 export function ProjectArchiveDocument({ data }: { data: ProjectArchiveData }) {
+  const safeProjectTitle = capitalizeWords(data.title || "Marketplace Project");
+  const isCompleted =
+    data.rawStatus === "COMPLETED" || data.status.toLowerCase().includes("completed");
+  const badgeColors = getStatusBadgeColors(data.status, data.rawStatus);
+
   return (
-    <Document title={`Project ${data.projectId} - ${data.title}`} author="Klick-Pro">
+    <Document title={`Project - ${safeProjectTitle}`} author="Klick-Pro">
       <Page size="A4" style={styles.page} wrap>
         <Header data={data} />
         <View style={styles.hero} wrap={false}>
           <View style={styles.heroTop}>
-            <Text style={styles.heroTitle}>{data.title}</Text>
-            <View style={styles.statusBadge}>
-              <Text style={styles.statusText}>{data.status}</Text>
+            <Text style={styles.heroTitle}>{safeProjectTitle}</Text>
+            <View
+              style={[
+                styles.statusBadge,
+                { backgroundColor: badgeColors.bg, borderColor: badgeColors.border },
+              ]}
+            >
+              <Text style={[styles.statusText, { color: badgeColors.text }]}>
+                {capitalizeWords(data.status)}
+              </Text>
             </View>
           </View>
-          <Text style={[styles.value, { marginTop: 6 }]}>Completed {data.completedAt}</Text>
+          <Text style={styles.heroMeta}>
+            {isCompleted && data.completedAt !== "Not recorded"
+              ? `Completed on ${data.completedAt}`
+              : `Current status: ${capitalizeWords(data.status)} · Completion date pending`}
+          </Text>
         </View>
 
         <View style={styles.section} wrap={false}>
-          <Text style={styles.sectionTitle}>Project overview</Text>
-          <Fields fields={data.overview} />
+          <Text style={styles.sectionTitle}>Project Overview</Text>
+          <View style={styles.overviewCard}>
+            <Fields fields={data.overview} />
+          </View>
         </View>
 
         <View style={styles.section} wrap={false}>
-          <Text style={styles.sectionTitle}>Project participants</Text>
+          <Text style={styles.sectionTitle}>Project Participants</Text>
           <View style={styles.parties}>
             <View style={styles.party}>
               <Text style={styles.partyTitle}>Client</Text>
-              <Fields fields={data.client} />
+              {data.client.map((field, idx) => (
+                <View key={`client-${idx}`} style={styles.partyField}>
+                  <Text style={styles.label}>{capitalizeWords(field.label)}</Text>
+                  <Text style={styles.value}>{formatArchiveValue(field.value)}</Text>
+                </View>
+              ))}
             </View>
             <View style={styles.party}>
               <Text style={styles.partyTitle}>Professional</Text>
-              <Fields fields={data.professional} />
+              {data.professional.map((field, idx) => (
+                <View key={`pro-${idx}`} style={styles.partyField}>
+                  <Text style={styles.label}>{capitalizeWords(field.label)}</Text>
+                  <Text style={styles.value}>{formatArchiveValue(field.value)}</Text>
+                </View>
+              ))}
             </View>
           </View>
         </View>
 
         {data.description ? (
           <View style={styles.section} wrap={false}>
-            <Text style={styles.sectionTitle}>Original job description</Text>
-            <Text style={styles.bodyBox}>{data.description}</Text>
+            <Text style={styles.sectionTitle}>Original Job Description</Text>
+            <Text style={styles.bodyBox}>{capitalizeFirst(data.description)}</Text>
           </View>
         ) : null}
 
-        <Section title="Accepted proposal" entries={[data.proposal]} />
-        <Section title="Negotiation history" entries={data.negotiations} />
+        <Section title="Accepted Proposal" entries={[data.proposal]} />
+        <Section title="Negotiation History" entries={data.negotiations} />
         <Section title="Milestones" entries={data.milestones} />
-        <Section title="Work submissions and files" entries={data.workUploads} />
-        <Section title="Revision, review, and completion requests" entries={data.requests} />
+        <Section title="Work Submissions & Files" entries={data.workUploads} />
+        <Section title="Revision, Review & Completion Requests" entries={data.requests} />
         <Section title="Payments" entries={data.payments} />
-        <Section title="Project ledger" entries={data.transactions} />
-        <Section title="Complete activity timeline" entries={data.timeline} />
-        <Section title="Participant reviews" entries={data.reviews} />
-        {data.dispute ? <Section title="Dispute" entries={[data.dispute]} /> : null}
-        {data.dispute ? <Section title="Dispute messages" entries={data.disputeMessages} /> : null}
+        <Section title="Project Ledger" entries={data.transactions} />
+        <Section title="Complete Activity Timeline" entries={data.timeline} />
+        <Section title="Participant Reviews" entries={data.reviews} />
+        {data.dispute ? <Section title="Dispute Details" entries={[data.dispute]} /> : null}
+        {data.dispute ? <Section title="Dispute Messages" entries={data.disputeMessages} /> : null}
         <Footer />
       </Page>
     </Document>

@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import ClientReports from "@/routes/client/reports";
 
 export const metadata: Metadata = {
-  title: "Payment Reports & Invoices",
+  title: "Payment Reports & Receipts",
   description:
-    "Download GST-compliant project invoices, escrow release statements, and milestone payment summaries.",
+    "Download project payment receipts, escrow release statements, and milestone payment summaries.",
 };
 
 export default function Page() {

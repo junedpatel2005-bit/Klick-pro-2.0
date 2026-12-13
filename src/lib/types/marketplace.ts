@@ -137,6 +137,8 @@ export type MarketplaceJob = {
   totalJobHours: number | null;
   createdAt: string;
   status: "OPEN" | "CLOSED" | "DRAFT";
+  isNoLongerAvailable?: boolean;
+  noLongerAvailableReason?: string | null;
   proposalCount: number;
   client: {
     id?: number;

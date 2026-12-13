@@ -309,7 +309,7 @@ export function exportPaymentReceiptCsv(params: PaymentReceiptCsvParams): void {
   // 1. Transaction Overview
   const refNum = params.invoiceNumber ? `#${params.invoiceNumber}` : `#PAY-${params.paymentId}`;
   sections.push({
-    title: "Tax Invoice & Transaction Overview",
+    title: "Receipt & Transaction Overview",
     headers: ["Receipt Property", "Particulars"],
     rows: [
       ["Platform Issuer", "Klick-Pro Enterprise Platform (Certified Digital Receipt)"],
@@ -378,7 +378,7 @@ export function exportPaymentReceiptCsv(params: PaymentReceiptCsvParams): void {
 
   downloadCsvFile({
     filename: `klick-pro-receipt-${params.invoiceNumber || params.paymentId}`,
-    title: `Official Tax Invoice & Receipt ${refNum}`,
+    title: `Official Payment Receipt ${refNum}`,
     sections,
     headers: [],
     rows: [],

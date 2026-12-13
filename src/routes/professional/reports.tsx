@@ -437,8 +437,6 @@ export default function ProfessionalReports() {
       0,
     );
 
-    const tdsDeducted = Math.round(grossEarnings * 0.01);
-
     const netEarningsCredited = filteredEarnings.reduce(
       (sum, item) => sum + (Number(item.netAmount ?? item.amount) || 0),
       0,
@@ -449,7 +447,6 @@ export default function ProfessionalReports() {
     return {
       grossEarnings,
       commissionDeducted,
-      tdsDeducted,
       netEarningsCredited,
       walletAvailable,
     };
@@ -729,8 +726,8 @@ export default function ProfessionalReports() {
             </h1>
             <p className="mt-1 text-xs sm:text-sm text-muted-foreground max-w-2xl leading-relaxed">
               {isCommissionOn
-                ? "Official audit statements of your milestone billings, platform commissions, Section 194-O statutory TDS deductions, and verified bank/UPI disbursements."
-                : "Official audit statements of your milestone billings, full 100% payouts, Section 194-O statutory TDS deductions, and verified bank/UPI disbursements."}
+                ? "Official audit statements of your milestone billings, platform commissions, and verified bank/UPI disbursements."
+                : "Official audit statements of your milestone billings, full 100% payouts, and verified bank/UPI disbursements."}
             </p>
           </div>
 
@@ -1103,8 +1100,8 @@ export default function ProfessionalReports() {
       {/* ===================================================================== */}
       {tab === "transactions" && (
         <div className="space-y-6">
-          {/* 4 Executive KPI Cards with Skeletons */}
-          <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+          {/* 3 Executive KPI Cards with Skeletons */}
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <div className="rounded-2xl border border-border bg-card p-4 sm:p-5 shadow-xs">
               <div className="flex items-center justify-between text-muted-foreground">
                 <span className="text-xs font-semibold uppercase tracking-wider">Gross Milestone Earnings</span>
@@ -1145,21 +1142,6 @@ export default function ProfessionalReports() {
                   ? `Service fee (${Math.round(commissionRate * 100)}%) retained`
                   : "100% credited to your wallet"}
               </p>
-            </div>
-
-            <div className="rounded-2xl border border-border bg-card p-4 sm:p-5 shadow-xs">
-              <div className="flex items-center justify-between text-muted-foreground">
-                <span className="text-xs font-semibold uppercase tracking-wider">Statutory TDS (Sec 194-O)</span>
-                <ShieldCheck className="h-4 w-4 text-amber-600 dark:text-amber-400" />
-              </div>
-              {loading ? (
-                <div className="mt-2 h-8 w-28 rounded-lg bg-muted/70 animate-pulse" />
-              ) : (
-                <div className="mt-2 font-display text-2xl font-bold tracking-tight text-foreground sm:text-3xl truncate">
-                  {formatCurrencyNoZero(metrics.tdsDeducted)}
-                </div>
-              )}
-              <p className="mt-1 text-xs text-muted-foreground">1% participant withholding credit</p>
             </div>
 
             <div className="rounded-2xl border border-border bg-card p-4 sm:p-5 shadow-xs">

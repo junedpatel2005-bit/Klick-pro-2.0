@@ -13,7 +13,7 @@ import { attachLastActorRole } from "@/lib/project-request-actions";
 import { inferLocationFromAddress } from "@/lib/india-locations";
 import { getPlatformSetting, isCommissionEnabled } from "@/lib/platform-settings";
 import { processMilestoneValidityReleases } from "@/lib/milestone-validity";
-import { encryptRouteToken, resolveRouteEntityId } from "@/lib/secure-link";
+import { encryptRouteToken, resolveRouteEntityId, rewriteProjectFileJsonUrls } from "@/lib/secure-link";
 
 async function sessionFromRequest(request: NextRequest) {
   const token = request.cookies.get(sessionCookie)?.value;
@@ -1622,6 +1622,15 @@ export async function GET(
               : professionalFullName,
       }));
 
+      const safeUploads = uploads.map((upload) => ({
+        ...upload,
+        filesJson: rewriteProjectFileJsonUrls(upload.filesJson) ?? upload.filesJson,
+      }));
+      const safeTimeline = timelineWithMarketplace.map((event) => ({
+        ...event,
+        attachmentJson: rewriteProjectFileJsonUrls(event.attachmentJson) ?? event.attachmentJson,
+      }));
+
       return NextResponse.json({
         project: {
           ...project,
@@ -1633,9 +1642,9 @@ export async function GET(
         professional,
         client,
         viewerRole,
-        uploads,
+        uploads: safeUploads,
         revisions,
-        timeline: timelineWithMarketplace,
+        timeline: safeTimeline,
         agreedAmount: projectRequest?.bidAmount ?? null,
         negotiations,
         latestNegotiation: negotiations[negotiations.length - 1] ?? null,

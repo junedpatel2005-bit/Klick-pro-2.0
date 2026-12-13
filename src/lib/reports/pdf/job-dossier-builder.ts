@@ -92,7 +92,7 @@ export async function fetchJobDossierData(
   const hasSubmittedProposal = job.projectRequests.some((r) => r.professionalId === session.userId);
   const canViewContractDetails = isOwner || isAdmin || isAssignedPro;
 
-  if (!canViewContractDetails && (!hasSubmittedProposal || Boolean(trackingProject))) {
+  if (!canViewContractDetails && !hasSubmittedProposal) {
     return null;
   }
 

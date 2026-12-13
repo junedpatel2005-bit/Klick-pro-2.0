@@ -625,28 +625,32 @@ export async function getPublicProfessionalProfile(
   return publicProfile;
 }
 
-export async function getOpenJob(id: number): Promise<MarketplaceJob | null> {
-  const runningProject = await db.projectTracking.findFirst({
-    where: { jobId: id, status: { notIn: ["COMPLETED", "CLOSED", "CANCELLED"] } },
-    select: { id: true },
-  });
-  if (runningProject) return null;
+export async function getOpenJob(
+  id: number,
+  viewer?: { userId?: number | null; role?: string | null } | null,
+): Promise<MarketplaceJob | null> {
+  const [anyProject, acceptedRequest] = await Promise.all([
+    db.projectTracking.findFirst({
+      where: { jobId: id, status: { notIn: ["CANCELLED"] } },
+      select: { id: true, status: true },
+    }),
+    db.projectRequest.findFirst({
+      where: { jobId: id, status: "ACCEPTED" },
+      select: { id: true },
+    }),
+  ]);
 
   const startOfTodayUtc = new Date();
   startOfTodayUtc.setUTCHours(0, 0, 0, 0);
 
-  const job = await db.clientJob.findFirst({
+  const rawJob = await db.clientJob.findFirst({
     where: {
       id,
-      status: "OPEN",
       user: { isActive: true },
-      AND: [
-        { OR: [{ jobDate: null }, { jobDate: { lte: new Date() } }] },
-        { OR: [{ deadline: null }, { deadline: { gte: startOfTodayUtc } }] },
-      ],
     },
     select: {
       id: true,
+      status: true,
       title: true,
       description: true,
       category: true,
@@ -693,7 +697,35 @@ export async function getOpenJob(id: number): Promise<MarketplaceJob | null> {
       },
     },
   });
-  if (!job || !job.title || !job.description || !job.category) return null;
+  if (!rawJob || !rawJob.title || !rawJob.description || !rawJob.category) return null;
+
+  const isBeforeJobDate = rawJob.jobDate != null && rawJob.jobDate > new Date();
+  const isExpiredDeadline = rawJob.deadline != null && rawJob.deadline < startOfTodayUtc;
+  const hasAwardedProject = Boolean(anyProject || acceptedRequest);
+  const isOpenEligible =
+    rawJob.status === "OPEN" && !hasAwardedProject && !isBeforeJobDate && !isExpiredDeadline;
+
+  if (!isOpenEligible) {
+    // Closed/assigned jobs are hidden from general search/public visitors, but
+    // professionals who already applied or received a hire offer can still view
+    // the job and their submitted proposal with a clear "No Longer Available" notice.
+    if (viewer?.role !== "PROFESSIONAL" || !viewer.userId || rawJob.status === "DRAFT") {
+      return null;
+    }
+    const existingApplicantRequest = await db.projectRequest.findFirst({
+      where: { jobId: rawJob.id, professionalId: viewer.userId },
+      select: { id: true },
+    });
+    if (!existingApplicantRequest) {
+      return null;
+    }
+  }
+  const job = {
+    ...rawJob,
+    title: rawJob.title,
+    description: rawJob.description,
+    category: rawJob.category,
+  };
 
   const [proposalCount, matchedCat] = await Promise.all([
     db.projectRequest.count({
@@ -808,7 +840,15 @@ export async function getOpenJob(id: number): Promise<MarketplaceJob | null> {
     hourlyRate: job.hourlyRate,
     totalJobHours: job.totalJobHours,
     createdAt: job.createdAt.toISOString(),
-    status: "OPEN",
+    status: (job.status as "OPEN" | "CLOSED" | "DRAFT") ?? "OPEN",
+    isNoLongerAvailable: !isOpenEligible,
+    noLongerAvailableReason: !isOpenEligible
+      ? hasAwardedProject
+        ? "Another professional's proposal has been accepted for this job."
+        : isExpiredDeadline
+          ? "The deadline for this job has expired."
+          : "This job is no longer available."
+      : null,
     proposalCount,
     client: {
       id: job.user.id,

@@ -1,4 +1,5 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
+import { sessionCookie, verifySession } from "@/lib/auth";
 import {
   getOpenJob,
   getProfessional,
@@ -10,7 +11,7 @@ import {
 } from "@/lib/queries/marketplace";
 import { resolveRouteEntityId } from "@/lib/secure-link";
 
-export async function GET(request: Request, { params }: { params: Promise<{ resource: string }> }) {
+export async function GET(request: NextRequest, { params }: { params: Promise<{ resource: string }> }) {
   const { resource } = await params;
   try {
     if (resource === "categories") {
@@ -68,7 +69,17 @@ export async function GET(request: Request, { params }: { params: Promise<{ reso
       );
       if (!parsedId)
         return NextResponse.json({ error: "Job not found." }, { status: 404 });
-      const job = await getOpenJob(parsedId);
+      const token = request.cookies.get(sessionCookie)?.value;
+      let viewer: { userId?: number; role?: string } | null = null;
+      if (token) {
+        try {
+          const session = await verifySession(token);
+          viewer = { userId: session.userId, role: session.role };
+        } catch {
+          viewer = null;
+        }
+      }
+      const job = await getOpenJob(parsedId, viewer);
       return job
         ? NextResponse.json(job)
         : NextResponse.json({ error: "Job not found." }, { status: 404 });

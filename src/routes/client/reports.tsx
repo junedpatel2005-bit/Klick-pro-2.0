@@ -554,7 +554,7 @@ export default function ClientReports() {
                 disabled={isPdfLoading}
                 onClick={() => void downloadPdfWithFeedback(pdfUrl, pdfFilename, rowKey)}
                 className="inline-flex items-center gap-1 rounded-lg border border-border bg-background px-2.5 py-1 text-[11px] font-semibold text-foreground hover:bg-muted transition cursor-pointer disabled:opacity-50"
-                title="Download official Tax Invoice PDF"
+                title="Download official Payment Receipt PDF"
               >
                 {isPdfLoading ? (
                   <Loader2 className="h-3 w-3 animate-spin text-primary" />

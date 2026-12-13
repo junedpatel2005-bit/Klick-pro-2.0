@@ -10,7 +10,7 @@ import {
   validateProjectFile,
 } from "@/lib/project-file-storage";
 import { logServerError } from "@/lib/server-logger";
-import { resolveRouteEntityId } from "@/lib/secure-link";
+import { buildProjectFileUrl, resolveRouteEntityId } from "@/lib/secure-link";
 
 export const runtime = "nodejs";
 
@@ -119,7 +119,7 @@ export async function POST(request: NextRequest) {
           name: record.fileName,
           mimeType: record.mimeType,
           sizeBytes: record.sizeBytes,
-          url: `/api/v1/portal/project-files/${record.id}`,
+          url: buildProjectFileUrl(record.id),
         });
       }
       return NextResponse.json({ attachments }, { status: 201 });

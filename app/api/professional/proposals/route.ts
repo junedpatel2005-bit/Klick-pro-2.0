@@ -133,6 +133,22 @@ export async function POST(request: NextRequest) {
         { error: "This job is no longer accepting proposals." },
         { status: 409 },
       );
+    const [existingProject, existingAccepted] = await Promise.all([
+      db.projectTracking.findFirst({
+        where: { jobId: job.id, status: { notIn: ["CANCELLED"] } },
+        select: { id: true },
+      }),
+      db.projectRequest.findFirst({
+        where: { jobId: job.id, status: "ACCEPTED" },
+        select: { id: true },
+      }),
+    ]);
+    if (existingProject || existingAccepted) {
+      return NextResponse.json(
+        { error: "This job is no longer available because another proposal was accepted." },
+        { status: 409 },
+      );
+    }
     if (job.userId === session.userId)
       return NextResponse.json(
         { error: "You cannot send a proposal to your own job." },
