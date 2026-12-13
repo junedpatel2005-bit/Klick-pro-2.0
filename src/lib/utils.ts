@@ -47,6 +47,34 @@ const COMMON_PRESERVED_ACRONYMS = new Set([
   "IT",
   "ID",
   "OTP",
+  "QA",
+  "E2E",
+  "API",
+  "UI",
+  "UX",
+  "SEO",
+  "CRM",
+  "ERP",
+  "CMS",
+  "PDF",
+  "URL",
+  "SMS",
+  "SLA",
+  "B2B",
+  "B2C",
+  "AC",
+  "TV",
+  "CCTV",
+  "LED",
+  "HVAC",
+  "RO",
+  "UPS",
+  "EV",
+  "AI",
+  "ML",
+  "HR",
+  "VIP",
+  "KYC",
 ]);
 
 /**
@@ -60,6 +88,8 @@ export function capitalizeWords(value: string | null | undefined): string {
   const trimmed = value.trim();
   if (!trimmed) return "";
 
+  const isAllUpperString = /[A-Z]/.test(trimmed) && !/[a-z]/.test(trimmed);
+
   return trimmed
     .split(/(\s+|-|\/)/)
     .map((part) => {
@@ -72,6 +102,15 @@ export function capitalizeWords(value: string | null | undefined): string {
         const upperCore = core.toUpperCase();
         if (COMMON_PRESERVED_ACRONYMS.has(upperCore)) {
           return `${prefix}${upperCore}${suffix}`;
+        }
+        if (
+          !isAllUpperString &&
+          core.length >= 2 &&
+          core.length <= 5 &&
+          /^[A-Z0-9]+$/.test(core) &&
+          /[A-Z]/.test(core)
+        ) {
+          return `${prefix}${core}${suffix}`;
         }
         if (/[A-Z]/.test(core) && /[a-z]/.test(core)) {
           return `${prefix}${core.charAt(0).toUpperCase()}${core.slice(1)}${suffix}`;

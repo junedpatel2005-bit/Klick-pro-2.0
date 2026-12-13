@@ -246,13 +246,14 @@ export function SiteHeader({
 
             {/* Mobile Contact Quick Bar */}
             <div className="pt-3 border-t border-border/80 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2.5 text-xs text-muted-foreground">
-              <a
-                href="tel:+918000000000"
+              <Link
+                href="/contact"
+                onClick={() => setOpen(false)}
                 className="inline-flex items-center gap-1.5 font-medium text-foreground hover:text-primary transition-colors py-1"
               >
                 <Phone className="h-3.5 w-3.5 text-primary" />
-                <span>+91 80000 00000</span>
-              </a>
+                <span>Contact Support</span>
+              </Link>
               <a
                 href="mailto:support@klick-pro.com"
                 className="inline-flex items-center gap-1.5 font-medium text-foreground hover:text-primary transition-colors py-1"

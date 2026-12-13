@@ -26,7 +26,7 @@ const PRICING_TIERS = [
       title: "For Clients",
       price: "₹0",
       period: "Free forever",
-      desc: "Post jobs, receive customized quotes, chat with verified professionals, and manage milestone deliverables at zero platform fee.",
+      desc: "Post jobs, receive customized quotes, chat with verified professionals, and manage milestone deliverables directly for free.",
       includedLabel: "What is included:",
       li1: "Free unlimited job postings",
       li2: "Direct messaging and file sharing",
@@ -135,7 +135,7 @@ export default function Pricing({
                   }`}
                 >
                   {tpl.featured && d.badge && (
-                    <span className="absolute -top-3.5 left-1/2 -translate-x-1/2 rounded-full bg-brand px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-white shadow-sm">
+                    <span className="absolute -top-3.5 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-brand px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-white shadow-sm">
                       <CmsText id="badge" defaultText={d.badge} />
                     </span>
                   )}

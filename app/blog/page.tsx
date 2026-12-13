@@ -53,9 +53,9 @@ const articles = [
   {
     id: "pricing-transparency",
     tag: "Pricing & Finance",
-    title: "Zero Platform Commissions: How 100% Payouts Work",
+    title: "Direct 100% Milestone Payouts: How Settlements Work",
     summary:
-      "Discover how Klick-Pro eliminates middleman commission cuts, allowing clients to get fair market rates and specialists to retain 100% of earnings.",
+      "Discover how Klick-Pro connects clients and specialists directly, ensuring clear market rates and 100% full milestone payouts.",
     readingTime: "4 min read",
     href: "/pricing",
     actionLabel: "View Pricing Breakdown",

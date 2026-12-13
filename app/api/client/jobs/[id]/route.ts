@@ -104,7 +104,14 @@ async function errors(d: z.infer<typeof bodySchema>) {
   if (!d.title?.trim()) fields.title = "Enter a job title.";
   if (!d.category?.trim()) fields.category = "Choose a category.";
   if (!d.description?.trim()) fields.description = "Describe the work needed.";
-  if (!d.deadline) fields.deadline = "Choose a deadline.";
+  if (!d.deadline) {
+    fields.deadline = "Choose a deadline.";
+  } else {
+    const todayUtc = new Date().toISOString().slice(0, 10);
+    if (d.deadline < todayUtc) {
+      fields.deadline = "Deadline cannot be in the past.";
+    }
+  }
   if (d.workMode !== "REMOTE") {
     if (d.locationLat == null || d.locationLng == null) {
       fields.locationMap =
@@ -133,7 +140,7 @@ async function errors(d: z.infer<typeof bodySchema>) {
   if (
     d.category?.trim() &&
     !(await db.serviceCategory.findFirst({
-      where: { name: d.category.trim() },
+      where: { name: { equals: d.category.trim(), mode: "insensitive" } },
       select: { id: true },
     }))
   )

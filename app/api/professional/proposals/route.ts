@@ -12,12 +12,37 @@ import { emitRealtimeProposalNew } from "@/lib/realtime";
 import { encryptRouteToken, resolveRouteEntityId } from "@/lib/secure-link";
 
 const proposalSchema = z.object({
-  jobId: z.union([z.number().int().positive(), z.string().trim().min(1)]),
-  bidAmount: z.number().int().positive().max(10_000_000),
-  hourlyRate: z.number().int().positive().max(1_000_000).optional(),
-  totalJobHours: z.number().int().positive().max(10_000).optional(),
-  duration: z.string().trim().min(2).max(100),
-  coverLetter: z.string().trim().min(10).max(5000),
+  jobId: z.union([
+    z.number({ error: "A valid job ID is required." }).int().positive(),
+    z.string().trim().min(1, "A valid job ID is required."),
+  ]),
+  bidAmount: z
+    .number({ error: "Bid amount must be a whole number." })
+    .int("Bid amount must be a whole number.")
+    .positive("Bid amount must be greater than ₹0.")
+    .max(10_000_000, "Bid amount cannot exceed ₹1,00,00,000."),
+  hourlyRate: z
+    .number({ error: "Hourly rate must be a whole number." })
+    .int("Hourly rate must be a whole number.")
+    .positive("Hourly rate must be greater than ₹0.")
+    .max(1_000_000, "Hourly rate cannot exceed ₹10,00,000.")
+    .optional(),
+  totalJobHours: z
+    .number({ error: "Total job hours must be a whole number." })
+    .int("Total job hours must be a whole number.")
+    .positive("Total job hours must be at least 1.")
+    .max(10_000, "Total job hours cannot exceed 10,000.")
+    .optional(),
+  duration: z
+    .string({ error: "Enter a delivery estimate." })
+    .trim()
+    .min(2, "Delivery estimate must be at least 2 characters.")
+    .max(100, "Delivery estimate cannot exceed 100 characters."),
+  coverLetter: z
+    .string({ error: "Enter a proposal message." })
+    .trim()
+    .min(10, "Proposal message must be at least 10 characters.")
+    .max(5000, "Proposal message cannot exceed 5000 characters."),
 });
 
 export async function GET(request: NextRequest) {
@@ -76,17 +101,23 @@ export async function POST(request: NextRequest) {
     if (session.role !== "PROFESSIONAL")
       return NextResponse.json({ error: "Professional access required." }, { status: 403 });
     const parsed = proposalSchema.safeParse(await request.json().catch(() => null));
-    if (!parsed.success)
+    if (!parsed.success) {
+      const firstIssue = parsed.error.issues[0];
       return NextResponse.json(
-        { error: "Please provide a price, delivery estimate, and message." },
+        {
+          error: firstIssue?.message || "Please provide a price, delivery estimate, and message.",
+          field: firstIssue?.path.join(".") || undefined,
+          fields: parsed.error.flatten().fieldErrors,
+        },
         { status: 400 },
       );
+    }
     const resolvedJobId = resolveRouteEntityId(String(parsed.data.jobId), "job", {
       allowNumeric: true,
     });
     if (!resolvedJobId)
       return NextResponse.json(
-        { error: "Please provide a price, delivery estimate, and message." },
+        { error: "A valid job is required.", field: "jobId" },
         { status: 400 },
       );
     const job = await db.clientJob.findUnique({ where: { id: resolvedJobId } });

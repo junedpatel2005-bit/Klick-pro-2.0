@@ -51,7 +51,20 @@ const STATE_COORDINATE_BOUNDS: Record<
   Gujarat: { minLat: 20.0, maxLat: 24.8, minLng: 68.0, maxLng: 74.5 },
 };
 
+let hierarchyCache: {
+  expiresAt: number;
+  data: {
+    hierarchy: Array<{ id: number; parentId: number | null; name: string }>;
+    childrenByParent: Map<number, number[]>;
+    parentById: Map<number, number | null>;
+    nameById: Map<number, string>;
+  };
+} | null = null;
+
 async function getCategoryHierarchyMaps() {
+  if (hierarchyCache && hierarchyCache.expiresAt > Date.now()) {
+    return hierarchyCache.data;
+  }
   const hierarchy = await db.serviceCategory.findMany({
     select: { id: true, parentId: true, name: true },
   });
@@ -67,7 +80,9 @@ async function getCategoryHierarchyMaps() {
       childrenByParent.set(item.parentId, children);
     }
   }
-  return { hierarchy, childrenByParent, parentById, nameById };
+  const data = { hierarchy, childrenByParent, parentById, nameById };
+  hierarchyCache = { expiresAt: Date.now() + 60_000, data };
+  return data;
 }
 
 function resolveEligibleCategoryBranch(
@@ -545,7 +560,24 @@ export async function searchProfessionals(filter: ProfessionalDiscoveryFilter) {
     },
   } as const;
 
-  const professionals = (await db.user.findMany(candidateUsersQuery)) as UserProfessionalRecord[];
+  const needTotalCount = !useExactDistanceFiltering && !useDistanceOrdering;
+  const [professionals, countedTotal, cityFacetRows] = await Promise.all([
+    db.user.findMany(candidateUsersQuery) as Promise<UserProfessionalRecord[]>,
+    needTotalCount ? db.user.count({ where: baseWhere }) : Promise.resolve(0),
+    db.user.findMany({
+      where: {
+        role: "PROFESSIONAL",
+        isActive: true,
+        ...(filter.state?.trim()
+          ? { professionalState: { equals: filter.state.trim(), mode: "insensitive" } }
+          : {}),
+      },
+      select: {
+        professionalDistrict: true,
+        professionalCity: true,
+      },
+    }),
+  ]);
 
   let distanceFilteredResults: Array<{
     professional: UserProfessionalRecord;
@@ -635,25 +667,12 @@ export async function searchProfessionals(filter: ProfessionalDiscoveryFilter) {
     ? (distanceFilteredResults?.length ?? 0)
     : useDistanceOrdering
       ? (sortedByDistanceResults?.length ?? 0)
-      : await db.user.count({ where: baseWhere });
+      : countedTotal;
   const hasMore =
     useExactDistanceFiltering || useDistanceOrdering
       ? total > pageEnd
       : professionals.length > limit;
 
-  const cityFacetRows = await db.user.findMany({
-    where: {
-      role: "PROFESSIONAL",
-      isActive: true,
-      ...(filter.state?.trim()
-        ? { professionalState: { equals: filter.state.trim(), mode: "insensitive" } }
-        : {}),
-    },
-    select: {
-      professionalDistrict: true,
-      professionalCity: true,
-    },
-  });
   const cityCounts = new Map<string, number>();
   for (const row of cityFacetRows) {
     const cityName = (row.professionalDistrict?.trim() || row.professionalCity?.trim() || "").trim();

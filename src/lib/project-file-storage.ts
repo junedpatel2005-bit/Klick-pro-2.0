@@ -179,6 +179,21 @@ export function validateProjectFile(file: File, bytes: Uint8Array) {
   return null;
 }
 
+export function sanitizeUploadFileName(rawName: string | null | undefined, fallback = "attachment"): string {
+  const normalized = (rawName ?? "").replace(/\\/g, "/");
+  const base = Array.from(path.posix.basename(normalized))
+    .filter((ch) => {
+      const code = ch.charCodeAt(0);
+      return code >= 32 && code !== 127;
+    })
+    .join("")
+    .replace(/["/\\]+/g, "")
+    .trim();
+  const strippedLeadingDots = base.replace(/^\.+/, "");
+  const clean = strippedLeadingDots.slice(0, 220);
+  return clean || fallback;
+}
+
 export function createProjectStorageKey(projectId: number, fileName: string) {
   return `projects/${projectId}/${randomUUID()}${path.extname(fileName).toLowerCase()}`;
 }

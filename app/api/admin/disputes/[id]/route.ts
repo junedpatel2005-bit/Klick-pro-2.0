@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { db } from "@/lib/db";
-import { sessionCookie, verifySession } from "@/lib/auth";
+import { requireAdminApi } from "@/lib/admin-auth";
 import { notifyDisputeDecided, notifyDisputeResolved } from "@/lib/marketplace-notifications";
 import {
   calculateMilestoneMoney,
@@ -11,20 +11,9 @@ import {
   releaseMilestoneToProfessional,
   settlePartialDispute,
 } from "@/lib/wallet-ledger";
-import { getPlatformCommissionRate } from "@/lib/platform-settings";
+import { getPlatformCommissionRate, getPlatformSetting } from "@/lib/platform-settings";
 import { emitRealtimeProjectUpdate } from "@/lib/realtime";
 import { processMilestoneValidityReleases } from "@/lib/milestone-validity";
-
-async function getAdminSession(request: NextRequest) {
-  const token = request.cookies.get(sessionCookie)?.value;
-  if (!token) return null;
-  try {
-    const session = await verifySession(token);
-    return session.role === "ADMIN" ? session : null;
-  } catch {
-    return null;
-  }
-}
 
 const patchSchema = z.object({
   status: z.enum(["OPEN", "RESOLVED", "WAITING_RESPONSE", "UNDER_ADMIN_REVIEW"]).optional(),
@@ -37,8 +26,9 @@ const patchSchema = z.object({
 });
 
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const adminSession = await getAdminSession(request);
-  if (!adminSession) return NextResponse.json({ error: "Admin access required." }, { status: 403 });
+  const auth = await requireAdminApi(request);
+  if (!auth.ok) return auth.response;
+  const adminSession = auth.session;
 
   const { id } = await params;
   const disputeId = Number(id);
@@ -737,8 +727,8 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
 }
 
 export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  const adminSession = await getAdminSession(request);
-  if (!adminSession) return NextResponse.json({ error: "Admin access required." }, { status: 403 });
+  const auth = await requireAdminApi(request);
+  if (!auth.ok) return auth.response;
 
   const { id } = await params;
   const disputeId = Number(id);
@@ -901,6 +891,10 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
           : professionalFullName,
   }));
 
+  const rawDisputeLimit = parseInt(await getPlatformSetting("dispute_limit", "5"), 10);
+  const disputeLimit =
+    Number.isInteger(rawDisputeLimit) && rawDisputeLimit >= 1 ? rawDisputeLimit : 5;
+
   return NextResponse.json({
     dispute: {
       ...dispute,
@@ -908,7 +902,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       responseEvidence,
     },
     disputeCount,
-    disputeLimit: 3,
+    disputeLimit,
     messages: formattedMessages,
     client,
     professional,

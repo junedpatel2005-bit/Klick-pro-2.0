@@ -7,6 +7,7 @@ import {
   inferJobAttachmentMime,
   maxJobAttachments,
   removeProjectFile,
+  sanitizeUploadFileName,
   storeProjectFile,
   validateJobAttachmentFile,
 } from "@/lib/project-file-storage";
@@ -39,7 +40,15 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Account not active." }, { status: 403 });
     }
 
-    const form = await request.formData();
+    let form: FormData;
+    try {
+      form = await request.formData();
+    } catch {
+      return NextResponse.json(
+        { error: "Unable to read uploaded files. Each file must be 100 MB or smaller." },
+        { status: 400 },
+      );
+    }
     const files = form.getAll("files").filter((value): value is File => value instanceof File);
     if (!files.length || files.length > maxJobAttachments) {
       return NextResponse.json(
@@ -51,13 +60,14 @@ export async function POST(request: NextRequest) {
     const uploadFiles = await Promise.all(
       files.map(async (file) => ({
         file,
+        safeName: sanitizeUploadFileName(file.name, "attachment"),
         bytes: new Uint8Array(await file.arrayBuffer()),
       })),
     );
-    for (const { file, bytes } of uploadFiles) {
+    for (const { file, safeName, bytes } of uploadFiles) {
       const error = validateJobAttachmentFile(file, bytes);
       if (error) {
-        return NextResponse.json({ error: `${file.name}: ${error}` }, { status: 400 });
+        return NextResponse.json({ error: `${safeName}: ${error}` }, { status: 400 });
       }
     }
 
@@ -71,14 +81,14 @@ export async function POST(request: NextRequest) {
     }> = [];
 
     try {
-      for (const { file, bytes } of uploadFiles) {
-        const mimeType = inferJobAttachmentMime(file.name, file.type);
-        const storageKey = createJobAttachmentStorageKey(user.id, file.name);
+      for (const { file, safeName, bytes } of uploadFiles) {
+        const mimeType = inferJobAttachmentMime(safeName, file.type);
+        const storageKey = createJobAttachmentStorageKey(user.id, safeName);
         await storeProjectFile(storageKey, bytes, mimeType);
         const item: { id?: number; storageKey: string } = { storageKey };
         stored.push(item);
 
-        const safeFileName = file.name.slice(0, 220) || "attachment";
+        const safeFileName = safeName;
         const extLabel = path.extname(safeFileName).replace(/^\./, "").toUpperCase();
         const record = await db.storedFile.create({
           data: {

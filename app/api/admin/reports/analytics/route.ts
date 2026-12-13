@@ -1,22 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { sessionCookie, verifySession } from "@/lib/auth";
+import { requireAdminApi } from "@/lib/admin-auth";
 import { capitalizeWords, capitalizeFirst } from "@/lib/utils";
 import { extractStateOnly } from "@/lib/india-locations";
 import { encryptRouteToken } from "@/lib/secure-link";
 
 export const runtime = "nodejs";
-
-async function requireAdmin(request: NextRequest) {
-  const token = request.cookies.get(sessionCookie)?.value;
-  if (!token) return null;
-  try {
-    const session = await verifySession(token);
-    return session.role === "ADMIN" ? session : null;
-  } catch {
-    return null;
-  }
-}
 
 function parseDateBoundary(range: string, customStart?: string | null, customEnd?: string | null) {
   const now = new Date();
@@ -64,10 +53,8 @@ function parseDateBoundary(range: string, customStart?: string | null, customEnd
 }
 
 export async function GET(request: NextRequest) {
-  const admin = await requireAdmin(request);
-  if (!admin) {
-    return NextResponse.json({ error: "Unauthorized. Admin privileges required." }, { status: 401 });
-  }
+  const auth = await requireAdminApi(request);
+  if (!auth.ok) return auth.response;
 
   const { searchParams } = new URL(request.url);
   const report = searchParams.get("report") || "client-registrations";

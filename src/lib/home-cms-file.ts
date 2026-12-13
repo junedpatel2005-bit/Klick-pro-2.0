@@ -91,7 +91,7 @@ export async function writeProfessionalHomeContent(
     metaTitle: options?.metaTitle || "Professional Workspace Home | Klick-Pro",
     metaDescription:
       options?.metaDescription ||
-      "Discover open client requirements, submit quotes, track ongoing projects, and manage your earnings with zero platform deductions.",
+      "Discover open client requirements, submit quotes, track ongoing projects, and manage your earnings with 100% milestone payouts.",
     keywords: options?.keywords || "klick-pro, professional home, find jobs, milestone escrow",
     pageKey: "professional-home",
     isCustom: false,

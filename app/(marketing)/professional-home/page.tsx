@@ -3,6 +3,7 @@ import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
 import { sessionCookie, verifySession } from "@/lib/auth";
+import { getDashboardPathForRole } from "@/lib/role-routes";
 import ProfessionalHome from "@/routes/professional-home";
 import { readProfessionalHomeContent } from "@/lib/home-cms-file";
 import { readPageTexts } from "@/lib/cms-page-texts";
@@ -12,7 +13,7 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   title: "Professional Workspace Home",
   description:
-    "Discover open client requirements, submit quotes, track ongoing projects, and manage your earnings with zero platform deductions.",
+    "Discover open client requirements, submit quotes, track ongoing projects, and manage your earnings with 100% milestone payouts.",
 };
 
 export default async function ProfessionalHomePage() {
@@ -26,7 +27,7 @@ export default async function ProfessionalHomePage() {
   } catch {
     redirect("/login");
   }
-  if (session.role !== "PROFESSIONAL") redirect("/login");
+  if (session.role !== "PROFESSIONAL") redirect(getDashboardPathForRole(session.role));
 
   const user = await db.user.findUnique({
     where: { id: session.userId },

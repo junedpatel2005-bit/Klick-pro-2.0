@@ -261,7 +261,7 @@ export async function fetchPaymentReceiptData(
           note:
             proCommission > 0
               ? "This professional payout voucher confirms the milestone earnings credited after settlement."
-              : "This professional payout voucher confirms the milestone earnings credited after settlement with zero platform deductions.",
+              : "This professional payout voucher confirms the full 100% milestone earnings credited after settlement.",
         }
       : {
           gross: payment.amount,

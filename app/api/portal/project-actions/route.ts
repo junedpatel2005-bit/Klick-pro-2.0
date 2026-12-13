@@ -93,7 +93,11 @@ const bodySchema = z.discriminatedUnion("action", [
   z.object({
     action: z.literal("update-progress"),
     projectId: z.number().int().positive(),
-    progress: z.number().int().min(0).max(100),
+    progress: z
+      .number()
+      .int("Progress must be a whole number.")
+      .min(0, "Progress must be between 0% and 100%.")
+      .max(100, "Progress cannot exceed 100%."),
     stage: z.string().trim().max(160).nullish(),
     note: z.string().trim().max(2000).nullish(),
   }),
@@ -148,15 +152,23 @@ const bodySchema = z.discriminatedUnion("action", [
   z.object({
     action: z.literal("submit-review"),
     projectId: z.number().int().positive(),
-    rating: z.number().int().min(1).max(5),
-    comment: z.string().trim().max(2000).nullish(),
+    rating: z
+      .number({ error: "Rating must be a whole number between 1 and 5." })
+      .int("Rating must be a whole number between 1 and 5.")
+      .min(1, "Rating must be at least 1 star.")
+      .max(5, "Rating cannot exceed 5 stars."),
+    comment: z.string().trim().max(2000, "Review comment cannot exceed 2000 characters.").nullish(),
   }),
   z.object({
     action: z.literal("submit-dispute"),
     projectId: z.number().int().positive(),
-    issueType: z.string().trim().min(2).max(80),
+    issueType: z.string().trim().min(2, "Select a dispute issue type.").max(80),
     priority: z.enum(["LOW", "MEDIUM", "HIGH"]).default("MEDIUM").optional(),
-    message: z.string().trim().min(10).max(4000),
+    message: z
+      .string()
+      .trim()
+      .min(10, "Dispute description must be at least 10 characters.")
+      .max(4000, "Dispute description cannot exceed 4000 characters."),
     evidence: z
       .array(
         z.object({
@@ -204,8 +216,16 @@ const bodySchema = z.discriminatedUnion("action", [
     action: z.literal("reopen-project"),
     projectId: z.number().int().positive(),
     reason: z.enum(["ISSUE", "ADDITIONAL_WORK"]).default("ADDITIONAL_WORK"),
-    workDescription: z.string().trim().min(3).max(3000),
-    amount: z.number().int().min(0).max(10_000_000),
+    workDescription: z
+      .string()
+      .trim()
+      .min(3, "Work description must be at least 3 characters.")
+      .max(3000, "Work description cannot exceed 3000 characters."),
+    amount: z
+      .number()
+      .int("Offered amount must be a whole number.")
+      .min(0, "Offered amount cannot be negative.")
+      .max(10_000_000, "Offered amount cannot exceed ₹1,00,00,000."),
     duration: z.string().trim().max(100).optional().default("1-3 days"),
   }),
   z.object({
@@ -249,11 +269,18 @@ export async function POST(request: NextRequest) {
     const session = await verifySession(token);
     const rawBody = await request.json().catch(() => null);
     const parsed = bodySchema.safeParse(rawBody);
-    if (!parsed.success)
+    if (!parsed.success) {
+      const firstIssue = parsed.error.issues[0];
+      const fieldErrors = parsed.error.flatten().fieldErrors;
       return NextResponse.json(
-        { error: "Please provide valid project information." },
+        {
+          error: firstIssue?.message || "Please provide valid project information.",
+          field: firstIssue?.path.join(".") || undefined,
+          fields: fieldErrors,
+        },
         { status: 400 },
       );
+    }
     const input = parsed.data;
     const isClientAction = clientActions.has(input.action);
     const isSharedAction = sharedActions.has(input.action);
@@ -1153,6 +1180,19 @@ export async function POST(request: NextRequest) {
     if (input.action === "complete-project") {
       if (project.status === "COMPLETED")
         return NextResponse.json({ error: "This project is already completed." }, { status: 409 });
+      if (project.status === "AWAITING_PROFESSIONAL_CONFIRMATION")
+        return NextResponse.json(
+          { error: "Completion has already been requested and is awaiting professional confirmation." },
+          { status: 409 },
+        );
+      if (project.status !== "FINAL_WORK_SUBMITTED")
+        return NextResponse.json(
+          {
+            error:
+              "Final work must be submitted by the professional before requesting project completion.",
+          },
+          { status: 409 },
+        );
       const allMilestones = await db.projectMilestone.findMany({
         where: { trackingId: project.id },
         include: { payment: true },
@@ -1204,37 +1244,34 @@ export async function POST(request: NextRequest) {
           { status: 409 },
         );
       }
-      const completed = await db.projectTracking.updateMany({
+      const requested = await db.projectTracking.updateMany({
         where: {
           id: project.id,
           clientId: session.userId,
+          status: "FINAL_WORK_SUBMITTED",
         },
-        data: { status: "COMPLETED", progress: 100, completedAt: new Date() },
+        data: { status: "AWAITING_PROFESSIONAL_CONFIRMATION" },
       });
-      if (completed.count !== 1)
+      if (requested.count !== 1)
         return NextResponse.json(
-          { error: "This project could not be closed. Please verify and try again." },
+          { error: "This project could not be moved to completion confirmation. Please verify and try again." },
           { status: 409 },
         );
-      await db.clientJob.updateMany({
-        where: { id: project.jobId, userId: project.clientId },
-        data: { status: "CLOSED" },
-      });
       await event(
-        "PROJECT_COMPLETED",
-        "Project completed and closed",
-        "All milestones were approved and the client successfully closed the project.",
+        "PROJECT_COMPLETION_REQUESTED",
+        "Completion confirmation requested",
+        "All milestones and final work were reviewed. The client requested completion confirmation from the professional.",
       );
-      try {
-        await notifyProjectCompleted({
-          projectId: project.id,
-          jobTitle: project.job?.title,
-          clientId: project.clientId,
-          professionalId: project.professionalId,
-        });
-      } catch (notifyErr) {
-        console.error("Failed to dispatch notifyProjectCompleted:", notifyErr);
-      }
+      const jobTitle = project.job?.title?.trim() || "Project Contract";
+      await notifyUsers([project.professionalId], {
+        type: "PROJECT_COMPLETION_REQUESTED",
+        title: `${jobTitle} · Confirm Project Completion`,
+        description:
+          "The client reviewed your final work and requested project completion. Confirm completion to finalize the contract.",
+        href: `/project/${project.id}/tracking`,
+      }).catch((notifyErr) => {
+        console.error("Failed to dispatch PROJECT_COMPLETION_REQUESTED:", notifyErr);
+      });
     }
     if (input.action === "confirm-project-completion") {
       if (project.status !== "AWAITING_PROFESSIONAL_CONFIRMATION")
@@ -1560,6 +1597,21 @@ export async function POST(request: NextRequest) {
         if (input.counterAmount === undefined) {
           return NextResponse.json({ error: "Counter amount is required." }, { status: 400 });
         }
+        const latestNegotiation = project.requestId
+          ? await db.projectNegotiation.findFirst({
+              where: { requestId: project.requestId },
+              orderBy: { createdAt: "desc" },
+            })
+          : null;
+        if (latestNegotiation && latestNegotiation.senderId === session.userId) {
+          return NextResponse.json(
+            {
+              error:
+                "You sent the latest offer, so please wait for the other party to respond before sending another counter-offer.",
+            },
+            { status: 409 },
+          );
+        }
         if (pendingMilestone) {
           await db.projectMilestone.update({
             where: { id: pendingMilestone.id },
@@ -1626,25 +1678,21 @@ export async function POST(request: NextRequest) {
         );
 
       const reviewedAt = new Date();
-      const review = await db.$transaction(async (tx) => {
-        const savedReview = await tx.projectReview.upsert({
-          where: { trackingId: project.id },
-          update: isClientReview
-            ? {
-                rating: input.rating,
-                comment: input.comment ?? null,
-                clientReviewedAt: reviewedAt,
-              }
-            : {
-                professionalRating: input.rating,
-                professionalComment: input.comment ?? null,
-                professionalReviewedAt: reviewedAt,
-              },
-          create: {
-            trackingId: project.id,
-            clientId: project.clientId,
-            professionalId: project.professionalId,
-            ...(isClientReview
+      let review: { id: number };
+      try {
+        review = await db.$transaction(async (tx) => {
+          const existingReview = await tx.projectReview.findUnique({
+            where: { trackingId: project.id },
+          });
+          if (
+            (isClientReview && existingReview?.rating != null) ||
+            (!isClientReview && existingReview?.professionalRating != null)
+          ) {
+            throw new Error("REVIEW_ALREADY_SUBMITTED");
+          }
+          const savedReview = await tx.projectReview.upsert({
+            where: { trackingId: project.id },
+            update: isClientReview
               ? {
                   rating: input.rating,
                   comment: input.comment ?? null,
@@ -1654,9 +1702,24 @@ export async function POST(request: NextRequest) {
                   professionalRating: input.rating,
                   professionalComment: input.comment ?? null,
                   professionalReviewedAt: reviewedAt,
-                }),
-          },
-        });
+                },
+            create: {
+              trackingId: project.id,
+              clientId: project.clientId,
+              professionalId: project.professionalId,
+              ...(isClientReview
+                ? {
+                    rating: input.rating,
+                    comment: input.comment ?? null,
+                    clientReviewedAt: reviewedAt,
+                  }
+                : {
+                    professionalRating: input.rating,
+                    professionalComment: input.comment ?? null,
+                    professionalReviewedAt: reviewedAt,
+                  }),
+            },
+          });
 
         const recipientId = isClientReview ? project.professionalId : project.clientId;
         let averageRating = 0;
@@ -1687,7 +1750,16 @@ export async function POST(request: NextRequest) {
           },
         });
         return savedReview;
-      });
+        });
+      } catch (reviewErr) {
+        if (reviewErr instanceof Error && reviewErr.message === "REVIEW_ALREADY_SUBMITTED") {
+          return NextResponse.json(
+            { error: "You have already submitted a review for this project." },
+            { status: 409 },
+          );
+        }
+        throw reviewErr;
+      }
       await event(
         "PROJECT_REVIEW_SUBMITTED",
         `${isClientReview ? "Professional" : "Client"} review submitted`,
@@ -1728,12 +1800,16 @@ export async function POST(request: NextRequest) {
           { status: 409 },
         );
 
+      const rawDisputeLimit = parseInt(await getPlatformSetting("dispute_limit", "5"), 10);
+      const disputeLimit =
+        Number.isInteger(rawDisputeLimit) && rawDisputeLimit >= 1 ? rawDisputeLimit : 5;
+
       const disputeCount = await db.projectDispute.count({
         where: { trackingId: project.id },
       });
-      if (disputeCount >= 3) {
+      if (disputeCount >= disputeLimit) {
         return NextResponse.json(
-          { error: "Maximum limit of 3 disputes reached for this contract." },
+          { error: `Maximum limit of ${disputeLimit} disputes reached for this contract.` },
           { status: 409 },
         );
       }
@@ -1828,7 +1904,7 @@ export async function POST(request: NextRequest) {
 
       await event(
         "DISPUTE_RAISED",
-        `Dispute raised (Round ${dispute.disputeRound} of 3)`,
+        `Dispute raised (Round ${dispute.disputeRound} of ${disputeLimit})`,
         `Issue type: ${input.issueType}. ${input.message}`,
       );
       const [job, reporter] = await Promise.all([
@@ -1938,6 +2014,10 @@ export async function POST(request: NextRequest) {
             });
 
         const isFunded = payment?.status === "FUNDED";
+        const isAlreadyPaidOutsideEscrow =
+          !isFunded &&
+          Boolean(payment) &&
+          (payment?.provider === "offline" || payment?.status === "COMPLETED");
         let refundAmount = 0;
         let payoutAmount = 0;
 
@@ -1967,7 +2047,9 @@ export async function POST(request: NextRequest) {
             }
 
             if (dispute.reporterRole === "CLIENT") {
-              // Client reported poor work/issue, Professional accepted: refund funded escrow to client
+              // Client reported poor work/issue, Professional accepted:
+              // Only refund and cancel if funds are held in platform escrow or the milestone is unpaid.
+              // Offline-paid or already-settled milestones must NOT be cancelled while keeping payment COMPLETED.
               if (isFunded && payment) {
                 refundAmount = payment.amount;
                 await refundDisputeToClient(tx, {
@@ -1983,7 +2065,7 @@ export async function POST(request: NextRequest) {
                   data: { status: "REFUNDED" },
                 });
               }
-              if (targetMilestoneId) {
+              if (targetMilestoneId && !isAlreadyPaidOutsideEscrow) {
                 await tx.projectMilestone.updateMany({
                   where: { id: targetMilestoneId, trackingId: project.id },
                   data: { status: "CANCELLED" },

@@ -50,7 +50,7 @@ const ROLE_OVERVIEW_CARDS = [
       title: "Win Quality Projects & Keep 100% of Your Earnings",
       description:
         "Built for electricians, contractors, engineers, designers, consultants, and educators looking for serious clients without chasing payments or losing earnings to cuts.",
-      p1: "Zero platform commission — receive 100% of every approved milestone payout",
+      p1: "Full 100% payouts — receive every rupee of every approved milestone payout",
       p2: "Browse live local and pan-India remote requirements matching your skills",
       p3: "Milestone escrow ensures client funds are secured before work begins",
       p4: "Build credibility with KYC verification, portfolio history, and client reviews",
@@ -139,7 +139,7 @@ const SHARED_STEPS = [
     defaults: {
       title: "Approve & 100% Payout",
       description:
-        "Once the client approves deliverables, the professional receives 100% full payout with zero platform deductions.",
+        "Once the client approves deliverables, the professional receives 100% full milestone payout directly.",
     },
   },
 ];
@@ -275,7 +275,7 @@ export default function GuestHome({
                 <p className="mt-5 max-w-2xl text-base text-slate-600 sm:text-lg leading-relaxed">
                   <CmsText
                     id="hero.description"
-                    defaultText="Hire vetted specialists for home, commercial, or industrial work — or grow your service business with serious client projects, milestone escrow safety, and zero platform commission."
+                    defaultText="Hire vetted specialists for home, commercial, or industrial work — or grow your service business with serious client projects, milestone escrow safety, and 100% full payouts."
                   />
                 </p>
 

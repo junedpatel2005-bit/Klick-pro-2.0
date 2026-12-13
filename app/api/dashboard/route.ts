@@ -33,7 +33,16 @@ export async function GET(request: NextRequest) {
         db.clientJob.findMany({
           where: { userId },
           orderBy: { createdAt: "desc" },
-          include: { _count: { select: { favoriteJobs: true } } },
+          select: {
+            id: true,
+            title: true,
+            category: true,
+            status: true,
+            budgetMin: true,
+            budgetMax: true,
+            createdAt: true,
+            _count: { select: { favoriteJobs: true } },
+          },
         }),
         db.projectRequest.findMany({
           where: { clientId: userId, origin: "PROFESSIONAL_PROPOSAL" },
@@ -54,6 +63,7 @@ export async function GET(request: NextRequest) {
             },
           },
           orderBy: { createdAt: "desc" },
+          take: 25,
         }),
         db.projectTransaction.aggregate({
           where: {

@@ -1,8 +1,15 @@
+import type { Metadata } from "next";
 import { ProfessionalProfileSetup } from "@/components/ProfessionalProfileSetup";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
 import { sessionCookie, verifySession } from "@/lib/auth";
+import { getDashboardPathForRole } from "@/lib/role-routes";
+
+export const metadata: Metadata = {
+  title: "Professional Profile Setup",
+  description: "Set up your professional service categories, skills, service area, and rates.",
+};
 
 export default async function ProfessionalSetupPage(props: {
   searchParams?: Promise<Record<string, string | string[] | undefined>>;
@@ -17,16 +24,22 @@ export default async function ProfessionalSetupPage(props: {
     redirect("/professional-home");
   }
 
+  let session;
   try {
-    const session = await verifySession(token);
-    if (session.role !== "PROFESSIONAL") redirect("/login");
-    const user = await db.user.findUnique({
-      where: { id: session.userId },
-      select: { emailVerifiedAt: true },
-    });
-    if (!user?.emailVerifiedAt) redirect("/verify?reason=verify-first");
+    session = await verifySession(token);
   } catch {
     redirect("/login");
   }
+
+  if (session.role !== "PROFESSIONAL") {
+    redirect(getDashboardPathForRole(session.role));
+  }
+
+  const user = await db.user.findUnique({
+    where: { id: session.userId },
+    select: { emailVerifiedAt: true },
+  });
+  if (!user?.emailVerifiedAt) redirect("/verify?reason=verify-first");
+
   return <ProfessionalProfileSetup />;
 }

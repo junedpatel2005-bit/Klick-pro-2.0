@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { sessionCookie, verifySession } from "@/lib/auth";
-import { isProjectFileNotFound, readProjectFile } from "@/lib/project-file-storage";
+import { isProjectFileNotFound, readProjectFile, sanitizeUploadFileName } from "@/lib/project-file-storage";
 import { logServerError } from "@/lib/server-logger";
 
 export const runtime = "nodejs";
@@ -37,7 +37,7 @@ export async function GET(
     });
     if (!project) return NextResponse.json({ error: "File not found." }, { status: 404 });
     const bytes = await readProjectFile(file.storageKey);
-    const safeName = file.fileName.replace(/[\\\r\n"]/g, "_");
+    const safeName = sanitizeUploadFileName(file.fileName, "attachment");
     const body = new Uint8Array(bytes.byteLength);
     body.set(bytes);
     const disposition = file.mimeType.startsWith("image/") ? "inline" : "attachment";

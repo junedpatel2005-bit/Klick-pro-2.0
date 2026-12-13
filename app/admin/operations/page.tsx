@@ -528,12 +528,7 @@ const label = (value: string) =>
     .replace(/\b\w/g, (letter) => letter.toUpperCase());
 const capitalize = (value: string | null | undefined) => {
   if (!value) return "";
-  return value
-    .replaceAll("_", " ")
-    .trim()
-    .split(/\s+/)
-    .map((word) => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
-    .join(" ");
+  return capitalizeWords(value.replaceAll("_", " "));
 };
 const projectStage = (project: DisputeDetails["project"]) => {
   if (!project) return "No active project is linked to this dispute yet.";

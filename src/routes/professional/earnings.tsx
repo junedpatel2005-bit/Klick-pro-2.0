@@ -66,6 +66,9 @@ import {
 type Transaction = {
   id: number;
   amount: number;
+  baseAmount?: number;
+  feeAmount?: number;
+  netAmount?: number;
   currency: string;
   type: string;
   status: string;
@@ -439,7 +442,11 @@ export default function Earnings() {
             new Date(i.createdAt).getFullYear() === new Date().getFullYear(),
         )
         .reduce(
-          (sum, i) => sum + (i.type === "PLATFORM_COMMISSION" ? -Math.abs(i.amount) : i.amount),
+          (sum, i) =>
+            sum +
+            (i.type === "PLATFORM_COMMISSION"
+              ? -Math.abs(i.amount)
+              : (i.netAmount ?? i.amount)),
           0,
         ) ?? 0,
     [items, isCommissionEnabled],
@@ -1557,11 +1564,19 @@ export default function Earnings() {
                       }`}
                     >
                       {i.type === "PLATFORM_COMMISSION" ? "-" : "+"}₹
-                      {Math.abs(i.amount).toLocaleString("en-IN")}{" "}
+                      {Math.abs(
+                        i.type === "PLATFORM_COMMISSION" ? i.amount : (i.netAmount ?? i.amount),
+                      ).toLocaleString("en-IN")}{" "}
                       <span className="text-xs font-normal text-muted-foreground">
                         {i.currency}
                       </span>
                     </p>
+                    {isCommissionEnabled && (i.feeAmount ?? 0) > 0 && i.type !== "PLATFORM_COMMISSION" && (
+                      <p className="mt-0.5 text-[11px] text-muted-foreground tabular-nums">
+                        Gross ₹{(i.baseAmount ?? i.amount).toLocaleString("en-IN")} · Fee -₹
+                        {(i.feeAmount ?? 0).toLocaleString("en-IN")}
+                      </p>
+                    )}
                     <div className="mt-1 flex justify-end">
                       <span
                         className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${
@@ -1724,7 +1739,7 @@ function TransactionSummary({ transaction }: { transaction: Transaction }) {
       <div className="rounded-2xl bg-primary/5 p-5">
         <p className="text-sm text-muted-foreground">Client milestone payment</p>
         <p className="mt-1 font-display text-3xl font-bold">
-          INR {transaction.amount.toLocaleString("en-IN")} {transaction.currency}
+          INR {(transaction.netAmount ?? transaction.amount).toLocaleString("en-IN")} {transaction.currency}
         </p>
         <p className="mt-2 text-sm font-semibold text-success">{transaction.status}</p>
       </div>

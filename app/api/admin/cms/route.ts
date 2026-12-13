@@ -1,7 +1,6 @@
-import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { NextResponse } from "next/server";
-import { sessionCookie, verifySession } from "@/lib/auth";
+import { requireAdminApi } from "@/lib/admin-auth";
 import { listCmsPageVersions, restoreCmsPageVersion } from "@/lib/cms-db";
 import {
   getAllCmsPages,
@@ -16,17 +15,6 @@ import {
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-async function requireAdmin(): Promise<{ userId: number } | null> {
-  const token = (await cookies()).get(sessionCookie)?.value;
-  if (!token) return null;
-  try {
-    const session = await verifySession(token);
-    return session.role === "ADMIN" ? { userId: session.userId } : null;
-  } catch {
-    return null;
-  }
-}
-
 function revalidateCmsPaths(slug: string) {
   try {
     revalidatePath(slug === "home" || slug === "guest-home" ? "/" : `/${slug}`);
@@ -37,9 +25,8 @@ function revalidateCmsPaths(slug: string) {
 }
 
 export async function GET(request: Request) {
-  if (!(await requireAdmin())) {
-    return NextResponse.json({ error: "Administrator access required." }, { status: 401 });
-  }
+  const auth = await requireAdminApi();
+  if (!auth.ok) return auth.response;
 
   try {
     const url = new URL(request.url);
@@ -66,10 +53,9 @@ export async function GET(request: Request) {
 }
 
 export async function PUT(request: Request) {
-  const admin = await requireAdmin();
-  if (!admin) {
-    return NextResponse.json({ error: "Administrator access required." }, { status: 401 });
-  }
+  const auth = await requireAdminApi();
+  if (!auth.ok) return auth.response;
+  const admin = auth.session;
 
   try {
     const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
@@ -128,10 +114,9 @@ export async function PUT(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const admin = await requireAdmin();
-  if (!admin) {
-    return NextResponse.json({ error: "Administrator access required." }, { status: 401 });
-  }
+  const auth = await requireAdminApi();
+  if (!auth.ok) return auth.response;
+  const admin = auth.session;
 
   try {
     const body = (await request.json().catch(() => null)) as {
@@ -168,10 +153,9 @@ export async function POST(request: Request) {
 }
 
 export async function DELETE(request: Request) {
-  const admin = await requireAdmin();
-  if (!admin) {
-    return NextResponse.json({ error: "Administrator access required." }, { status: 401 });
-  }
+  const auth = await requireAdminApi();
+  if (!auth.ok) return auth.response;
+  const admin = auth.session;
 
   try {
     const url = new URL(request.url);

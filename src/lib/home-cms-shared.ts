@@ -188,7 +188,7 @@ export const defaultHomeContent: HomeContent = {
     pro: {
       badge: "For Professionals",
       title: "Are you a qualified service specialist?",
-      description: "Join Klick-Pro to connect directly with serious residential and commercial clients with zero platform commissions.",
+      description: "Join Klick-Pro to connect directly with serious residential and commercial clients and earn 100% milestone payouts.",
       primaryCta: "Join as a Professional",
       secondaryCta: "Explore pro benefits",
     },

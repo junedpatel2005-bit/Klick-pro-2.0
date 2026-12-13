@@ -11,7 +11,7 @@ import {
 } from "@/lib/geo";
 import { attachLastActorRole } from "@/lib/project-request-actions";
 import { inferLocationFromAddress } from "@/lib/india-locations";
-import { getPlatformSetting } from "@/lib/platform-settings";
+import { getPlatformSetting, isCommissionEnabled } from "@/lib/platform-settings";
 import { processMilestoneValidityReleases } from "@/lib/milestone-validity";
 import { encryptRouteToken, resolveRouteEntityId } from "@/lib/secure-link";
 
@@ -114,10 +114,12 @@ export async function GET(
       });
       const needsMilestones = notifications.some(
         (n) =>
-          n.type.includes("MILESTONE") ||
-          n.type.includes("PAYOUT") ||
-          n.type.includes("DELIVERABLE") ||
-          n.type.includes("WORK"),
+          !projectIdFor(n.href) &&
+          !n.href?.match(/[?&]dispute=(\d+)(?:&|$)/) &&
+          (n.type.includes("MILESTONE") ||
+            n.type.includes("PAYOUT") ||
+            n.type.includes("DELIVERABLE") ||
+            n.type.includes("WORK")),
       );
       const [disputes, milestones] = await Promise.all([
         legacyDisputeIds.length > 0
@@ -457,6 +459,8 @@ export async function GET(
         netAmount?: number;
       }> = [];
 
+      const commissionOn = await isCommissionEnabled();
+
       for (const tx of transactions) {
         if (tx.type === "PLATFORM_COMMISSION") continue;
 
@@ -467,8 +471,12 @@ export async function GET(
         const professionalName = proMap.get(tx.professionalId) ?? "Professional";
 
         const baseAmount = payment?.baseAmount ?? tx.amount;
-        const feeAmount = 0;
-        const netAmount = tx.amount;
+        const actualFee = session.role === "PROFESSIONAL" ? (payment?.commissionAmount ?? 0) : 0;
+        const feeAmount = session.role === "PROFESSIONAL" && commissionOn ? actualFee : 0;
+        const netAmount =
+          session.role === "PROFESSIONAL" && payment
+            ? (payment.professionalPayoutAmount ?? Math.max(0, baseAmount - actualFee))
+            : tx.amount;
 
         resultTransactions.push({
           ...tx,
@@ -781,27 +789,25 @@ export async function GET(
       const startOfTodayUtc = new Date();
       startOfTodayUtc.setUTCHours(0, 0, 0, 0);
 
-      const blockedJobs = await db.$transaction(async (tx) => {
-        const [trackingJobs, acceptedRequests, myAppliedRequests] = await Promise.all([
-          tx.projectTracking.findMany({
-            where: { status: { notIn: ["COMPLETED", "CLOSED", "CANCELLED"] } },
-            select: { jobId: true },
-          }),
-          tx.projectRequest.findMany({
-            where: { status: "ACCEPTED" },
-            select: { jobId: true },
-          }),
-          tx.projectRequest.findMany({
-            where: { professionalId: session.userId },
-            select: { jobId: true },
-          }),
-        ]);
-        return new Set([
-          ...trackingJobs.map((job) => job.jobId),
-          ...acceptedRequests.map((request) => request.jobId),
-          ...myAppliedRequests.map((request) => request.jobId),
-        ]);
-      });
+      const [trackingJobs, acceptedRequests, myAppliedRequests] = await Promise.all([
+        db.projectTracking.findMany({
+          where: { status: { notIn: ["COMPLETED", "CLOSED", "CANCELLED"] } },
+          select: { jobId: true },
+        }),
+        db.projectRequest.findMany({
+          where: { status: "ACCEPTED" },
+          select: { jobId: true },
+        }),
+        db.projectRequest.findMany({
+          where: { professionalId: session.userId },
+          select: { jobId: true },
+        }),
+      ]);
+      const blockedJobs = new Set([
+        ...trackingJobs.map((job) => job.jobId),
+        ...acceptedRequests.map((request) => request.jobId),
+        ...myAppliedRequests.map((request) => request.jobId),
+      ]);
       const availabilityFilter: Prisma.ClientJobWhereInput = bbox
         ? {
             OR: [
@@ -842,6 +848,7 @@ export async function GET(
             ],
           },
           orderBy: { createdAt: "desc" },
+          take: 60,
           include: {
             user: {
               select: {
@@ -1370,15 +1377,19 @@ export async function GET(
 
       // Self-healing: If there are unfinished milestones and none is actively in progress/review (e.g. prior milestone was approved/paid),
       // auto-promote the next eligible milestone to IN_PROGRESS so work and payment requests can proceed smoothly.
+      const nonWorkStartStatuses = new Set([
+        "READY_TO_START",
+        "FINAL_WORK_SUBMITTED",
+        "AWAITING_PROFESSIONAL_CONFIRMATION",
+        "REOPEN_REQUESTED",
+        "COMPLETED",
+        "CANCELLED",
+        "CLOSED",
+      ]);
       const hasActiveMilestone = milestones.some((m) =>
         ["IN_PROGRESS", "AWAITING_CLIENT_REVIEW", "REVISION_REQUESTED"].includes(m.status),
       );
-      if (
-        !hasActiveMilestone &&
-        project.status !== "COMPLETED" &&
-        project.status !== "CANCELLED" &&
-        project.status !== "CLOSED"
-      ) {
+      if (!hasActiveMilestone && !nonWorkStartStatuses.has(project.status)) {
         const nextMilestone = milestones.find(
           (m) => !["APPROVED", "COMPLETED", "CANCELLED"].includes(m.status),
         );
@@ -1581,10 +1592,13 @@ export async function GET(
       const timelineWithMarketplace = [...timeline, ...proposalTimeline].sort(
         (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
       );
+      const rawDisputeLimit = parseInt(await getPlatformSetting("dispute_limit", "5"), 10);
+      const disputeLimit =
+        Number.isInteger(rawDisputeLimit) && rawDisputeLimit >= 1 ? rawDisputeLimit : 5;
       const activeDispute = disputes.find((d) => d.status !== "RESOLVED") ?? null;
       const dispute = activeDispute;
       const disputeCount = disputes.length;
-      const canRaiseDispute = !activeDispute;
+      const canRaiseDispute = !activeDispute && disputeCount < disputeLimit;
 
       const disputeIds = disputes.map((d) => d.id);
       const rawDisputeMessages =
@@ -1629,6 +1643,7 @@ export async function GET(
         dispute,
         disputes,
         disputeCount,
+        disputeLimit,
         canRaiseDispute,
         disputeMessages,
       });

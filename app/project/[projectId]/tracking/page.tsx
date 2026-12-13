@@ -988,6 +988,7 @@ export default function SharedProjectTrackingPage() {
     data.milestones.find((m) => isMilestoneInValidityPeriod(m)) ||
     data.milestones.find(
       (m) =>
+        m.status !== "CANCELLED" &&
         m.payment?.status !== "COMPLETED" &&
         m.payment?.status !== "FUNDED",
     ) ||
@@ -2115,23 +2116,6 @@ export default function SharedProjectTrackingPage() {
                         <Button
                           variant="outline"
                           disabled={busy === "respond-reopen"}
-                          onClick={() => {
-                            setCounterReopenAmount(String(data.latestNegotiation?.bidAmount ?? ""));
-                            setCounterReopenMessage(data.latestNegotiation?.message ?? "");
-                            setCounterReopenDuration(
-                              data.latestNegotiation?.duration ?? "1-3 days",
-                            );
-                            setCounterReopenError(null);
-                            setShowNegotiateReopenModal(true);
-                          }}
-                          className="gap-1.5 font-medium"
-                        >
-                          <ArrowUpDown className="h-4 w-4" />
-                          Revise Counter-Offer
-                        </Button>
-                        <Button
-                          variant="outline"
-                          disabled={busy === "respond-reopen"}
                           onClick={() => void action("respond-reopen", { decision: "REJECT" })}
                           className="text-destructive border-destructive/30 hover:bg-destructive/10 gap-1.5"
                         >
@@ -2400,28 +2384,77 @@ export default function SharedProjectTrackingPage() {
                     ) : null}
                   </div>
                 </div>
-              ) : isClient ? (
-                canFinal ? (
-                  <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/25 p-4">
+              ) : data.project.status === "READY_TO_START" ? (
+                isClient ? (
+                  <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-sky-500/10 border border-sky-500/25 p-4">
                     <div>
-                      <p className="font-bold text-emerald-950 dark:text-emerald-300 flex items-center gap-2">
-                        <CheckCircle2 className="h-5 w-5 text-emerald-600 dark:text-emerald-400" />
-                        All Milestones Approved! Ready to close project?
+                      <p className="font-bold text-sky-950 dark:text-sky-200 flex items-center gap-2">
+                        <CheckCircle2 className="h-5 w-5 text-sky-600 dark:text-sky-400" />
+                        Project Ready to Start
                       </p>
-                      <p className="mt-1 text-sm text-emerald-800 dark:text-emerald-400/90">
-                        All milestone deliverables have been verified and approved. You can now
-                        close and complete this project.
+                      <p className="mt-1 text-sm text-sky-900/90 dark:text-sky-300/90">
+                        Terms are agreed. Start the project so your professional can begin working on the first milestone.
                       </p>
                     </div>
                     <Button
-                      disabled={busy === "complete-project"}
-                      onClick={() => setShowCompleteModal(true)}
-                      className="bg-emerald-600 hover:bg-emerald-700 text-white gap-2 font-semibold shadow-xs"
+                      disabled={busy === "start-work"}
+                      onClick={() => void action("start-work")}
+                      className="bg-sky-600 hover:bg-sky-700 text-white gap-2 font-semibold shadow-xs"
                     >
-                      <CheckCircle2 className="h-4 w-4" />
-                      Complete Project
+                      {busy === "start-work" ? "Starting…" : "Start Work"}
                     </Button>
                   </div>
+                ) : (
+                  <div className="rounded-2xl bg-sky-500/10 border border-sky-500/25 p-4">
+                    <p className="font-semibold text-sky-950 dark:text-sky-200">
+                      Ready to start — waiting for client
+                    </p>
+                    <p className="mt-1 text-sm text-sky-900/90 dark:text-sky-300/90">
+                      The client has not started project work yet. You will be notified as soon as work begins.
+                    </p>
+                  </div>
+                )
+              ) : isClient ? (
+                canFinal ? (
+                  data.project.status === "FINAL_WORK_SUBMITTED" ? (
+                    <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/25 p-4">
+                      <div>
+                        <p className="font-bold text-emerald-950 dark:text-emerald-300 flex items-center gap-2">
+                          <CheckCircle2 className="h-5 w-5 text-emerald-600 dark:text-emerald-400" />
+                          Final Work Submitted! Ready to complete project?
+                        </p>
+                        <p className="mt-1 text-sm text-emerald-800 dark:text-emerald-400/90">
+                          All milestones are approved and final deliverables have been submitted. Request completion confirmation from the professional to close this project.
+                        </p>
+                      </div>
+                      <Button
+                        disabled={busy === "complete-project"}
+                        onClick={() => setShowCompleteModal(true)}
+                        className="bg-emerald-600 hover:bg-emerald-700 text-white gap-2 font-semibold shadow-xs"
+                      >
+                        <CheckCircle2 className="h-4 w-4" />
+                        Complete Project
+                      </Button>
+                    </div>
+                  ) : (
+                    <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-muted/60 border border-border p-4">
+                      <div>
+                        <p className="font-semibold text-foreground">
+                          All Milestones Approved — Awaiting Final Work
+                        </p>
+                        <p className="mt-1 text-sm text-muted-foreground">
+                          The professional must submit final project deliverables before you can request project completion.
+                        </p>
+                      </div>
+                      <Button
+                        disabled
+                        variant="outline"
+                        className="opacity-70 text-xs font-semibold cursor-not-allowed"
+                      >
+                        Awaiting Final Work
+                      </Button>
+                    </div>
+                  )
                 ) : (
                   <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl bg-muted/60 border border-border p-4">
                     <div>

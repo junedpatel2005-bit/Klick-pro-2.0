@@ -5,6 +5,7 @@ import {
   createProjectStorageKey,
   maxProjectFiles,
   removeProjectFile,
+  sanitizeUploadFileName,
   storeProjectFile,
   validateProjectFile,
 } from "@/lib/project-file-storage";
@@ -18,7 +19,15 @@ export async function POST(request: NextRequest) {
     const token = request.cookies.get(sessionCookie)?.value;
     if (!token) return NextResponse.json({ error: "Sign in required." }, { status: 401 });
     const session = await verifySession(token);
-    const form = await request.formData();
+    let form: FormData;
+    try {
+      form = await request.formData();
+    } catch {
+      return NextResponse.json(
+        { error: "Unable to read uploaded files. Each file must be 15 MB or smaller." },
+        { status: 400 },
+      );
+    }
     const projectId = resolveRouteEntityId(form.get("projectId")?.toString() ?? "", "project", {
       allowNumeric: true,
     });
@@ -34,11 +43,15 @@ export async function POST(request: NextRequest) {
     if (!files.length || files.length > maxProjectFiles)
       return NextResponse.json({ error: "Choose between 1 and 10 valid files." }, { status: 400 });
     const uploadFiles = await Promise.all(
-      files.map(async (file) => ({ file, bytes: new Uint8Array(await file.arrayBuffer()) })),
+      files.map(async (file) => ({
+        file,
+        safeName: sanitizeUploadFileName(file.name, "attachment"),
+        bytes: new Uint8Array(await file.arrayBuffer()),
+      })),
     );
-    for (const { file, bytes } of uploadFiles) {
+    for (const { file, safeName, bytes } of uploadFiles) {
       const error = validateProjectFile(file, bytes);
-      if (error) return NextResponse.json({ error: `${file.name}: ${error}` }, { status: 400 });
+      if (error) return NextResponse.json({ error: `${safeName}: ${error}` }, { status: 400 });
     }
     const project = await db.projectTracking.findFirst({
       where: isDispute
@@ -84,8 +97,8 @@ export async function POST(request: NextRequest) {
     const stored: { id?: number; storageKey: string }[] = [];
     try {
       const attachments = [];
-      for (const { file, bytes } of uploadFiles) {
-        const storageKey = createProjectStorageKey(project.id, file.name);
+      for (const { file, safeName, bytes } of uploadFiles) {
+        const storageKey = createProjectStorageKey(project.id, safeName);
         await storeProjectFile(storageKey, bytes, file.type || "application/octet-stream");
         const storedFile: { id?: number; storageKey: string } = { storageKey };
         stored.push(storedFile);
@@ -93,7 +106,7 @@ export async function POST(request: NextRequest) {
           data: {
             ownerId: session.userId,
             purpose: isDispute ? `project-dispute:${project.id}` : `project-work:${project.id}`,
-            fileName: file.name,
+            fileName: safeName,
             mimeType: file.type || "application/octet-stream",
             sizeBytes: file.size,
             storageKey,

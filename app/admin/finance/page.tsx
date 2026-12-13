@@ -455,12 +455,12 @@ export default function AdminFinancePage() {
         kind: "PAYMENT",
         refId: p.id,
         date: p.createdAt,
-        title: p.jobTitle || "Direct Milestone Project",
-        categoryOrRef: p.jobCategory,
+        title: capitalizeWords(p.jobTitle || "Direct Milestone Project"),
+        categoryOrRef: p.jobCategory ? capitalizeWords(p.jobCategory) : null,
         milestoneInfo:
           p.milestoneNumber && p.totalMilestonesCount
             ? `Milestone ${p.milestoneNumber} of ${p.totalMilestonesCount}`
-            : p.milestoneTitle || "Milestone",
+            : capitalizeWords(p.milestoneTitle || "Milestone"),
         remainingAmount: p.projectRemainingAmount,
         clientName,
         clientEmail: p.client?.email,
@@ -482,10 +482,10 @@ export default function AdminFinancePage() {
           kind: "PAYMENT",
           refId: p.id,
           date: p.createdAt,
-          title: `Platform Commission · ${p.jobTitle || "Direct Milestone Project"}`,
+          title: `Platform Commission · ${capitalizeWords(p.jobTitle || "Direct Milestone Project")}`,
           categoryOrRef: "Platform Commission",
           milestoneInfo: p.milestoneTitle
-            ? `Commission: ${p.milestoneTitle}`
+            ? `Commission: ${capitalizeWords(p.milestoneTitle)}`
             : "Platform Commission",
           remainingAmount: null,
           clientName,

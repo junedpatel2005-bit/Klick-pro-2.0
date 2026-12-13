@@ -8001,6 +8001,83 @@ paths:
       responses:
         "200":
           description: Webhook processed.
+  /api/{notFound}:
+    parameters:
+      - name: notFound
+        in: path
+        required: true
+        schema:
+          type: string
+    get:
+      tags:
+        - System
+      operationId: apiNotFoundGet
+      summary: Catch-all JSON 404 for unknown API paths
+      x-source: app/api/[...notFound]/route.ts
+      security: []
+      responses:
+        "404":
+          description: API endpoint not found.
+    post:
+      tags:
+        - System
+      operationId: apiNotFoundPost
+      summary: Catch-all JSON 404 for unknown API paths
+      x-source: app/api/[...notFound]/route.ts
+      security: []
+      responses:
+        "404":
+          description: API endpoint not found.
+    put:
+      tags:
+        - System
+      operationId: apiNotFoundPut
+      summary: Catch-all JSON 404 for unknown API paths
+      x-source: app/api/[...notFound]/route.ts
+      security: []
+      responses:
+        "404":
+          description: API endpoint not found.
+    patch:
+      tags:
+        - System
+      operationId: apiNotFoundPatch
+      summary: Catch-all JSON 404 for unknown API paths
+      x-source: app/api/[...notFound]/route.ts
+      security: []
+      responses:
+        "404":
+          description: API endpoint not found.
+    delete:
+      tags:
+        - System
+      operationId: apiNotFoundDelete
+      summary: Catch-all JSON 404 for unknown API paths
+      x-source: app/api/[...notFound]/route.ts
+      security: []
+      responses:
+        "404":
+          description: API endpoint not found.
+    options:
+      tags:
+        - System
+      operationId: apiNotFoundOptions
+      summary: Catch-all JSON 404 for unknown API paths
+      x-source: app/api/[...notFound]/route.ts
+      security: []
+      responses:
+        "404":
+          description: API endpoint not found.
+    head:
+      tags:
+        - System
+      operationId: apiNotFoundHead
+      summary: Catch-all 404 for unknown API paths
+      x-source: app/api/[...notFound]/route.ts
+      security: []
+      responses:
+        "404":
+          description: API endpoint not found.
 components:
   securitySchemes:
     cookieAuth:

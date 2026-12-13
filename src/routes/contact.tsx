@@ -65,9 +65,9 @@ const CONTACT_SIDEBAR = [
     kind: "phone" as const,
     legacyPrefix: "side.phone",
     defaults: {
-      title: "Phone Support",
-      desc: "Direct phone assistance for priority questions, active projects, or payment verification.",
-      num: "+91 80000 00000",
+      title: "Support Hours",
+      desc: "Our support team responds to priority project, escrow, and verification inquiries Mon – Sat, 9:00 AM – 7:00 PM IST.",
+      num: "Submit a Support Request",
     },
   },
   {
@@ -282,10 +282,10 @@ export default function Contact({
                         <CmsText id="desc" defaultText={tpl.defaults.desc} />
                       </p>
                       <a
-                        href="tel:+918000000000"
+                        href="mailto:support@klick-pro.com"
                         className="mt-4 inline-flex items-center gap-1.5 text-sm font-bold text-brand hover:underline"
                       >
-                        <Phone className="h-4 w-4" />{" "}
+                        <Mail className="h-4 w-4" />{" "}
                         <CmsText id="num" defaultText={tpl.defaults.num!} />
                       </a>
                     </div>

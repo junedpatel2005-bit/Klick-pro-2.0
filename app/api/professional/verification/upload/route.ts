@@ -6,6 +6,7 @@ import { sessionCookie, verifySession } from "@/lib/auth";
 import {
   createVerificationStorageKey,
   removeProjectFile,
+  sanitizeUploadFileName,
   storeProjectFile,
   validateProjectFile,
 } from "@/lib/project-file-storage";
@@ -49,7 +50,8 @@ export async function POST(request: NextRequest) {
     const validationError = validateProjectFile(file, bytes);
     if (validationError) return NextResponse.json({ error: validationError }, { status: 400 });
 
-    const storageKey = createVerificationStorageKey(session.userId, file.name);
+    const safeFileName = sanitizeUploadFileName(file.name, "verification-document");
+    const storageKey = createVerificationStorageKey(session.userId, safeFileName);
     const mimeType = file.type || "application/octet-stream";
     await storeProjectFile(storageKey, bytes, mimeType);
     try {
@@ -57,7 +59,7 @@ export async function POST(request: NextRequest) {
         data: {
           ownerId: session.userId,
           purpose: "verification-document",
-          fileName: path.basename(file.name).slice(0, 220) || "verification-document",
+          fileName: safeFileName,
           mimeType,
           sizeBytes: bytes.byteLength,
           storageKey,
@@ -79,7 +81,7 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({
       url: `/api/v1/professional/verification/documents/${storageKey}`,
-      name: file.name,
+      name: safeFileName,
     });
   } catch (error) {
     logServerError("professional.verification.upload.failed", error, {

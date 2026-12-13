@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { headers } from "next/headers";
 import { verifySession, sessionCookie } from "@/lib/auth";
+import { getDashboardPathForRole } from "@/lib/role-routes";
 import { getClientAccountSummary } from "@/lib/services/client-account-service";
 import { ClientMyInfoPage } from "@/components/ClientMyInfoPage";
 import { db } from "@/lib/db";
@@ -36,9 +37,7 @@ export default async function MyInfoPage() {
   }
 
   if (session.role !== "CLIENT") {
-    if (session.role === "PROFESSIONAL") return redirect("/professional-profile");
-    if (session.role === "ADMIN") return redirect("/admin");
-    return redirect("/login");
+    return redirect(getDashboardPathForRole(session.role));
   }
 
   const user = await db.user.findUnique({

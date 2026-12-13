@@ -220,7 +220,7 @@ export async function getCmsPage(slugInput: string): Promise<CmsPageData> {
         metaTitle: dbRecord?.metaTitle || "Professional Workspace Home | Klick-Pro",
         metaDescription:
           dbRecord?.metaDescription ||
-          "Discover open client requirements, submit quotes, track ongoing projects, and manage your earnings with zero platform deductions.",
+          "Discover open client requirements, submit quotes, track ongoing projects, and manage your earnings with 100% milestone payouts.",
         keywords:
           dbRecord?.keywords || "klick-pro, professional home, find jobs, milestone escrow",
       },
@@ -241,7 +241,7 @@ export async function getCmsPage(slugInput: string): Promise<CmsPageData> {
       "One trusted marketplace for clients and skilled professionals.";
     const heroDescription =
       pageTexts["hero.description"] ||
-      "Hire vetted specialists for home, commercial, or industrial work — or grow your service business with serious client projects, milestone escrow safety, and zero platform commission.";
+      "Hire vetted specialists for home, commercial, or industrial work — or grow your service business with serious client projects, milestone escrow safety, and 100% full payouts.";
 
     return {
       slug: "guest-home",

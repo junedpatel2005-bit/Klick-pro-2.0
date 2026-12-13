@@ -1130,9 +1130,11 @@ export default function ClientEarnings() {
                       className="h-full min-w-0 flex-1 bg-transparent text-sm font-medium outline-none"
                       type="number"
                       min="1"
+                      max="1000000"
+                      step="1"
                       value={topUpAmount}
                       onChange={(event) => setTopUpAmount(event.target.value)}
-                      placeholder="Enter amount"
+                      placeholder="Enter amount (₹1 – ₹10,00,000)"
                     />
                   </div>
                   <button
@@ -1140,7 +1142,11 @@ export default function ClientEarnings() {
                     className="inline-flex h-12 items-center gap-2 rounded-xl bg-primary px-5 text-sm font-semibold text-primary-foreground shadow-sm transition hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50"
                     onClick={() => void startTopUp()}
                     disabled={
-                      !Number(topUpAmount) || Number(topUpAmount) <= 0 || actionBusy === "topup"
+                      !topUpAmount.trim() ||
+                      !Number.isInteger(Number(topUpAmount)) ||
+                      Number(topUpAmount) < 1 ||
+                      Number(topUpAmount) > 1_000_000 ||
+                      actionBusy === "topup"
                     }
                   >
                     {actionBusy === "topup" ? (
@@ -1152,6 +1158,14 @@ export default function ClientEarnings() {
                     )}
                   </button>
                 </div>
+                {topUpAmount.trim() &&
+                  (!Number.isInteger(Number(topUpAmount)) ||
+                    Number(topUpAmount) < 1 ||
+                    Number(topUpAmount) > 1_000_000) && (
+                    <p className="mt-2 text-xs font-medium text-destructive">
+                      Enter a whole rupee amount between ₹1 and ₹10,00,000.
+                    </p>
+                  )}
                 {walletMessage ? (
                   <p
                     className={`mt-3 text-sm font-medium ${

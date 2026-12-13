@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
+import { ensureDefaultFaqsSeededIfEmpty } from "@/lib/default-faqs-seed";
 import { ensureWallet } from "@/lib/wallet-ledger";
 import { sessionCookie, verifySession } from "@/lib/auth";
 import {
@@ -1035,6 +1036,7 @@ export async function GET(
     }
   }
   if (resource === "support") {
+    await ensureDefaultFaqsSeededIfEmpty().catch(() => 0);
     const [faqs, contactRequests] = await Promise.all([
       db.faq.findMany({ orderBy: { displayOrder: "asc" }, take: 200 }),
       db.contactRequest.findMany({ orderBy: { createdAt: "desc" }, take: 200 }),

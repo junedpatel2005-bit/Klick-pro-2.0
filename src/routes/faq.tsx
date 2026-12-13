@@ -47,6 +47,8 @@ const HELP_CARDS = [
   },
 ];
 
+import { DEFAULT_FAQ_DATA } from "@/lib/default-faqs";
+
 export type FAQItem = {
   id?: number;
   question: string;
@@ -57,124 +59,6 @@ export type FAQCategory = {
   cat: string;
   items: FAQItem[];
 };
-
-export const DEFAULT_FAQ_DATA: FAQCategory[] = [
-  {
-    cat: "General",
-    items: [
-      {
-        question: "What is Klick-Pro?",
-        answer:
-          "Klick-Pro is an enterprise hybrid marketplace connecting clients with vetted professionals for local on-site services (such as plumbing, electrical, maintenance) and remote digital projects (software development, design, marketing).",
-      },
-      {
-        question: "What kinds of services can I find?",
-        answer:
-          "We support six major sectors: Residential (home repairs, cleaning, renovation, appliances), Commercial (office fit-outs, facility services, marketing, accounting), Industrial (machinery maintenance, fabrication, industrial electrical, safety), Health Care (caregivers, nursing, physiotherapy), Personal Care & Home Services (wellness, styling, fitness), and Education (tutors, coaches, trainers).",
-      },
-      {
-        question: "Is Klick-Pro only for IT and online work?",
-        answer:
-          "No. Klick-Pro covers on-site trades and industrial services as well as remote digital work. You can hire qualified experts to visit your home, shop, or factory, or collaborate with remote specialists online.",
-      },
-      {
-        question: "How do I create an account?",
-        answer:
-          "Sign up with your contact details, choose whether you want to hire or offer services, and complete your profile. You can hire and offer services seamlessly using the same account.",
-      },
-    ],
-  },
-  {
-    cat: "For Clients",
-    items: [
-      {
-        question: "How do I post a job?",
-        answer:
-          "Describe the work, location, budget and timeline, attach photos or sketches if helpful, and submit. Matching professionals in your category and area will review and send you competitive proposals.",
-      },
-      {
-        question: "How do I choose the right professional?",
-        answer:
-          "Compare itemized quotes, customer ratings, reviews, verified badges, and portfolios. You can also chat directly with your shortlisted candidates before making a hiring decision.",
-      },
-      {
-        question: "Can I hire someone for a small, one-time job?",
-        answer:
-          "Absolutely. Jobs can be a quick service call, a one-day task, or a multi-month commercial contract. Simply post what you need and agree on scope and milestones up front.",
-      },
-      {
-        question: "Can I hire a professional for both on-site and remote work?",
-        answer:
-          "Yes. When creating your job posting, choose On-Site, Remote, or Either, and professionals will tailor their proposals accordingly.",
-      },
-      {
-        question: "What if I need to cancel or change the scope?",
-        answer:
-          "Discuss adjustments with your professional in the project chat and adjust the agreed milestones together. If you cannot reach an agreement, our support and dispute resolution team is here to assist.",
-      },
-    ],
-  },
-  {
-    cat: "For Professionals",
-    items: [
-      {
-        question: "How do I join as a professional?",
-        answer:
-          "Create a profile with your services, rates, service area, and previous work portfolio, then submit your identity verification. Once approved, you can browse open jobs and submit custom proposals immediately.",
-      },
-      {
-        question: "Do I need a registered business to join?",
-        answer:
-          "No. Independent tradespeople, individual freelancers, small teams, and registered enterprise businesses are all welcome on Klick-Pro.",
-      },
-      {
-        question: "How do I get more jobs?",
-        answer:
-          "Keep your profile complete with photos of past work, respond promptly to inquiries, provide itemized proposals, and deliver great service to accumulate 5-star ratings.",
-      },
-      {
-        question: "Can I offer services in more than one category?",
-        answer:
-          "Yes. You can select all service categories you are qualified for, such as both residential electrical maintenance and commercial lighting installations.",
-      },
-      {
-        question: "When and how do I get paid?",
-        answer:
-          "For online contracts, funds are deposited into secure milestone escrow and released directly to your wallet upon client approval with 100% full payout. For offline jobs, you collect payment directly upon completion as agreed.",
-      },
-    ],
-  },
-  {
-    cat: "Payments",
-    items: [
-      {
-        question: "How does milestone escrow protect my payment?",
-        answer:
-          "Funds are deposited into neutral escrow before work starts. The professional knows payment is guaranteed, while the client knows money is released only after deliverables are inspected and approved.",
-      },
-      {
-        question: "Is it free to post jobs and join as a professional?",
-        answer:
-          "Yes! Posting jobs for clients is 100% free with zero recurring subscription charges. Professionals can also register and submit proposals for free.",
-      },
-      {
-        question: "Can I pay offline or in cash?",
-        answer:
-          "Yes. For on-site and local trade services, you can agree to pay in person upon job completion. Make sure to agree on the exact price in the proposal up front.",
-      },
-      {
-        question: "Which online payment methods are accepted?",
-        answer:
-          "You can fund escrow using UPI, major debit/credit cards, and net banking through our secure checkout gateway.",
-      },
-      {
-        question: "What if there is a payment or milestone dispute?",
-        answer:
-          "Contact our dedicated support team with your job and milestone ID. We inspect project evidence and logs to ensure fair resolution.",
-      },
-    ],
-  },
-];
 
 export default function FAQ({
   initialData,

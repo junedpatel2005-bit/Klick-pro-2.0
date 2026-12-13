@@ -302,7 +302,7 @@ function SignupContent() {
       />
       <AuthLayout
         title="Create your account"
-        subtitle="Join 50,000+ clients and professionals on Klick-Pro."
+        subtitle="Hire vetted professionals or win quality client projects on Klick-Pro."
         hideAside
         footer={
           <>

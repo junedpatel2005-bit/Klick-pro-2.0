@@ -12,7 +12,7 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   title: "Klick-Pro — Trusted Marketplace for Clients & Professionals",
   description:
-    "Log in or register on Klick-Pro to hire vetted specialists or win quality residential, commercial, and industrial work with milestone escrow safety and zero platform commission.",
+    "Log in or register on Klick-Pro to hire vetted specialists or win quality residential, commercial, and industrial work with milestone escrow safety and 100% full payouts.",
 };
 
 export default async function HomePage() {

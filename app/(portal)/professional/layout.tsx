@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { verifySession, sessionCookie } from "@/lib/auth";
+import { getDashboardPathForRole } from "@/lib/role-routes";
 
 async function ensureProfessionalAccess() {
   const token = (await cookies()).get(sessionCookie)?.value;
@@ -14,9 +15,7 @@ async function ensureProfessionalAccess() {
   }
 
   if (session.role !== "PROFESSIONAL") {
-    if (session.role === "CLIENT") redirect("/dashboard");
-    if (session.role === "ADMIN") redirect("/admin");
-    redirect("/login");
+    redirect(getDashboardPathForRole(session.role));
   }
 }
 

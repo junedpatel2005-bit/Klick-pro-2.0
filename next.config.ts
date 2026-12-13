@@ -5,10 +5,10 @@ const isTls = !isDevelopment && (process.env.APP_URL?.startsWith("https://") ?? 
 const contentSecurityPolicy = [
   "default-src 'self'",
   `script-src 'self' 'unsafe-inline' https://checkout.razorpay.com https://maps.googleapis.com${isDevelopment ? " 'unsafe-eval'" : ""}`,
-  "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' data: blob: https://*.googleapis.com https://*.gstatic.com https://maps.gstatic.com",
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+  "img-src 'self' data: blob: https://*.googleapis.com https://*.gstatic.com https://maps.gstatic.com https://lh3.googleusercontent.com https://*.googleusercontent.com",
   "media-src 'self' blob: data:",
-  "font-src 'self' data:",
+  "font-src 'self' data: https://fonts.gstatic.com",
   // Sentry ingest is required for browser error reporting: without it the CSP
   // silently drops every client-side event. Narrow these wildcards to the exact
   // host from NEXT_PUBLIC_SENTRY_DSN once it is known.
@@ -35,6 +35,7 @@ const nextConfig: NextConfig = {
   serverExternalPackages: ["@react-pdf/renderer", "pg", "bcryptjs"],
   images: { remotePatterns: [] },
   experimental: {
+    proxyClientMaxBodySize: "105mb",
     optimizePackageImports: [
       "lucide-react",
       "date-fns",

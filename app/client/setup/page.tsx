@@ -1,8 +1,15 @@
+import type { Metadata } from "next";
 import { ClientProfileSetup } from "@/components/ClientProfileSetup";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { db } from "@/lib/db";
 import { sessionCookie, verifySession } from "@/lib/auth";
+import { getDashboardPathForRole } from "@/lib/role-routes";
+
+export const metadata: Metadata = {
+  title: "Client Profile Setup",
+  description: "Complete your client profile, primary address, and contact preferences.",
+};
 
 export default async function ClientSetupPage(props: {
   searchParams?: Promise<Record<string, string | string[] | undefined>>;
@@ -17,20 +24,22 @@ export default async function ClientSetupPage(props: {
     redirect("/dashboard");
   }
 
+  let session;
   try {
-    const session = await verifySession(token);
-    if (session.role !== "CLIENT") {
-      if (session.role === "PROFESSIONAL") redirect("/professional/setup");
-      if (session.role === "ADMIN") redirect("/admin");
-      redirect("/login");
-    }
-    const user = await db.user.findUnique({
-      where: { id: session.userId },
-      select: { emailVerifiedAt: true },
-    });
-    if (!user?.emailVerifiedAt) redirect("/verify?reason=verify-first");
+    session = await verifySession(token);
   } catch {
     redirect("/login");
   }
+
+  if (session.role !== "CLIENT") {
+    redirect(getDashboardPathForRole(session.role));
+  }
+
+  const user = await db.user.findUnique({
+    where: { id: session.userId },
+    select: { emailVerifiedAt: true },
+  });
+  if (!user?.emailVerifiedAt) redirect("/verify?reason=verify-first");
+
   return <ClientProfileSetup />;
 }

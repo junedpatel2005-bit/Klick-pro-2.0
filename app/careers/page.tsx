@@ -105,7 +105,7 @@ export default function CareersPage() {
             </h1>
             <p className="mx-auto mt-4 max-w-2xl text-base text-muted-foreground sm:text-lg leading-relaxed">
               We are creating India&apos;s most reliable marketplace where clients meet verified
-              professionals with zero platform commissions and complete escrow protection.
+              professionals with transparent pricing and complete escrow protection.
             </p>
             <div className="mt-8 flex flex-wrap justify-center gap-3">
               <Button asChild size="lg" className="rounded-xl shadow-soft">

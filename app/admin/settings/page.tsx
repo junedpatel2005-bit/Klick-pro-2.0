@@ -74,6 +74,32 @@ export default function AdminSettingsPage() {
   }
 
   async function handleSave() {
+    const rate = Number(formValues["commission_rate"] ?? "10");
+    if (!Number.isFinite(rate) || rate < 0 || rate > 100) {
+      toast.error("Commission rate must be between 0 and 100.");
+      return;
+    }
+    const minW = Number(formValues["min_withdrawal_amount"] ?? "500");
+    if (!Number.isInteger(minW) || minW < 0 || minW > 1_000_000) {
+      toast.error("Minimum withdrawal amount must be a whole number of 0 or more.");
+      return;
+    }
+    const dLimit = Number(formValues["dispute_limit"] ?? "5");
+    if (!Number.isInteger(dLimit) || dLimit < 1 || dLimit > 20) {
+      toast.error("Disputes allowed per project must be a whole number between 1 and 20.");
+      return;
+    }
+    const dRounds = Number(formValues["max_dispute_rounds"] ?? "5");
+    if (!Number.isInteger(dRounds) || dRounds < 1 || dRounds > 20) {
+      toast.error("Max appeal rounds must be a whole number between 1 and 20.");
+      return;
+    }
+    const autoDays = Number(formValues["auto_resolve_days"] ?? "7");
+    if (!Number.isInteger(autoDays) || autoDays < 1 || autoDays > 60) {
+      toast.error("Auto-escalation window must be a whole number between 1 and 60 days.");
+      return;
+    }
+
     setSaving(true);
     try {
       const res = await fetch("/api/admin/settings", {
@@ -345,7 +371,8 @@ export default function AdminSettingsPage() {
                   <Input
                     id="min_withdrawal_amount"
                     type="number"
-                    min="100"
+                    min="0"
+                    max="1000000"
                     step="50"
                     value={minWithdrawal}
                     onChange={(e) => handleValueChange("min_withdrawal_amount", e.target.value)}
@@ -392,7 +419,7 @@ export default function AdminSettingsPage() {
                     id="commission_rate"
                     type="number"
                     min="0"
-                    max="30"
+                    max="100"
                     step="0.5"
                     disabled={!isCommissionEnabled}
                     value={commissionRate}

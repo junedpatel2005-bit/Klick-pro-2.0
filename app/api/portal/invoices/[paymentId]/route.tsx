@@ -88,7 +88,7 @@ export async function GET(
           note:
             commissionActive && payment.commissionAmount > 0
               ? "This professional payout statement shows the agreed milestone amount, platform commission, and net earnings credited after admin approval."
-              : "This professional payout voucher confirms the milestone earnings credited after settlement with zero platform deductions.",
+              : "This professional payout voucher confirms the full 100% milestone earnings credited after settlement.",
         }
       : {
           gross: payment.amount,

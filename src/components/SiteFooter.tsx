@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Logo } from "./Logo";
-import { Facebook, Instagram, Linkedin, Twitter, Mail, Phone, Clock } from "lucide-react";
+import { Mail, Clock, MessageSquare } from "lucide-react";
 
 export function SiteFooter() {
   const currentYear = new Date().getFullYear();
@@ -28,58 +28,18 @@ export function SiteFooter() {
               </a>
             </div>
             <div className="flex items-center gap-2">
-              <Phone className="h-4 w-4 text-primary shrink-0" />
-              <a
-                href="tel:+918000000000"
+              <MessageSquare className="h-4 w-4 text-primary shrink-0" />
+              <Link
+                href="/contact"
                 className="inline-block transition-all duration-200 hover:translate-x-0.5 hover:text-white underline-offset-4 hover:underline font-medium"
               >
-                +91 80000 00000
-              </a>
+                Contact Support Desk
+              </Link>
             </div>
             <div className="flex items-center gap-2 text-white/60">
               <Clock className="h-4 w-4 shrink-0" />
               <span>Mon – Sat: 9:00 AM – 7:00 PM IST</span>
             </div>
-          </div>
-
-          {/* Social Links */}
-          <div className="mt-6 flex gap-2 text-white/70">
-            <a
-              href="https://www.facebook.com"
-              target="_blank"
-              rel="noreferrer"
-              className="rounded-md p-2 transition-all duration-200 hover:-translate-y-0.5 hover:scale-105 hover:bg-white/15 hover:text-white active:scale-95"
-              aria-label="Facebook"
-            >
-              <Facebook className="h-4 w-4" />
-            </a>
-            <a
-              href="https://www.instagram.com"
-              target="_blank"
-              rel="noreferrer"
-              className="rounded-md p-2 transition-all duration-200 hover:-translate-y-0.5 hover:scale-105 hover:bg-white/15 hover:text-white active:scale-95"
-              aria-label="Instagram"
-            >
-              <Instagram className="h-4 w-4" />
-            </a>
-            <a
-              href="https://www.linkedin.com"
-              target="_blank"
-              rel="noreferrer"
-              className="rounded-md p-2 transition-all duration-200 hover:-translate-y-0.5 hover:scale-105 hover:bg-white/15 hover:text-white active:scale-95"
-              aria-label="LinkedIn"
-            >
-              <Linkedin className="h-4 w-4" />
-            </a>
-            <a
-              href="https://www.twitter.com"
-              target="_blank"
-              rel="noreferrer"
-              className="rounded-md p-2 transition-all duration-200 hover:-translate-y-0.5 hover:scale-105 hover:bg-white/15 hover:text-white active:scale-95"
-              aria-label="Twitter"
-            >
-              <Twitter className="h-4 w-4" />
-            </a>
           </div>
         </div>
 

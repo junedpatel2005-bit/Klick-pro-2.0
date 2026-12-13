@@ -52,21 +52,29 @@ const jobInput = z.object({
   mode: z.enum(["draft", "publish"]),
 });
 
-async function getClient(request: NextRequest) {
+async function getClientAuth(request: NextRequest): Promise<
+  | { ok: true; user: { id: number; isActive: boolean } }
+  | { ok: false; status: 401 | 403; error: string }
+> {
   const authHeader = request.headers.get("authorization");
   const bearerToken = authHeader?.startsWith("Bearer ") ? authHeader.slice(7).trim() : null;
   const token = bearerToken || request.cookies.get(sessionCookie)?.value;
-  if (!token) return null;
+  if (!token) return { ok: false, status: 401, error: "Client sign-in is required." };
   try {
     const session = await verifySession(token);
-    if (session.role !== "CLIENT") return null;
+    if (session.role !== "CLIENT") {
+      return { ok: false, status: 403, error: "Client access required." };
+    }
     const user = await db.user.findUnique({
       where: { id: session.userId },
       select: { id: true, isActive: true },
     });
-    return user?.isActive ? user : null;
+    if (!user?.isActive) {
+      return { ok: false, status: 403, error: "Account is inactive." };
+    }
+    return { ok: true, user };
   } catch {
-    return null;
+    return { ok: false, status: 401, error: "Client sign-in is required." };
   }
 }
 
@@ -106,7 +114,14 @@ async function publishErrors(data: z.infer<typeof jobInput>) {
   if (!data.title?.trim()) fields.title = "Enter a job title.";
   if (!data.category?.trim()) fields.category = "Choose a category.";
   if (!data.description?.trim()) fields.description = "Describe the work needed.";
-  if (!data.deadline) fields.deadline = "Choose a deadline.";
+  if (!data.deadline) {
+    fields.deadline = "Choose a deadline.";
+  } else {
+    const todayUtc = new Date().toISOString().slice(0, 10);
+    if (data.deadline < todayUtc) {
+      fields.deadline = "Deadline cannot be in the past.";
+    }
+  }
   if (data.workMode !== "REMOTE") {
     if (data.locationLat == null || data.locationLng == null) {
       fields.locationMap =
@@ -154,8 +169,9 @@ async function publishErrors(data: z.infer<typeof jobInput>) {
 
 export async function GET(request: NextRequest) {
   try {
-    const user = await getClient(request);
-    if (!user) return NextResponse.json({ error: "Client sign-in is required." }, { status: 401 });
+    const auth = await getClientAuth(request);
+    if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
+    const user = auth.user;
     const jobs = await db.clientJob.findMany({
       where: { userId: user.id },
       include: {
@@ -289,8 +305,9 @@ export async function GET(request: NextRequest) {
 
 export async function POST(request: NextRequest) {
   try {
-    const user = await getClient(request);
-    if (!user) return NextResponse.json({ error: "Client sign-in is required." }, { status: 401 });
+    const auth = await getClientAuth(request);
+    if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
+    const user = auth.user;
     const parsed = jobInput.safeParse(await request.json().catch(() => null));
     if (!parsed.success)
       return NextResponse.json(

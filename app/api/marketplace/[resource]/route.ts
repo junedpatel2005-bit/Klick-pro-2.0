@@ -13,7 +13,13 @@ import { resolveRouteEntityId } from "@/lib/secure-link";
 export async function GET(request: Request, { params }: { params: Promise<{ resource: string }> }) {
   const { resource } = await params;
   try {
-    if (resource === "categories") return NextResponse.json(await listCategories());
+    if (resource === "categories") {
+      return NextResponse.json(await listCategories(), {
+        headers: {
+          "Cache-Control": "public, s-maxage=60, stale-while-revalidate=300",
+        },
+      });
+    }
     if (resource === "professionals") return NextResponse.json(await listProfessionals());
     if (resource === "jobs") return NextResponse.json(await listOpenJobs());
     if (resource === "professional") {

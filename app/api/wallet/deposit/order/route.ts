@@ -33,7 +33,10 @@ export async function POST(request: NextRequest) {
   }
   const parsed = schema.safeParse(await request.json().catch(() => null));
   if (!parsed.success)
-    return NextResponse.json({ error: "Enter a valid amount." }, { status: 400 });
+    return NextResponse.json(
+      { error: "Enter a whole rupee amount between ₹1 and ₹10,00,000." },
+      { status: 400 },
+    );
   const order = await createRazorpayOrder({
     amountRupees: parsed.data.amount,
     receipt: `wtop_${session.userId}_${Date.now()}`,

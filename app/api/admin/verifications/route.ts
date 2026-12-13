@@ -1,25 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { db } from "@/lib/db";
-import { sessionCookie, verifySession } from "@/lib/auth";
-import { emitAdminVerificationsUpdate } from "@/lib/realtime";
+import { requireAdminApi } from "@/lib/admin-auth";
 import { notifyVerificationStatus } from "@/lib/marketplace-notifications";
+import { emitAdminVerificationsUpdate } from "@/lib/realtime";
 import { verificationService } from "@/services/verification.service";
 
-async function admin(request: NextRequest) {
-  const token = request.cookies.get(sessionCookie)?.value;
-  if (!token) return null;
-  try {
-    const session = await verifySession(token);
-    return session.role === "ADMIN" ? session : null;
-  } catch {
-    return null;
-  }
-}
 export async function GET(request: NextRequest) {
   try {
-    if (!(await admin(request)))
-      return NextResponse.json({ error: "Admin access required." }, { status: 403 });
+    const auth = await requireAdminApi(request);
+    if (!auth.ok) return auth.response;
     const [verifications, personaVerifications] = await Promise.all([
       db.professionalVerification.findMany({
         where: { status: { in: ["PENDING", "REJECTED"] } },
@@ -71,8 +61,9 @@ export async function GET(request: NextRequest) {
   }
 }
 export async function PATCH(request: NextRequest) {
-  if (!(await admin(request)))
-    return NextResponse.json({ error: "Admin access required." }, { status: 403 });
+  const auth = await requireAdminApi(request);
+  if (!auth.ok) return auth.response;
+  const currentAdmin = auth.session;
   const parsed = z
     .object({
       userId: z.number().int().positive(),
@@ -85,11 +76,10 @@ export async function PATCH(request: NextRequest) {
     .safeParse(await request.json().catch(() => null));
   if (!parsed.success)
     return NextResponse.json({ error: "Invalid verification decision." }, { status: 400 });
-  const currentAdmin = await admin(request);
   if (parsed.data.providerInquiryId) {
     const result = await verificationService.reviewPersonaVerification({
       providerInquiryId: parsed.data.providerInquiryId,
-      adminId: currentAdmin!.userId,
+      adminId: currentAdmin.userId,
       status: parsed.data.status,
     });
     return NextResponse.json({ personaVerification: result });
@@ -108,6 +98,16 @@ export async function PATCH(request: NextRequest) {
       update: { status: parsed.data.status, reviewedAt: new Date() },
     });
     return NextResponse.json({ review });
+  }
+  const existingVerification = await db.professionalVerification.findUnique({
+    where: { userId: parsed.data.userId },
+    select: { userId: true },
+  });
+  if (!existingVerification) {
+    return NextResponse.json(
+      { error: "No verification submission found for this professional." },
+      { status: 404 },
+    );
   }
   await db.$transaction([
     db.professionalVerification.update({
