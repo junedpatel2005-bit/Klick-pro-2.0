@@ -99,6 +99,411 @@ const CONTACT_SIDEBAR = [
   },
 ];
 
+function renderSidebarCard(tpl: (typeof CONTACT_SIDEBAR)[number]) {
+  if (tpl.kind === "email") {
+    return (
+      <div className="group rounded-2xl border border-slate-200/90 bg-white p-7 shadow-sm transition duration-200 hover:-translate-y-1 hover:border-brand/50 hover:shadow-lg">
+        <div className="grid h-12 w-12 place-items-center rounded-xl bg-blue-50 text-brand transition duration-200 group-hover:scale-105 group-hover:bg-brand group-hover:text-white">
+          <Mail className="h-6 w-6" />
+        </div>
+        <h2 className="mt-4 font-display text-lg font-bold text-[#0b1f4d] transition-colors group-hover:text-brand">
+          <CmsText id="title" defaultText={tpl.defaults.title} />
+        </h2>
+        <p className="mt-2 text-sm leading-6 text-slate-500">
+          <CmsText id="desc" defaultText={tpl.defaults.desc} />
+        </p>
+        <a
+          href="mailto:support@klick-pro.com"
+          className="mt-4 inline-block text-sm font-bold text-brand hover:underline"
+        >
+          <CmsText id="addr" defaultText={tpl.defaults.addr!} />
+        </a>
+      </div>
+    );
+  }
+  if (tpl.kind === "phone") {
+    return (
+      <div className="group rounded-2xl border border-slate-200/90 bg-white p-7 shadow-sm transition duration-200 hover:-translate-y-1 hover:border-brand/50 hover:shadow-lg">
+        <div className="grid h-12 w-12 place-items-center rounded-xl bg-blue-50 text-brand transition duration-200 group-hover:scale-105 group-hover:bg-brand group-hover:text-white">
+          <Phone className="h-6 w-6" />
+        </div>
+        <h2 className="mt-4 font-display text-lg font-bold text-[#0b1f4d] transition-colors group-hover:text-brand">
+          <CmsText id="title" defaultText={tpl.defaults.title} />
+        </h2>
+        <p className="mt-2 text-sm leading-6 text-slate-500">
+          <CmsText id="desc" defaultText={tpl.defaults.desc} />
+        </p>
+        <a
+          href="mailto:support@klick-pro.com"
+          className="mt-4 inline-flex items-center gap-1.5 text-sm font-bold text-brand hover:underline"
+        >
+          <Mail className="h-4 w-4" />{" "}
+          <CmsText id="num" defaultText={tpl.defaults.num!} />
+        </a>
+      </div>
+    );
+  }
+  if (tpl.kind === "steps") {
+    return (
+      <div className="group rounded-2xl border border-slate-200/90 bg-white p-7 shadow-sm transition duration-200 hover:-translate-y-1 hover:border-brand/50 hover:shadow-lg">
+        <div className="grid h-12 w-12 place-items-center rounded-xl bg-blue-50 text-brand transition duration-200 group-hover:scale-105 group-hover:bg-brand group-hover:text-white">
+          <Clock className="h-6 w-6" />
+        </div>
+        <h2 className="mt-4 font-display text-lg font-bold text-[#0b1f4d] transition-colors group-hover:text-brand">
+          <CmsText id="title" defaultText={tpl.defaults.title} />
+        </h2>
+        <ol className="mt-3 space-y-3 text-sm text-slate-500">
+          <li className="flex gap-3">
+            <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-blue-100 text-xs font-bold text-brand">
+              1
+            </span>
+            <CmsText id="step1" defaultText={tpl.defaults.step1!} />
+          </li>
+          <li className="flex gap-3">
+            <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-blue-100 text-xs font-bold text-brand">
+              2
+            </span>
+            <CmsText id="step2" defaultText={tpl.defaults.step2!} />
+          </li>
+          <li className="flex gap-3">
+            <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-blue-100 text-xs font-bold text-brand">
+              3
+            </span>
+            <CmsText id="step3" defaultText={tpl.defaults.step3!} />
+          </li>
+        </ol>
+      </div>
+    );
+  }
+  if (tpl.kind === "faq") {
+    return (
+      <div className="group rounded-2xl border border-slate-200/90 bg-white p-7 shadow-sm transition duration-200 hover:-translate-y-1 hover:border-brand/50 hover:shadow-lg">
+        <div className="grid h-12 w-12 place-items-center rounded-xl bg-blue-50 text-brand transition duration-200 group-hover:scale-105 group-hover:bg-brand group-hover:text-white">
+          <HelpCircle className="h-6 w-6" />
+        </div>
+        <h2 className="mt-4 font-display text-lg font-bold text-[#0b1f4d] transition-colors group-hover:text-brand">
+          <CmsText id="title" defaultText={tpl.defaults.title} />
+        </h2>
+        <p className="mt-2 text-sm leading-6 text-slate-500">
+          <CmsText id="desc" defaultText={tpl.defaults.desc} />
+        </p>
+        <Link
+          href="/faq"
+          className="mt-4 inline-flex items-center gap-1 text-sm font-bold text-brand transition-colors hover:text-brand-hover"
+        >
+          <CmsText id="link" defaultText={tpl.defaults.link!} />{" "}
+          <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-1" />
+        </Link>
+      </div>
+    );
+  }
+  return (
+    <div className="group rounded-2xl border border-slate-200/90 bg-white p-7 shadow-sm transition duration-200 hover:-translate-y-1 hover:border-brand/50 hover:shadow-lg">
+      <div className="grid h-12 w-12 place-items-center rounded-xl bg-blue-50 text-brand transition duration-200 group-hover:scale-105 group-hover:bg-brand group-hover:text-white">
+        <ShieldCheck className="h-6 w-6" />
+      </div>
+      <h2 className="mt-4 font-display text-lg font-bold text-[#0b1f4d] transition-colors group-hover:text-brand">
+        <CmsText id="title" defaultText={tpl.defaults.title} />
+      </h2>
+      <p className="mt-2 text-sm leading-6 text-slate-500">
+        <CmsText id="desc" defaultText={tpl.defaults.desc} />
+      </p>
+    </div>
+  );
+}
+
+function ContactSectionContent({
+  cmsMode,
+  topic,
+  setTopic,
+  role,
+  setRole,
+  name,
+  setName,
+  email,
+  setEmail,
+  phone,
+  setPhone,
+  subject,
+  setSubject,
+  message,
+  setMessage,
+  loading,
+  success,
+  errorMsg,
+  handleSubmit,
+  pageTexts,
+  onTextChange,
+}: {
+  cmsMode: boolean;
+  topic: string;
+  setTopic: (v: string) => void;
+  role: string;
+  setRole: (v: string) => void;
+  name: string;
+  setName: (v: string) => void;
+  email: string;
+  setEmail: (v: string) => void;
+  phone: string;
+  setPhone: (v: string) => void;
+  subject: string;
+  setSubject: (v: string) => void;
+  message: string;
+  setMessage: (v: string) => void;
+  loading: boolean;
+  success: boolean;
+  errorMsg: string | null;
+  handleSubmit: (e: FormEvent) => Promise<void>;
+  pageTexts?: PageTextsMap;
+  onTextChange?: (id: string, value: string) => void;
+}) {
+  const formColumn = pageTexts?.["__contact.formColumn"] === "left" ? "left" : "right";
+  const formOrder = pageTexts?.["__contact.formOrder"] === "bottom" ? "bottom" : "top";
+
+  const formCard = (
+    <form
+      onSubmit={handleSubmit}
+      className={`relative h-fit rounded-3xl border bg-white p-8 shadow-sm sm:p-10 ${
+        cmsMode ? "border-blue-300 hover:ring-2 hover:ring-blue-400/70" : "border-slate-200/90"
+      }`}
+    >
+      {cmsMode && (
+        <div
+          data-cms-toolbar="true"
+          className="mb-5 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-blue-200 bg-blue-50/70 px-3 py-1.5 text-xs"
+        >
+          <span className="font-semibold text-blue-900">
+            Message Form Box · Click any heading, label, or button text to edit
+          </span>
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() =>
+                onTextChange?.("__contact.formOrder", formOrder === "top" ? "bottom" : "top")
+              }
+              className="font-bold text-blue-700 hover:underline cursor-pointer"
+            >
+              {formOrder === "top" ? "↓ Move Below Boxes" : "↑ Move Above Boxes"}
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                onTextChange?.(
+                  "__contact.formColumn",
+                  formColumn === "right" ? "left" : "right",
+                )
+              }
+              className="font-bold text-indigo-700 hover:underline cursor-pointer"
+            >
+              {formColumn === "right" ? "← Move Left" : "Move Right →"}
+            </button>
+          </div>
+        </div>
+      )}
+
+      <div className="flex items-center gap-3">
+        <div className="grid h-10 w-10 place-items-center rounded-xl bg-blue-50 text-brand">
+          <MessageCircle className="h-5 w-5" />
+        </div>
+        <h2 className="font-display text-2xl font-bold text-[#0b1f4d]">
+          <CmsText id="form.title" defaultText="Send Us a Message" />
+        </h2>
+      </div>
+
+      {success && (
+        <div className="mt-6 flex items-start gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-emerald-800">
+          <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" />
+          <div>
+            <p className="font-bold text-sm">Thank You for Reaching Out!</p>
+            <p className="mt-1 text-xs text-emerald-700">
+              Your inquiry has been received. A support specialist will review your request and get
+              back to you shortly.
+            </p>
+          </div>
+        </div>
+      )}
+
+      {errorMsg && (
+        <div className="mt-6 flex items-start gap-3 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-rose-800">
+          <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-rose-600" />
+          <div>
+            <p className="font-bold text-sm">Submission Error</p>
+            <p className="mt-1 text-xs text-rose-700">{errorMsg}</p>
+          </div>
+        </div>
+      )}
+
+      <div className="mt-6 grid gap-4 sm:grid-cols-2">
+        <div>
+          <label className="block text-xs font-semibold uppercase tracking-wider text-slate-700">
+            <CmsText id="form.nameLabel" defaultText="Your Full Name" />
+          </label>
+          <input
+            required
+            type="text"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="Jane Doe"
+            className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 bg-slate-50/50 px-3.5 text-sm text-slate-900 outline-none transition focus:border-brand focus:bg-white focus:ring-2 focus:ring-brand/20"
+          />
+        </div>
+
+        <div>
+          <label className="block text-xs font-semibold uppercase tracking-wider text-slate-700">
+            <CmsText id="form.emailLabel" defaultText="Email Address" />
+          </label>
+          <input
+            required
+            type="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            placeholder="jane@example.com"
+            className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 bg-slate-50/50 px-3.5 text-sm text-slate-900 outline-none transition focus:border-brand focus:bg-white focus:ring-2 focus:ring-brand/20"
+          />
+        </div>
+      </div>
+
+      <div className="mt-4 grid gap-4 sm:grid-cols-2">
+        <div>
+          <label className="block text-xs font-semibold uppercase tracking-wider text-slate-700">
+            <CmsText id="form.phoneLabel" defaultText="Phone (Optional)" />
+          </label>
+          <input
+            type="tel"
+            value={phone}
+            onChange={(e) => setPhone(e.target.value)}
+            placeholder="+91 98765 43210"
+            className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 bg-slate-50/50 px-3.5 text-sm text-slate-900 outline-none transition focus:border-brand focus:bg-white focus:ring-2 focus:ring-brand/20"
+          />
+        </div>
+
+        <div>
+          <label className="block text-xs font-semibold uppercase tracking-wider text-slate-700">
+            <CmsText id="form.roleLabel" defaultText="I Am A" />
+          </label>
+          <select
+            value={role}
+            onChange={(e) => setRole(e.target.value)}
+            className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 bg-slate-50/50 px-3 text-sm text-slate-900 outline-none transition focus:border-brand focus:bg-white focus:ring-2 focus:ring-brand/20"
+          >
+            <option>Client looking to hire</option>
+            <option>Professional offering services</option>
+            <option>Business / enterprise</option>
+            <option>Other</option>
+          </select>
+        </div>
+      </div>
+
+      <div className="mt-4 grid gap-4 sm:grid-cols-2">
+        <div>
+          <label className="block text-xs font-semibold uppercase tracking-wider text-slate-700">
+            <CmsText id="form.topicLabel" defaultText="Topic" />
+          </label>
+          <select
+            value={topic}
+            onChange={(e) => setTopic(e.target.value)}
+            className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 bg-slate-50/50 px-3 text-sm text-slate-900 outline-none transition focus:border-brand focus:bg-white focus:ring-2 focus:ring-brand/20"
+          >
+            <option>General Question</option>
+            <option>Post a Job</option>
+            <option>Join as Professional</option>
+            <option>Payments</option>
+            <option>Dispute or Report</option>
+          </select>
+        </div>
+
+        <div>
+          <label className="block text-xs font-semibold uppercase tracking-wider text-slate-700">
+            <CmsText id="form.subjectLabel" defaultText="Subject" />
+          </label>
+          <input
+            required
+            type="text"
+            value={subject}
+            onChange={(e) => setSubject(e.target.value)}
+            placeholder="Summary of your inquiry"
+            className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 bg-slate-50/50 px-3.5 text-sm text-slate-900 outline-none transition focus:border-brand focus:bg-white focus:ring-2 focus:ring-brand/20"
+          />
+        </div>
+      </div>
+
+      <div className="mt-4">
+        <label className="block text-xs font-semibold uppercase tracking-wider text-slate-700">
+          <CmsText id="form.messageLabel" defaultText="Message" />
+        </label>
+        <textarea
+          required
+          rows={5}
+          value={message}
+          onChange={(e) => setMessage(e.target.value)}
+          placeholder="Please describe your project, inquiry, or question in detail..."
+          className="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50/50 p-3.5 text-sm text-slate-900 outline-none transition focus:border-brand focus:bg-white focus:ring-2 focus:ring-brand/20"
+        />
+      </div>
+
+      <button
+        type="submit"
+        disabled={loading}
+        className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-cta py-3.5 text-sm font-bold text-cta-foreground shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:bg-cta/90 hover:shadow-md active:translate-y-0 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50"
+      >
+        {loading ? (
+          <>
+            <Loader2 className="h-4 w-4 animate-spin" />
+            Sending Message...
+          </>
+        ) : (
+          <>
+            <Send className="h-4 w-4" />
+            <CmsText id="form.submit" defaultText="Send Message" />
+          </>
+        )}
+      </button>
+    </form>
+  );
+
+  const leftCards = (
+    <CmsBoxGroup
+      groupId="sidebarCards"
+      templates={CONTACT_SIDEBAR}
+      supportsColumnPlacement
+      columnFilter="left"
+      gridClassName="space-y-6"
+      emptyCmsPlaceholder="Left column is empty — select any box on the right and click 'Move Left'."
+      renderItem={(tpl) => renderSidebarCard(tpl)}
+    />
+  );
+
+  const rightCards = (
+    <CmsBoxGroup
+      groupId="sidebarCards"
+      templates={CONTACT_SIDEBAR}
+      supportsColumnPlacement
+      columnFilter="right"
+      singleItemGridClassName="space-y-6"
+      gridClassName="grid gap-6 sm:grid-cols-2"
+      emptyCmsPlaceholder="Right side box area — select any box on the left and click 'Move Right →' to place it here."
+      renderItem={(tpl) => renderSidebarCard(tpl)}
+    />
+  );
+
+  return (
+    <section className="mx-auto max-w-6xl px-4 py-16 sm:px-6 lg:px-8">
+      <div className="grid items-start gap-8 lg:grid-cols-[0.8fr_1.2fr]">
+        <div className="space-y-6">
+          {formColumn === "left" && formOrder === "top" ? formCard : null}
+          {leftCards}
+          {formColumn === "left" && formOrder === "bottom" ? formCard : null}
+        </div>
+        <div className="space-y-6">
+          {formColumn === "right" && formOrder === "top" ? formCard : null}
+          {rightCards}
+          {formColumn === "right" && formOrder === "bottom" ? formCard : null}
+        </div>
+      </div>
+    </section>
+  );
+}
+
 export default function Contact({
   cmsMode = false,
   pageTexts,
@@ -240,291 +645,29 @@ export default function Contact({
         </section>
 
         {/* 3. CONTACT FORM & SIDEBAR */}
-        <section className="mx-auto max-w-6xl px-4 py-16 sm:px-6 lg:px-8">
-          <div className="grid gap-8 lg:grid-cols-[0.8fr_1.2fr]">
-            {/* SIDEBAR */}
-            <CmsBoxGroup
-              groupId="sidebarCards"
-              templates={CONTACT_SIDEBAR}
-              gridClassName="space-y-6"
-              renderItem={(tpl) => {
-                if (tpl.kind === "email") {
-                  return (
-                    <div className="group rounded-2xl border border-slate-200/90 bg-white p-7 shadow-sm transition duration-200 hover:-translate-y-1 hover:border-brand/50 hover:shadow-lg">
-                      <div className="grid h-12 w-12 place-items-center rounded-xl bg-blue-50 text-brand transition duration-200 group-hover:scale-105 group-hover:bg-brand group-hover:text-white">
-                        <Mail className="h-6 w-6" />
-                      </div>
-                      <h2 className="mt-4 font-display text-lg font-bold text-[#0b1f4d] transition-colors group-hover:text-brand">
-                        <CmsText id="title" defaultText={tpl.defaults.title} />
-                      </h2>
-                      <p className="mt-2 text-sm leading-6 text-slate-500">
-                        <CmsText id="desc" defaultText={tpl.defaults.desc} />
-                      </p>
-                      <a
-                        href="mailto:support@klick-pro.com"
-                        className="mt-4 inline-block text-sm font-bold text-brand hover:underline"
-                      >
-                        <CmsText id="addr" defaultText={tpl.defaults.addr!} />
-                      </a>
-                    </div>
-                  );
-                }
-                if (tpl.kind === "phone") {
-                  return (
-                    <div className="group rounded-2xl border border-slate-200/90 bg-white p-7 shadow-sm transition duration-200 hover:-translate-y-1 hover:border-brand/50 hover:shadow-lg">
-                      <div className="grid h-12 w-12 place-items-center rounded-xl bg-blue-50 text-brand transition duration-200 group-hover:scale-105 group-hover:bg-brand group-hover:text-white">
-                        <Phone className="h-6 w-6" />
-                      </div>
-                      <h2 className="mt-4 font-display text-lg font-bold text-[#0b1f4d] transition-colors group-hover:text-brand">
-                        <CmsText id="title" defaultText={tpl.defaults.title} />
-                      </h2>
-                      <p className="mt-2 text-sm leading-6 text-slate-500">
-                        <CmsText id="desc" defaultText={tpl.defaults.desc} />
-                      </p>
-                      <a
-                        href="mailto:support@klick-pro.com"
-                        className="mt-4 inline-flex items-center gap-1.5 text-sm font-bold text-brand hover:underline"
-                      >
-                        <Mail className="h-4 w-4" />{" "}
-                        <CmsText id="num" defaultText={tpl.defaults.num!} />
-                      </a>
-                    </div>
-                  );
-                }
-                if (tpl.kind === "steps") {
-                  return (
-                    <div className="group rounded-2xl border border-slate-200/90 bg-white p-7 shadow-sm transition duration-200 hover:-translate-y-1 hover:border-brand/50 hover:shadow-lg">
-                      <div className="grid h-12 w-12 place-items-center rounded-xl bg-blue-50 text-brand transition duration-200 group-hover:scale-105 group-hover:bg-brand group-hover:text-white">
-                        <Clock className="h-6 w-6" />
-                      </div>
-                      <h2 className="mt-4 font-display text-lg font-bold text-[#0b1f4d] transition-colors group-hover:text-brand">
-                        <CmsText id="title" defaultText={tpl.defaults.title} />
-                      </h2>
-                      <ol className="mt-3 space-y-3 text-sm text-slate-500">
-                        <li className="flex gap-3">
-                          <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-blue-100 text-xs font-bold text-brand">
-                            1
-                          </span>
-                          <CmsText id="step1" defaultText={tpl.defaults.step1!} />
-                        </li>
-                        <li className="flex gap-3">
-                          <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-blue-100 text-xs font-bold text-brand">
-                            2
-                          </span>
-                          <CmsText id="step2" defaultText={tpl.defaults.step2!} />
-                        </li>
-                        <li className="flex gap-3">
-                          <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-blue-100 text-xs font-bold text-brand">
-                            3
-                          </span>
-                          <CmsText id="step3" defaultText={tpl.defaults.step3!} />
-                        </li>
-                      </ol>
-                    </div>
-                  );
-                }
-                if (tpl.kind === "faq") {
-                  return (
-                    <div className="group rounded-2xl border border-slate-200/90 bg-white p-7 shadow-sm transition duration-200 hover:-translate-y-1 hover:border-brand/50 hover:shadow-lg">
-                      <div className="grid h-12 w-12 place-items-center rounded-xl bg-blue-50 text-brand transition duration-200 group-hover:scale-105 group-hover:bg-brand group-hover:text-white">
-                        <HelpCircle className="h-6 w-6" />
-                      </div>
-                      <h2 className="mt-4 font-display text-lg font-bold text-[#0b1f4d] transition-colors group-hover:text-brand">
-                        <CmsText id="title" defaultText={tpl.defaults.title} />
-                      </h2>
-                      <p className="mt-2 text-sm leading-6 text-slate-500">
-                        <CmsText id="desc" defaultText={tpl.defaults.desc} />
-                      </p>
-                      <Link
-                        href="/faq"
-                        className="mt-4 inline-flex items-center gap-1 text-sm font-bold text-brand transition-colors hover:text-brand-hover"
-                      >
-                        <CmsText id="link" defaultText={tpl.defaults.link!} />{" "}
-                        <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-1" />
-                      </Link>
-                    </div>
-                  );
-                }
-                return (
-                  <div className="group rounded-2xl border border-slate-200/90 bg-white p-7 shadow-sm transition duration-200 hover:-translate-y-1 hover:border-brand/50 hover:shadow-lg">
-                    <div className="grid h-12 w-12 place-items-center rounded-xl bg-blue-50 text-brand transition duration-200 group-hover:scale-105 group-hover:bg-brand group-hover:text-white">
-                      <ShieldCheck className="h-6 w-6" />
-                    </div>
-                    <h2 className="mt-4 font-display text-lg font-bold text-[#0b1f4d] transition-colors group-hover:text-brand">
-                      <CmsText id="title" defaultText={tpl.defaults.title} />
-                    </h2>
-                    <p className="mt-2 text-sm leading-6 text-slate-500">
-                      <CmsText id="desc" defaultText={tpl.defaults.desc} />
-                    </p>
-                  </div>
-                );
-              }}
-            />
-
-            {/* FORM */}
-            <form
-              onSubmit={handleSubmit}
-              className="h-fit rounded-3xl border border-slate-200/90 bg-white p-8 shadow-sm sm:p-10"
-            >
-              <div className="flex items-center gap-3">
-                <div className="grid h-10 w-10 place-items-center rounded-xl bg-blue-50 text-brand">
-                  <MessageCircle className="h-5 w-5" />
-                </div>
-                <h2 className="font-display text-2xl font-bold text-[#0b1f4d]">
-                  <CmsText id="form.title" defaultText="Send Us a Message" />
-                </h2>
-              </div>
-
-              {success && (
-                <div className="mt-6 flex items-start gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-emerald-800">
-                  <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" />
-                  <div>
-                    <p className="font-bold text-sm">Thank You for Reaching Out!</p>
-                    <p className="mt-1 text-xs text-emerald-700">
-                      Your inquiry has been received. A support specialist will review your request and get back to you shortly.
-                    </p>
-                  </div>
-                </div>
-              )}
-
-              {errorMsg && (
-                <div className="mt-6 flex items-start gap-3 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-rose-800">
-                  <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-rose-600" />
-                  <div>
-                    <p className="font-bold text-sm">Submission Error</p>
-                    <p className="mt-1 text-xs text-rose-700">{errorMsg}</p>
-                  </div>
-                </div>
-              )}
-
-              <div className="mt-6 grid gap-4 sm:grid-cols-2">
-                <div>
-                  <label className="block text-xs font-semibold uppercase tracking-wider text-slate-700">
-                    Your Full Name
-                  </label>
-                  <input
-                    required
-                    type="text"
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    placeholder="Jane Doe"
-                    className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 bg-slate-50/50 px-3.5 text-sm text-slate-900 outline-none transition focus:border-brand focus:bg-white focus:ring-2 focus:ring-brand/20"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold uppercase tracking-wider text-slate-700">
-                    Email Address
-                  </label>
-                  <input
-                    required
-                    type="email"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    placeholder="jane@example.com"
-                    className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 bg-slate-50/50 px-3.5 text-sm text-slate-900 outline-none transition focus:border-brand focus:bg-white focus:ring-2 focus:ring-brand/20"
-                  />
-                </div>
-              </div>
-
-              <div className="mt-4 grid gap-4 sm:grid-cols-2">
-                <div>
-                  <label className="block text-xs font-semibold uppercase tracking-wider text-slate-700">
-                    Phone (Optional)
-                  </label>
-                  <input
-                    type="tel"
-                    value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
-                    placeholder="+91 98765 43210"
-                    className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 bg-slate-50/50 px-3.5 text-sm text-slate-900 outline-none transition focus:border-brand focus:bg-white focus:ring-2 focus:ring-brand/20"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold uppercase tracking-wider text-slate-700">
-                    I Am A
-                  </label>
-                  <select
-                    value={role}
-                    onChange={(e) => setRole(e.target.value)}
-                    className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 bg-slate-50/50 px-3 text-sm text-slate-900 outline-none transition focus:border-brand focus:bg-white focus:ring-2 focus:ring-brand/20"
-                  >
-                    <option>Client looking to hire</option>
-                    <option>Professional offering services</option>
-                    <option>Business / enterprise</option>
-                    <option>Other</option>
-                  </select>
-                </div>
-              </div>
-
-              <div className="mt-4 grid gap-4 sm:grid-cols-2">
-                <div>
-                  <label className="block text-xs font-semibold uppercase tracking-wider text-slate-700">
-                    Topic
-                  </label>
-                  <select
-                    value={topic}
-                    onChange={(e) => setTopic(e.target.value)}
-                    className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 bg-slate-50/50 px-3 text-sm text-slate-900 outline-none transition focus:border-brand focus:bg-white focus:ring-2 focus:ring-brand/20"
-                  >
-                    <option>General Question</option>
-                    <option>Post a Job</option>
-                    <option>Join as Professional</option>
-                    <option>Payments</option>
-                    <option>Dispute or Report</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-semibold uppercase tracking-wider text-slate-700">
-                    Subject
-                  </label>
-                  <input
-                    required
-                    type="text"
-                    value={subject}
-                    onChange={(e) => setSubject(e.target.value)}
-                    placeholder="Summary of your inquiry"
-                    className="mt-1.5 h-11 w-full rounded-xl border border-slate-200 bg-slate-50/50 px-3.5 text-sm text-slate-900 outline-none transition focus:border-brand focus:bg-white focus:ring-2 focus:ring-brand/20"
-                  />
-                </div>
-              </div>
-
-              <div className="mt-4">
-                <label className="block text-xs font-semibold uppercase tracking-wider text-slate-700">
-                  Message
-                </label>
-                <textarea
-                  required
-                  rows={5}
-                  value={message}
-                  onChange={(e) => setMessage(e.target.value)}
-                  placeholder="Please describe your project, inquiry, or question in detail..."
-                  className="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50/50 p-3.5 text-sm text-slate-900 outline-none transition focus:border-brand focus:bg-white focus:ring-2 focus:ring-brand/20"
-                />
-              </div>
-
-              <button
-                type="submit"
-                disabled={loading}
-                className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-cta py-3.5 text-sm font-bold text-cta-foreground shadow-sm transition-all duration-200 hover:-translate-y-0.5 hover:bg-cta/90 hover:shadow-md active:translate-y-0 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-50"
-              >
-                {loading ? (
-                  <>
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                    Sending Message...
-                  </>
-                ) : (
-                  <>
-                    <Send className="h-4 w-4" />
-                    <CmsText id="form.submit" defaultText="Send Message" />
-                  </>
-                )}
-              </button>
-            </form>
-          </div>
-        </section>
+        <ContactSectionContent
+          cmsMode={cmsMode}
+          topic={topic}
+          setTopic={setTopic}
+          role={role}
+          setRole={setRole}
+          name={name}
+          setName={setName}
+          email={email}
+          setEmail={setEmail}
+          phone={phone}
+          setPhone={setPhone}
+          subject={subject}
+          setSubject={setSubject}
+          message={message}
+          setMessage={setMessage}
+          loading={loading}
+          success={success}
+          errorMsg={errorMsg}
+          handleSubmit={handleSubmit}
+          pageTexts={pageTexts}
+          onTextChange={onTextChange}
+        />
       </div>
     </CmsPageProvider>
   );

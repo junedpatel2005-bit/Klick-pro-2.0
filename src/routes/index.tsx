@@ -478,20 +478,59 @@ export default function Landing({
               )}
 
               {/* Quick Trust Bar Under CTAs */}
-              <div className="mt-8 flex items-center gap-6 text-xs text-slate-500 font-medium">
-                <span className="flex items-center gap-1.5">
-                  <ShieldCheck className="h-4 w-4 text-emerald-600" />
-                  Verified Identity
-                </span>
-                <span className="flex items-center gap-1.5">
-                  <span className="h-1.5 w-1.5 rounded-full bg-blue-600" />
-                  100% Escrow Protection
-                </span>
-                <span className="flex items-center gap-1.5">
-                  <span className="h-1.5 w-1.5 rounded-full bg-blue-600" />
-                  Pan-India Coverage
-                </span>
-              </div>
+              {(() => {
+                const defaultTrust = defaultHomeContent.hero.trustItems ?? [
+                  "Verified Identity",
+                  "100% Escrow Protection",
+                  "Pan-India Coverage",
+                ];
+                const trustItems =
+                  Array.isArray(content.hero.trustItems) && content.hero.trustItems.length === 3
+                    ? content.hero.trustItems
+                    : defaultTrust;
+                const updateTrustItem = (idx: number, nextText: string) => {
+                  const next = [...trustItems];
+                  next[idx] = nextText;
+                  edit({ trustItems: next });
+                };
+                return (
+                  <div className="mt-8 flex flex-wrap items-center gap-6 text-xs text-slate-500 font-medium">
+                    <span className="flex items-center gap-1.5">
+                      <ShieldCheck className="h-4 w-4 text-emerald-600 shrink-0" />
+                      <span
+                        contentEditable={cmsMode}
+                        suppressContentEditableWarning={cmsMode}
+                        onInput={(e) => updateTrustItem(0, e.currentTarget.textContent ?? "")}
+                        className={cmsMode ? "outline-none focus:ring-2 focus:ring-blue-400/70 focus:rounded px-0.5 cursor-text" : ""}
+                      >
+                        {trustItems[0]}
+                      </span>
+                    </span>
+                    <span className="flex items-center gap-1.5">
+                      <span className="h-1.5 w-1.5 rounded-full bg-blue-600 shrink-0" />
+                      <span
+                        contentEditable={cmsMode}
+                        suppressContentEditableWarning={cmsMode}
+                        onInput={(e) => updateTrustItem(1, e.currentTarget.textContent ?? "")}
+                        className={cmsMode ? "outline-none focus:ring-2 focus:ring-blue-400/70 focus:rounded px-0.5 cursor-text" : ""}
+                      >
+                        {trustItems[1]}
+                      </span>
+                    </span>
+                    <span className="flex items-center gap-1.5">
+                      <span className="h-1.5 w-1.5 rounded-full bg-blue-600 shrink-0" />
+                      <span
+                        contentEditable={cmsMode}
+                        suppressContentEditableWarning={cmsMode}
+                        onInput={(e) => updateTrustItem(2, e.currentTarget.textContent ?? "")}
+                        className={cmsMode ? "outline-none focus:ring-2 focus:ring-blue-400/70 focus:rounded px-0.5 cursor-text" : ""}
+                      >
+                        {trustItems[2]}
+                      </span>
+                    </span>
+                  </div>
+                );
+              })()}
             </div>
 
             {/* Official Website Logo Showcase Card */}

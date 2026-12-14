@@ -185,6 +185,7 @@ export type CmsBoxTemplate = {
 type GroupInstance = {
   id: string;
   tplIdx: number;
+  column?: "left" | "right";
 };
 
 function parseGroupInstances(
@@ -206,7 +207,8 @@ function parseGroupInstances(
         typeof item.id === "string" &&
         typeof item.tplIdx === "number" &&
         item.tplIdx >= 0 &&
-        item.tplIdx < templateCount,
+        item.tplIdx < templateCount &&
+        (item.column === undefined || item.column === "left" || item.column === "right"),
     );
     return valid.length > 0 ? valid : fallback;
   } catch {
@@ -222,13 +224,21 @@ export function CmsBoxGroup<T extends CmsBoxTemplate>({
   groupId,
   templates,
   gridClassName,
+  singleItemGridClassName,
   itemTag = "div",
+  supportsColumnPlacement = false,
+  columnFilter,
+  emptyCmsPlaceholder,
   renderItem,
 }: {
   groupId: string;
   templates: T[];
   gridClassName?: string;
+  singleItemGridClassName?: string;
   itemTag?: "div" | "li";
+  supportsColumnPlacement?: boolean;
+  columnFilter?: "left" | "right";
+  emptyCmsPlaceholder?: string;
   renderItem: (
     template: T,
     meta: { index: number; instanceId: string; isOriginal: boolean },
@@ -243,6 +253,12 @@ export function CmsBoxGroup<T extends CmsBoxTemplate>({
     [pageTexts, groupStorageKey, templates.length],
   );
 
+  const visibleEntries = useMemo(() => {
+    const all = instances.map((inst, globalIdx) => ({ inst, globalIdx }));
+    if (!columnFilter) return all;
+    return all.filter(({ inst }) => (inst.column ?? "left") === columnFilter);
+  }, [instances, columnFilter]);
+
   const saveInstances = useCallback(
     (next: GroupInstance[]) => {
       onTextChange?.(groupStorageKey, JSON.stringify(next));
@@ -250,24 +266,42 @@ export function CmsBoxGroup<T extends CmsBoxTemplate>({
     [groupStorageKey, onTextChange],
   );
 
-  const handleMove = (fromIdx: number, toIdx: number) => {
-    if (toIdx < 0 || toIdx >= instances.length) return;
+  const handleMove = (fromGlobalIdx: number, toGlobalIdx: number) => {
+    if (
+      toGlobalIdx < 0 ||
+      toGlobalIdx >= instances.length ||
+      fromGlobalIdx < 0 ||
+      fromGlobalIdx >= instances.length ||
+      fromGlobalIdx === toGlobalIdx
+    ) {
+      return;
+    }
     const copy = [...instances];
-    const [removed] = copy.splice(fromIdx, 1);
+    const [removed] = copy.splice(fromGlobalIdx, 1);
     if (!removed) return;
-    copy.splice(toIdx, 0, removed);
+    copy.splice(toGlobalIdx, 0, removed);
     saveInstances(copy);
   };
 
-  const handleDelete = (idx: number) => {
+  const handleMoveColumn = (globalIdx: number, targetColumn: "left" | "right") => {
+    const source = instances[globalIdx];
+    if (!source) return;
+    const updated = instances.map((item, i) =>
+      i === globalIdx ? { ...item, column: targetColumn } : item,
+    );
+    saveInstances(updated);
+    setActiveBoxId(`${groupId}:${source.id}`);
+  };
+
+  const handleDelete = (globalIdx: number) => {
     if (instances.length <= 1) return;
-    const copy = instances.filter((_, i) => i !== idx);
+    const copy = instances.filter((_, i) => i !== globalIdx);
     setActiveBoxId(null);
     saveInstances(copy);
   };
 
-  const handleDuplicate = (idx: number) => {
-    const source = instances[idx];
+  const handleDuplicate = (globalIdx: number) => {
+    const source = instances[globalIdx];
     if (!source) return;
     const tpl = templates[source.tplIdx];
     if (!tpl) return;
@@ -311,19 +345,38 @@ export function CmsBoxGroup<T extends CmsBoxTemplate>({
     }
 
     const next = [...instances];
-    next.splice(idx + 1, 0, { id: newId, tplIdx: source.tplIdx });
+    next.splice(globalIdx + 1, 0, {
+      id: newId,
+      tplIdx: source.tplIdx,
+      ...(source.column ? { column: source.column } : {}),
+    });
     saveInstances(next);
     setActiveBoxId(`${groupId}:${newId}`);
   };
 
   const ItemWrapper = itemTag;
 
-  const content = instances.map((inst, idx) => {
+  if (visibleEntries.length === 0) {
+    if (cmsMode && emptyCmsPlaceholder) {
+      return (
+        <div className="rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50/70 p-6 text-center text-xs font-medium text-slate-500">
+          {emptyCmsPlaceholder}
+        </div>
+      );
+    }
+    return null;
+  }
+
+  const content = visibleEntries.map(({ inst, globalIdx }, visibleIdx) => {
     const tpl = templates[inst.tplIdx];
     if (!tpl) return null;
     const isOriginal = inst.id === String(inst.tplIdx);
     const fullBoxId = `${groupId}:${inst.id}`;
     const isSelected = cmsMode && activeBoxId === fullBoxId;
+    const prevGlobalIdx = visibleIdx > 0 ? visibleEntries[visibleIdx - 1]?.globalIdx : undefined;
+    const nextGlobalIdx =
+      visibleIdx < visibleEntries.length - 1 ? visibleEntries[visibleIdx + 1]?.globalIdx : undefined;
+    const currentCol = inst.column ?? "left";
 
     return (
       <CmsScope
@@ -353,38 +406,58 @@ export function CmsBoxGroup<T extends CmsBoxTemplate>({
               : ""
           }`}
         >
-          {renderItem(tpl, { index: idx, instanceId: inst.id, isOriginal })}
+          {renderItem(tpl, { index: visibleIdx, instanceId: inst.id, isOriginal })}
 
           {isSelected && (
             <div
               data-cms-toolbar="true"
-              className="absolute -top-3 right-3 flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs shadow-lg z-30"
+              className="absolute -top-3 right-3 flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs shadow-lg z-30"
               onPointerDown={(e) => e.stopPropagation()}
               onClick={(e) => e.stopPropagation()}
             >
-              {idx > 0 && (
+              {prevGlobalIdx !== undefined && (
                 <button
                   type="button"
-                  onClick={() => handleMove(idx, idx - 1)}
+                  onClick={() => handleMove(globalIdx, prevGlobalIdx)}
                   className="text-blue-600 font-bold hover:underline cursor-pointer"
-                  title="Move box earlier"
+                  title={supportsColumnPlacement ? "Move box up" : "Move box earlier"}
                 >
-                  &larr; Move
+                  {supportsColumnPlacement ? "↑ Up" : "← Move"}
                 </button>
               )}
-              {idx < instances.length - 1 && (
+              {nextGlobalIdx !== undefined && (
                 <button
                   type="button"
-                  onClick={() => handleMove(idx, idx + 1)}
+                  onClick={() => handleMove(globalIdx, nextGlobalIdx)}
                   className="text-blue-600 font-bold hover:underline cursor-pointer"
-                  title="Move box later"
+                  title={supportsColumnPlacement ? "Move box down" : "Move box later"}
                 >
-                  Move &rarr;
+                  {supportsColumnPlacement ? "↓ Down" : "Move →"}
+                </button>
+              )}
+              {supportsColumnPlacement && currentCol === "left" && (
+                <button
+                  type="button"
+                  onClick={() => handleMoveColumn(globalIdx, "right")}
+                  className="text-indigo-600 font-bold hover:underline cursor-pointer"
+                  title="Move box to the right column"
+                >
+                  Move Right &rarr;
+                </button>
+              )}
+              {supportsColumnPlacement && currentCol === "right" && (
+                <button
+                  type="button"
+                  onClick={() => handleMoveColumn(globalIdx, "left")}
+                  className="text-indigo-600 font-bold hover:underline cursor-pointer"
+                  title="Move box back to the left column"
+                >
+                  &larr; Move Left
                 </button>
               )}
               <button
                 type="button"
-                onClick={() => handleDuplicate(idx)}
+                onClick={() => handleDuplicate(globalIdx)}
                 className="inline-flex items-center gap-1 text-blue-600 font-bold hover:underline cursor-pointer"
                 title="Duplicate box"
               >
@@ -393,7 +466,7 @@ export function CmsBoxGroup<T extends CmsBoxTemplate>({
               {instances.length > 1 && (
                 <button
                   type="button"
-                  onClick={() => handleDelete(idx)}
+                  onClick={() => handleDelete(globalIdx)}
                   className="inline-flex items-center gap-1 text-red-600 font-bold hover:underline cursor-pointer"
                   title="Delete box"
                 >
@@ -407,11 +480,16 @@ export function CmsBoxGroup<T extends CmsBoxTemplate>({
     );
   });
 
-  if (gridClassName) {
+  const resolvedGridClassName =
+    visibleEntries.length === 1 && singleItemGridClassName
+      ? singleItemGridClassName
+      : gridClassName;
+
+  if (resolvedGridClassName) {
     return itemTag === "li" ? (
-      <ol className={gridClassName}>{content}</ol>
+      <ol className={resolvedGridClassName}>{content}</ol>
     ) : (
-      <div className={gridClassName}>{content}</div>
+      <div className={resolvedGridClassName}>{content}</div>
     );
   }
 

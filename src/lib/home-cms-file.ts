@@ -26,6 +26,10 @@ function mergeHomeContent(parsed: Partial<HomeContent>, defaults: HomeContent): 
       description: parsed.hero?.description ?? defaults.hero.description,
       primaryCta: parsed.hero?.primaryCta ?? defaults.hero.primaryCta,
       secondaryCta: parsed.hero?.secondaryCta ?? defaults.hero.secondaryCta,
+      trustItems:
+        Array.isArray(parsed.hero?.trustItems) && parsed.hero.trustItems.length === 3
+          ? parsed.hero.trustItems
+          : defaults.hero.trustItems,
     },
     heroShowcase: parsed.heroShowcase ?? defaults.heroShowcase,
     categoriesSection: parsed.categoriesSection ?? defaults.categoriesSection,

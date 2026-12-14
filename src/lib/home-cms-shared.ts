@@ -24,6 +24,7 @@ export type HomeContent = {
     description: string;
     primaryCta: string;
     secondaryCta: string;
+    trustItems?: string[];
   };
   heroShowcase?: {
     badge: string;
@@ -74,6 +75,7 @@ export const defaultHomeContent: HomeContent = {
     description: "Post work, compare qualified professionals, and manage every project in one place.",
     primaryCta: "Browse professionals",
     secondaryCta: "Dashboard",
+    trustItems: ["Verified Identity", "100% Escrow Protection", "Pan-India Coverage"],
   },
   heroShowcase: {
     badge: "Verified Service Marketplace",
