@@ -96,6 +96,23 @@ export function useCmsTextValue(id: string, defaultText: string): string {
   return pageTexts?.[id] ?? defaultText;
 }
 
+export function useCmsField(
+  id: string,
+  defaultValue: string,
+): [string, (nextValue: string) => void] {
+  const { onTextChange } = useContext(CmsPageContext);
+  const scope = useContext(CmsScopeContext);
+  const value = useCmsTextValue(id, defaultValue);
+  const targetKey = scope ? `${scope.scopePrefix}.${id}` : id;
+  const setValue = useCallback(
+    (nextValue: string) => {
+      onTextChange?.(targetKey, nextValue);
+    },
+    [onTextChange, targetKey],
+  );
+  return [value, setValue];
+}
+
 export type CmsTextProps = {
   id: string;
   defaultText: string;

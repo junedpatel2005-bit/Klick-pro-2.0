@@ -6,6 +6,7 @@ import {
   CmsBoxGroup,
   CmsPageProvider,
   CmsText,
+  useCmsField,
   useCmsTextValue,
   type CmsBoxTemplate,
   type PageTextsMap,
@@ -27,6 +28,10 @@ import {
   AlertCircle,
   Loader2,
   Building2,
+  MapPin,
+  FileText,
+  Copy,
+  Check,
 } from "lucide-react";
 
 const CONTACT_TOPICS = [
@@ -111,45 +116,233 @@ const CONTACT_SIDEBAR = [
     legacyPrefix: "side.custom",
     defaults: {
       title: "Custom Information Box",
-      subtitle: "Subheading / Reference No.",
-      desc: "Click here to enter details, registered office address, GST number, or support notes.",
+      subtitle: "Reference No.",
+      desc: "Click here to edit details or add a multi-line notice.",
+      note: "Additional Information",
+      icon: "building",
+      variant: "structured",
     },
   },
 ] satisfies (CmsBoxTemplate & { kind: string })[];
+
+const CUSTOM_CARD_ICONS = [
+  { id: "building", label: "Office", Icon: Building2 },
+  { id: "pin", label: "Location", Icon: MapPin },
+  { id: "shield", label: "Verified", Icon: ShieldCheck },
+  { id: "mail", label: "Mail", Icon: Mail },
+  { id: "phone", label: "Phone", Icon: Phone },
+  { id: "doc", label: "Document", Icon: FileText },
+] as const;
+
+const CUSTOM_CARD_VARIANTS = [
+  { id: "navy", label: "Dark Ink" },
+  { id: "structured", label: "Structured" },
+  { id: "accent", label: "Cobalt" },
+  { id: "clean", label: "Clean" },
+] as const;
 
 function CustomSidebarCard({
   defaults,
   cmsMode,
 }: {
-  defaults: { title?: string; subtitle?: string; desc?: string };
+  defaults: {
+    title?: string;
+    subtitle?: string;
+    desc?: string;
+    note?: string;
+    icon?: string;
+    variant?: string;
+  };
   cmsMode: boolean;
 }) {
+  const [copied, setCopied] = useState(false);
   const subtitleVal = useCmsTextValue("subtitle", defaults.subtitle ?? "");
+  const noteVal = useCmsTextValue("note", defaults.note ?? "");
+  const [iconId, setIconId] = useCmsField("icon", defaults.icon ?? "building");
+  const [variantId, setVariantId] = useCmsField("variant", defaults.variant ?? "structured");
+
   const showSubtitle = cmsMode || subtitleVal.trim().length > 0;
+  const showNote = cmsMode || noteVal.trim().length > 0;
+  const activeIcon =
+    CUSTOM_CARD_ICONS.find((entry) => entry.id === iconId) ?? CUSTOM_CARD_ICONS[0];
+  const IconComp = activeIcon.Icon;
+  const variant = CUSTOM_CARD_VARIANTS.some((v) => v.id === variantId)
+    ? variantId
+    : "structured";
+
+  const isNavy = variant === "navy";
+  const isCobalt = variant === "accent";
+  const isClean = variant === "clean";
+
+  const handleCopySubtitle = () => {
+    const raw = subtitleVal.trim();
+    if (!raw || typeof navigator === "undefined" || !navigator.clipboard) return;
+    void navigator.clipboard.writeText(raw).then(() => {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    });
+  };
+
+  const cardSurfaceClass = isNavy
+    ? "border-[#16306b] bg-[#0b1f4d] text-white shadow-md hover:border-blue-400/50 hover:shadow-xl"
+    : isCobalt
+      ? "border-blue-200/90 bg-blue-50/45 text-slate-900 shadow-sm hover:border-brand/50 hover:shadow-lg"
+      : "border-slate-200/90 bg-white text-slate-900 shadow-sm hover:border-brand/45 hover:shadow-lg";
+
+  const headerBorderClass = isNavy
+    ? "border-white/10"
+    : isCobalt
+      ? "border-blue-200/70"
+      : "border-slate-100";
+
+  const iconBoxClass = isNavy
+    ? "bg-white/10 text-blue-200 group-hover:bg-blue-500 group-hover:text-white"
+    : "bg-blue-50 text-brand group-hover:bg-brand group-hover:text-white";
+
+  const titleColorClass = isNavy
+    ? "text-white group-hover:text-blue-200"
+    : "text-[#0b1f4d] group-hover:text-brand";
+
+  const chipClass = isNavy
+    ? "border-white/15 bg-white/10 text-blue-100"
+    : isCobalt
+      ? "border-blue-200 bg-white text-brand"
+      : "border-slate-200 bg-slate-50 text-[#0b1f4d]";
+
+  const panelClass = isNavy
+    ? "border-white/10 bg-white/[0.06] text-slate-100"
+    : isCobalt
+      ? "border-blue-100 bg-white text-slate-700"
+      : "border-slate-200/70 bg-slate-50/80 text-slate-700";
+
+  const noteClass = isNavy ? "text-slate-300" : "text-slate-500";
 
   return (
-    <div className="group rounded-2xl border border-slate-200/90 bg-white p-7 shadow-sm transition duration-200 hover:-translate-y-1 hover:border-brand/50 hover:shadow-lg">
-      <div className="grid h-12 w-12 place-items-center rounded-xl bg-blue-50 text-brand transition duration-200 group-hover:scale-105 group-hover:bg-brand group-hover:text-white">
-        <Building2 className="h-6 w-6" />
-      </div>
-      <h2 className="mt-4 font-display text-lg font-bold text-[#0b1f4d] transition-colors group-hover:text-brand">
-        <CmsText id="title" defaultText={defaults.title ?? "Custom Information Box"} />
-      </h2>
-      {showSubtitle && (
-        <div className="mt-2 inline-flex items-center rounded-lg bg-blue-50 px-2.5 py-1 text-xs font-bold tracking-wide text-brand">
-          <CmsText id="subtitle" defaultText={defaults.subtitle ?? ""} />
+    <div
+      className={`group rounded-2xl border p-6 transition duration-200 hover:-translate-y-1 ${cardSurfaceClass}`}
+    >
+      {/* Header Row */}
+      <div
+        className={`flex flex-wrap items-center justify-between gap-3 ${
+          isClean ? "" : `border-b pb-4 ${headerBorderClass}`
+        }`}
+      >
+        <div className="flex items-center gap-3 min-w-0">
+          <div
+            className={`grid h-11 w-11 shrink-0 place-items-center rounded-xl transition duration-200 group-hover:scale-105 ${iconBoxClass}`}
+          >
+            <IconComp className="h-5 w-5" />
+          </div>
+          <h2 className={`font-display text-lg font-semibold transition-colors ${titleColorClass}`}>
+            <CmsText id="title" defaultText={defaults.title ?? "Custom Information Box"} />
+          </h2>
         </div>
-      )}
-      <p className="mt-3 text-sm leading-7 text-slate-600">
+
+        {showSubtitle && (
+          <div
+            className={`inline-flex items-center gap-2 rounded-lg border px-3 py-1.5 ${chipClass}`}
+          >
+            <span className="font-mono text-xs font-medium tabular-nums">
+              <CmsText id="subtitle" defaultText={defaults.subtitle ?? ""} />
+            </span>
+            {!cmsMode && (
+              <button
+                type="button"
+                onClick={handleCopySubtitle}
+                title="Copy"
+                className={`inline-flex items-center transition-colors cursor-pointer ${
+                  isNavy ? "text-blue-200 hover:text-white" : "text-slate-400 hover:text-brand"
+                }`}
+              >
+                {copied ? (
+                  <Check className="h-3.5 w-3.5 text-emerald-400" />
+                ) : (
+                  <Copy className="h-3.5 w-3.5" />
+                )}
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* Content / Details Area */}
+      <div
+        className={
+          isClean
+            ? `mt-3 text-sm leading-6 ${isNavy ? "text-slate-200" : "text-slate-600"}`
+            : `mt-4 rounded-xl border p-4 text-sm leading-6 font-medium ${panelClass}`
+        }
+      >
         <CmsText
           id="desc"
           multiline
           defaultText={
-            defaults.desc ??
-            "Click here to enter details, registered office address, GST number, or support notes."
+            defaults.desc ?? "Click here to edit details or add a multi-line notice."
           }
         />
-      </p>
+      </div>
+
+      {/* Footer Note */}
+      {showNote && (
+        <div className={`mt-4 flex items-center justify-between gap-2 text-xs ${noteClass}`}>
+          <span className="inline-flex items-center gap-1.5">
+            <span
+              className={`h-1.5 w-1.5 rounded-full ${isNavy ? "bg-emerald-400" : "bg-brand"}`}
+            />
+            <CmsText id="note" defaultText={defaults.note ?? ""} />
+          </span>
+        </div>
+      )}
+
+      {/* CMS-Only Box Style & Icon Controls */}
+      {cmsMode && (
+        <div
+          onPointerDown={(e) => e.stopPropagation()}
+          onClick={(e) => e.stopPropagation()}
+          className={`mt-4 flex flex-wrap items-center gap-x-3 gap-y-2 border-t pt-3 text-[11px] ${
+            isNavy ? "border-white/15 text-slate-200" : "border-slate-200/80 text-slate-600"
+          }`}
+        >
+          <span className="font-semibold opacity-75">Style:</span>
+          <div className="flex flex-wrap items-center gap-1">
+            {CUSTOM_CARD_VARIANTS.map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => setVariantId(opt.id)}
+                className={`rounded-md px-2 py-0.5 font-semibold transition cursor-pointer ${
+                  variant === opt.id
+                    ? "bg-brand text-white"
+                    : isNavy
+                      ? "bg-white/10 text-slate-200 hover:bg-white/20"
+                      : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+          <span className="font-semibold opacity-75">Icon:</span>
+          <div className="flex flex-wrap items-center gap-1">
+            {CUSTOM_CARD_ICONS.map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                onClick={() => setIconId(opt.id)}
+                className={`rounded-md px-2 py-0.5 font-semibold transition cursor-pointer ${
+                  activeIcon.id === opt.id
+                    ? "bg-brand text-white"
+                    : isNavy
+                      ? "bg-white/10 text-slate-200 hover:bg-white/20"
+                      : "bg-slate-100 text-slate-700 hover:bg-slate-200"
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 }
