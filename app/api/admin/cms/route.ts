@@ -52,6 +52,49 @@ export async function GET(request: Request) {
   }
 }
 
+function normalizeCmsPayloadBody(body: Record<string, unknown>): CmsPageData | null {
+  if (
+    ("slug" in body && "hero" in body && "boxes" in body) ||
+    ("slug" in body && "homeContent" in body) ||
+    ("slug" in body && "pageTexts" in body)
+  ) {
+    const pageData = { ...(body as unknown as CmsPageData) };
+    if (!pageData.boxes) pageData.boxes = [];
+    if (!pageData.hero) {
+      pageData.hero = { eyebrow: "", title: "", description: "" };
+    }
+    return pageData;
+  }
+
+  if ("page" in body && "content" in body) {
+    const rawPage = String(body.page);
+    const content = body.content as Record<string, unknown>;
+    return {
+      slug: rawPage,
+      title: rawPage.charAt(0).toUpperCase() + rawPage.slice(1).replace(/-/g, " "),
+      hero: {
+        eyebrow:
+          (content.hero as Record<string, string>)?.eyebrow ||
+          (content.hero as Record<string, string>)?.label ||
+          "",
+        title: (content.hero as Record<string, string>)?.title || "",
+        description: (content.hero as Record<string, string>)?.description || "",
+        primaryCta: (content.hero as Record<string, string>)?.primaryCta,
+        secondaryCta: (content.hero as Record<string, string>)?.secondaryCta,
+      },
+      boxes: Array.isArray(content.features)
+        ? (content.features as CmsPageData["boxes"])
+        : Array.isArray(content.items)
+          ? (content.items as CmsPageData["boxes"])
+          : Array.isArray(content.cards)
+            ? (content.cards as CmsPageData["boxes"])
+            : [],
+    };
+  }
+
+  return null;
+}
+
 export async function PUT(request: Request) {
   const auth = await requireAdminApi();
   if (!auth.ok) return auth.response;
@@ -63,44 +106,8 @@ export async function PUT(request: Request) {
       return NextResponse.json({ error: "Invalid CMS content payload." }, { status: 400 });
     }
 
-    // Support both direct CmsPageData or legacy { page, content } payload
-    let pageData: CmsPageData;
-
-    if (
-      ("slug" in body && "hero" in body && "boxes" in body) ||
-      ("slug" in body && "homeContent" in body) ||
-      ("slug" in body && "pageTexts" in body)
-    ) {
-      pageData = body as unknown as CmsPageData;
-      if (!pageData.boxes) pageData.boxes = [];
-      if (!pageData.hero) {
-        pageData.hero = { eyebrow: "", title: "", description: "" };
-      }
-    } else if ("page" in body && "content" in body) {
-      const rawPage = String(body.page);
-      const content = body.content as Record<string, unknown>;
-      pageData = {
-        slug: rawPage,
-        title: rawPage.charAt(0).toUpperCase() + rawPage.slice(1).replace(/-/g, " "),
-        hero: {
-          eyebrow:
-            (content.hero as Record<string, string>)?.eyebrow ||
-            (content.hero as Record<string, string>)?.label ||
-            "",
-          title: (content.hero as Record<string, string>)?.title || "",
-          description: (content.hero as Record<string, string>)?.description || "",
-          primaryCta: (content.hero as Record<string, string>)?.primaryCta,
-          secondaryCta: (content.hero as Record<string, string>)?.secondaryCta,
-        },
-        boxes: Array.isArray(content.features)
-          ? (content.features as CmsPageData["boxes"])
-          : Array.isArray(content.items)
-            ? (content.items as CmsPageData["boxes"])
-            : Array.isArray(content.cards)
-              ? (content.cards as CmsPageData["boxes"])
-              : [],
-      };
-    } else {
+    const pageData = normalizeCmsPayloadBody(body);
+    if (!pageData) {
       return NextResponse.json({ error: "Unrecognized CMS payload structure." }, { status: 400 });
     }
 
@@ -124,7 +131,33 @@ export async function POST(request: Request) {
       title?: string;
       slug?: string;
       versionNo?: number;
+      pages?: Array<Record<string, unknown>>;
     } | null;
+
+    if (body?.action === "save-all") {
+      const submittedPages = Array.isArray(body.pages) ? body.pages : [];
+      let savedCount = 0;
+
+      for (const rawItem of submittedPages) {
+        if (!rawItem || typeof rawItem !== "object") continue;
+        const pageData = normalizeCmsPayloadBody(rawItem);
+        if (!pageData) continue;
+        await saveCmsPage(pageData, admin.userId);
+        revalidateCmsPaths(normalizeSlug(pageData.slug));
+        savedCount += 1;
+      }
+
+      const allPages = await getAllCmsPages();
+      for (const pageSummary of allPages) {
+        revalidateCmsPaths(normalizeSlug(pageSummary.slug));
+      }
+
+      return NextResponse.json({
+        success: true,
+        savedCount,
+        revalidatedCount: allPages.length,
+      });
+    }
 
     if (body?.action === "restore") {
       if (!body.slug || !Number.isInteger(body.versionNo) || Number(body.versionNo) < 1) {

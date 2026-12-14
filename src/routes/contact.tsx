@@ -2,8 +2,14 @@
 
 import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
-import { CmsBoxGroup, CmsPageProvider, CmsText, type PageTextsMap } from "@/components/cms/CmsText";
-import { COMPANY_BUSINESS_INFO } from "@/lib/company-info";
+import {
+  CmsBoxGroup,
+  CmsPageProvider,
+  CmsText,
+  useCmsTextValue,
+  type CmsBoxTemplate,
+  type PageTextsMap,
+} from "@/components/cms/CmsText";
 import {
   Sparkles,
   Briefcase,
@@ -20,7 +26,7 @@ import {
   CheckCircle2,
   AlertCircle,
   Loader2,
-  MapPin,
+  Building2,
 } from "lucide-react";
 
 const CONTACT_TOPICS = [
@@ -99,9 +105,56 @@ const CONTACT_SIDEBAR = [
       desc: "Your inquiry and transaction details are handled confidentially by authorized staff.",
     },
   },
-];
+  {
+    kind: "custom" as const,
+    optional: true,
+    legacyPrefix: "side.custom",
+    defaults: {
+      title: "Custom Information Box",
+      subtitle: "Subheading / Reference No.",
+      desc: "Click here to enter details, registered office address, GST number, or support notes.",
+    },
+  },
+] satisfies (CmsBoxTemplate & { kind: string })[];
 
-function renderSidebarCard(tpl: (typeof CONTACT_SIDEBAR)[number]) {
+function CustomSidebarCard({
+  defaults,
+  cmsMode,
+}: {
+  defaults: { title?: string; subtitle?: string; desc?: string };
+  cmsMode: boolean;
+}) {
+  const subtitleVal = useCmsTextValue("subtitle", defaults.subtitle ?? "");
+  const showSubtitle = cmsMode || subtitleVal.trim().length > 0;
+
+  return (
+    <div className="group rounded-2xl border border-slate-200/90 bg-white p-7 shadow-sm transition duration-200 hover:-translate-y-1 hover:border-brand/50 hover:shadow-lg">
+      <div className="grid h-12 w-12 place-items-center rounded-xl bg-blue-50 text-brand transition duration-200 group-hover:scale-105 group-hover:bg-brand group-hover:text-white">
+        <Building2 className="h-6 w-6" />
+      </div>
+      <h2 className="mt-4 font-display text-lg font-bold text-[#0b1f4d] transition-colors group-hover:text-brand">
+        <CmsText id="title" defaultText={defaults.title ?? "Custom Information Box"} />
+      </h2>
+      {showSubtitle && (
+        <div className="mt-2 inline-flex items-center rounded-lg bg-blue-50 px-2.5 py-1 text-xs font-bold tracking-wide text-brand">
+          <CmsText id="subtitle" defaultText={defaults.subtitle ?? ""} />
+        </div>
+      )}
+      <p className="mt-3 text-sm leading-7 text-slate-600">
+        <CmsText
+          id="desc"
+          multiline
+          defaultText={
+            defaults.desc ??
+            "Click here to enter details, registered office address, GST number, or support notes."
+          }
+        />
+      </p>
+    </div>
+  );
+}
+
+function renderSidebarCard(tpl: (typeof CONTACT_SIDEBAR)[number], cmsMode: boolean) {
   if (tpl.kind === "email") {
     return (
       <div className="group rounded-2xl border border-slate-200/90 bg-white p-7 shadow-sm transition duration-200 hover:-translate-y-1 hover:border-brand/50 hover:shadow-lg">
@@ -198,6 +251,9 @@ function renderSidebarCard(tpl: (typeof CONTACT_SIDEBAR)[number]) {
         </Link>
       </div>
     );
+  }
+  if (tpl.kind === "custom") {
+    return <CustomSidebarCard defaults={tpl.defaults} cmsMode={cmsMode} />;
   }
   return (
     <div className="group rounded-2xl border border-slate-200/90 bg-white p-7 shadow-sm transition duration-200 hover:-translate-y-1 hover:border-brand/50 hover:shadow-lg">
@@ -469,9 +525,11 @@ function ContactSectionContent({
       templates={CONTACT_SIDEBAR}
       supportsColumnPlacement
       columnFilter="left"
+      allowAddTemplateIdx={CONTACT_SIDEBAR.length - 1}
+      addBoxLabel="Add Custom Box Here"
       gridClassName="space-y-6"
-      emptyCmsPlaceholder="Left column is empty — select any box on the right and click 'Move Left'."
-      renderItem={(tpl) => renderSidebarCard(tpl)}
+      emptyCmsPlaceholder="Left column is empty — select any box on the right and click 'Move Left' or add a new box below."
+      renderItem={(tpl) => renderSidebarCard(tpl, cmsMode)}
     />
   );
 
@@ -481,82 +539,12 @@ function ContactSectionContent({
       templates={CONTACT_SIDEBAR}
       supportsColumnPlacement
       columnFilter="right"
-      singleItemGridClassName="space-y-6"
-      gridClassName="grid gap-6 sm:grid-cols-2"
-      emptyCmsPlaceholder="Right side box area — select any box on the left and click 'Move Right →' to place it here."
-      renderItem={(tpl) => renderSidebarCard(tpl)}
+      allowAddTemplateIdx={CONTACT_SIDEBAR.length - 1}
+      addBoxLabel="Add Custom Box Here"
+      gridClassName="space-y-6"
+      emptyCmsPlaceholder="Right side box area — select any box on the left and click 'Move Right →', or add a new box below."
+      renderItem={(tpl) => renderSidebarCard(tpl, cmsMode)}
     />
-  );
-
-  const registeredOfficeCard = (
-    <div className="rounded-3xl border border-slate-200/90 bg-white p-7 shadow-sm sm:p-8">
-      <div className="flex items-start gap-4">
-        <div className="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-blue-50 text-brand">
-          <MapPin className="h-6 w-6" />
-        </div>
-        <div className="min-w-0 flex-1">
-          <h2 className="font-display text-lg font-bold text-[#0b1f4d]">
-            <CmsText id="office.title" defaultText="Registered Office & GST Details" />
-          </h2>
-          <p className="mt-1 text-xs font-semibold uppercase tracking-wider text-brand">
-            <CmsText id="office.gst" defaultText={`GST No: ${COMPANY_BUSINESS_INFO.gstNumber}`} />
-          </p>
-          <div className="mt-3 grid gap-2 text-sm text-slate-600 sm:grid-cols-2">
-            <div>
-              <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-                Building No. / Flat No.
-              </span>
-              <p className="font-medium text-slate-800">
-                <CmsText id="office.buildingNo" defaultText={COMPANY_BUSINESS_INFO.buildingNo} />
-              </p>
-            </div>
-            <div>
-              <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-                Premises / Building
-              </span>
-              <p className="font-medium text-slate-800">
-                <CmsText id="office.premises" defaultText={COMPANY_BUSINESS_INFO.premisesName} />
-              </p>
-            </div>
-            <div>
-              <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-                Road / Street
-              </span>
-              <p className="font-medium text-slate-800">
-                <CmsText id="office.street" defaultText={COMPANY_BUSINESS_INFO.roadStreet} />
-              </p>
-            </div>
-            <div>
-              <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-                City / Town / Village
-              </span>
-              <p className="font-medium text-slate-800">
-                <CmsText id="office.city" defaultText={COMPANY_BUSINESS_INFO.city} />
-              </p>
-            </div>
-            <div>
-              <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-                District &amp; State
-              </span>
-              <p className="font-medium text-slate-800">
-                <CmsText
-                  id="office.districtState"
-                  defaultText={`${COMPANY_BUSINESS_INFO.district}, ${COMPANY_BUSINESS_INFO.state}`}
-                />
-              </p>
-            </div>
-            <div>
-              <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-                PIN Code
-              </span>
-              <p className="font-medium text-slate-800">
-                <CmsText id="office.pin" defaultText={COMPANY_BUSINESS_INFO.pinCode} />
-              </p>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
   );
 
   return (
@@ -569,7 +557,6 @@ function ContactSectionContent({
         </div>
         <div className="space-y-6">
           {formColumn === "right" && formOrder === "top" ? formCard : null}
-          {registeredOfficeCard}
           {rightCards}
           {formColumn === "right" && formOrder === "bottom" ? formCard : null}
         </div>

@@ -85,6 +85,15 @@ const DEFAULT_PAGES: PageOption[] = [
   { slug: "professional-home", title: "Professional Home", href: "/professional-home", isCustom: false },
 ];
 
+type PageDraftSnapshot = {
+  homeContent: HomeContent;
+  marketingContent: MarketingPageContent;
+  pageTexts: PageTextsMap;
+  metaTitle: string;
+  metaDescription: string;
+  metaKeywords: string;
+};
+
 const fallbackHomeContent: HomeContent = {
   hero: {
     eyebrow: "VERIFIED MARKETPLACE PROFESSIONALS",
@@ -160,6 +169,10 @@ export default function CmsEditor({
   const [selectedSlug, setSelectedSlug] = useState<string>("home");
   const [status, setStatus] = useState<"loading" | "ready" | "saving" | "saved" | "error">("loading");
   const [dirty, setDirty] = useState<boolean>(false);
+  const [savingAll, setSavingAll] = useState<boolean>(false);
+  const [draftsBySlug, setDraftsBySlug] = useState<Record<string, PageDraftSnapshot>>({});
+  const draftsRef = useRef<Record<string, PageDraftSnapshot>>({});
+  draftsRef.current = draftsBySlug;
   const [viewport, setViewport] = useState<"desktop" | "tablet" | "mobile">("desktop");
   const [selectedBoxId, setSelectedBoxId] = useState<string | null>(null);
 
@@ -210,11 +223,25 @@ export default function CmsEditor({
       .catch(() => {});
   }, []);
 
-  // Fetch page content when selectedSlug changes
+  // Fetch page content when selectedSlug changes (or restore unsaved local draft if present)
   useEffect(() => {
+    setSelectedBoxId(null);
+
+    const savedDraft = draftsRef.current[selectedSlug];
+    if (savedDraft) {
+      setHomeContent(savedDraft.homeContent);
+      setMarketingContent(savedDraft.marketingContent);
+      setPageTexts(savedDraft.pageTexts);
+      setMetaTitle(savedDraft.metaTitle);
+      setMetaDescription(savedDraft.metaDescription);
+      setMetaKeywords(savedDraft.metaKeywords);
+      setDirty(true);
+      setStatus("ready");
+      return;
+    }
+
     setStatus("loading");
     setDirty(false);
-    setSelectedBoxId(null);
 
     const activePage = pagesList.find((p) => p.slug === selectedSlug);
     const title = activePage?.title || selectedSlug;
@@ -284,48 +311,57 @@ export default function CmsEditor({
       });
   }, [selectedSlug, pagesList, reloadNonce]);
 
-  // Save content to API
+  const buildPayloadForSlug = (slug: string, snapshot: PageDraftSnapshot): Record<string, unknown> => {
+    if (slug === "home" || slug === "professional-home") {
+      return {
+        slug,
+        title: slug === "home" ? "Home" : "Professional Home",
+        hero: snapshot.homeContent.hero,
+        boxes: snapshot.homeContent.features,
+        homeContent: snapshot.homeContent,
+        pageTexts: snapshot.pageTexts,
+        seo: {
+          metaTitle: snapshot.metaTitle,
+          metaDescription: snapshot.metaDescription,
+          keywords: snapshot.metaKeywords,
+        },
+      };
+    }
+    const activePage = pagesList.find((p) => p.slug === slug);
+    const syncedHero = {
+      eyebrow: snapshot.pageTexts["hero.label"] ?? snapshot.marketingContent.hero.label,
+      title: snapshot.pageTexts["hero.title"] ?? snapshot.marketingContent.hero.title,
+      description: snapshot.pageTexts["hero.description"] ?? snapshot.marketingContent.hero.description,
+    };
+    return {
+      slug,
+      title: activePage?.title || slug,
+      hero: syncedHero,
+      boxes: snapshot.marketingContent.items,
+      pageTexts: snapshot.pageTexts,
+      cta: snapshot.marketingContent.cta,
+      seo: {
+        metaTitle: snapshot.metaTitle,
+        metaDescription: snapshot.metaDescription,
+        keywords: snapshot.metaKeywords,
+      },
+    };
+  };
+
+  const currentSnapshot = (): PageDraftSnapshot => ({
+    homeContent,
+    marketingContent,
+    pageTexts,
+    metaTitle,
+    metaDescription,
+    metaKeywords,
+  });
+
+  // Save current page content to API
   const handleSave = async () => {
     setStatus("saving");
     try {
-      let payload: Record<string, unknown>;
-
-      if (selectedSlug === "home" || selectedSlug === "professional-home") {
-        payload = {
-          slug: selectedSlug,
-          title: selectedSlug === "home" ? "Home" : "Professional Home",
-          hero: homeContent.hero,
-          boxes: homeContent.features,
-          homeContent: homeContent,
-          pageTexts,
-          seo: {
-            metaTitle,
-            metaDescription,
-            keywords: metaKeywords,
-          },
-        };
-      } else {
-        const activePage = pagesList.find((p) => p.slug === selectedSlug);
-        const syncedHero = {
-          eyebrow: pageTexts["hero.label"] ?? marketingContent.hero.label,
-          title: pageTexts["hero.title"] ?? marketingContent.hero.title,
-          description: pageTexts["hero.description"] ?? marketingContent.hero.description,
-        };
-        payload = {
-          slug: selectedSlug,
-          title: activePage?.title || selectedSlug,
-          hero: syncedHero,
-          boxes: marketingContent.items,
-          pageTexts,
-          cta: marketingContent.cta,
-          seo: {
-            metaTitle,
-            metaDescription,
-            keywords: metaKeywords,
-          },
-        };
-      }
-
+      const payload = buildPayloadForSlug(selectedSlug, currentSnapshot());
       const res = await fetch("/api/admin/cms", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
@@ -333,12 +369,69 @@ export default function CmsEditor({
       });
 
       if (!res.ok) throw new Error("Save request failed");
+      setDraftsBySlug((prev) => {
+        if (!(selectedSlug in prev)) return prev;
+        const next = { ...prev };
+        delete next[selectedSlug];
+        return next;
+      });
       setStatus("saved");
       setDirty(false);
       toast.success("Page published live to the website!");
     } catch {
       setStatus("error");
       toast.error("Unable to save changes. Please try again.");
+    }
+  };
+
+  // Save all edited drafts + republish/revalidate all CMS pages
+  const handleSaveAllPages = async () => {
+    setSavingAll(true);
+    setStatus("saving");
+    try {
+      const combinedDrafts: Record<string, PageDraftSnapshot> = { ...draftsBySlug };
+      if (dirty) {
+        combinedDrafts[selectedSlug] = currentSnapshot();
+      } else if (!(selectedSlug in combinedDrafts)) {
+        // Ensure current page snapshot is also included cleanly when saving all
+        combinedDrafts[selectedSlug] = currentSnapshot();
+      }
+
+      const payloads = Object.entries(combinedDrafts).map(([slug, snap]) =>
+        buildPayloadForSlug(slug, snap),
+      );
+
+      const res = await fetch("/api/admin/cms", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "save-all",
+          pages: payloads,
+        }),
+      });
+
+      const data = (await res.json().catch(() => null)) as {
+        savedCount?: number;
+        revalidatedCount?: number;
+        error?: string;
+      } | null;
+
+      if (!res.ok) throw new Error(data?.error || "Save all pages request failed");
+
+      setDraftsBySlug({});
+      setDirty(false);
+      setStatus("saved");
+      const editedCount = Object.keys(draftsBySlug).length + (dirty && !(selectedSlug in draftsBySlug) ? 1 : 0);
+      toast.success(
+        editedCount > 1
+          ? `Saved ${editedCount} edited pages and published all website pages live!`
+          : `All ${data?.revalidatedCount ?? pagesList.length} pages saved and published live!`,
+      );
+    } catch {
+      setStatus("error");
+      toast.error("Unable to save all pages right now. Please try again.");
+    } finally {
+      setSavingAll(false);
     }
   };
 
@@ -492,6 +585,10 @@ export default function CmsEditor({
             body: JSON.stringify({ action: "restore", slug: selectedSlug, versionNo }),
           });
           if (!res.ok) throw new Error("Restore failed");
+          const nextDrafts = { ...draftsRef.current };
+          delete nextDrafts[selectedSlug];
+          draftsRef.current = nextDrafts;
+          setDraftsBySlug(nextDrafts);
           toast.success(`Restored to Version #${versionNo} and published live.`);
           setHistoryOpen(false);
           setDirty(false);
@@ -536,27 +633,31 @@ export default function CmsEditor({
               value={selectedSlug}
               onChange={(e) => {
                 const nextSlug = e.target.value;
+                if (nextSlug === selectedSlug) return;
+                const nextDrafts = { ...draftsRef.current };
                 if (dirty) {
-                  setConfirmAction({
-                    title: "Discard Unsaved Changes?",
-                    description: "You have unsaved changes on this page. Discard them and switch pages?",
-                    confirmLabel: "Discard & Switch",
-                    variant: "destructive",
-                    onConfirm: () => {
-                      setSelectedSlug(nextSlug);
-                    },
-                  });
-                  return;
+                  nextDrafts[selectedSlug] = currentSnapshot();
+                } else {
+                  delete nextDrafts[selectedSlug];
                 }
+                draftsRef.current = nextDrafts;
+                setDraftsBySlug(nextDrafts);
                 setSelectedSlug(nextSlug);
               }}
               className="h-10 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-bold text-slate-800 shadow-2xs outline-none focus:border-blue-500 focus:bg-white focus:ring-2 focus:ring-blue-100 transition"
             >
-              {pagesList.map((p) => (
-                <option key={p.slug} value={p.slug} className="text-slate-900">
-                  {p.title} {p.isCustom ? "(Custom)" : ""}
-                </option>
-              ))}
+              {pagesList.map((p) => {
+                const isEdited =
+                  (p.slug === selectedSlug && dirty) ||
+                  (p.slug !== selectedSlug && p.slug in draftsBySlug);
+                return (
+                  <option key={p.slug} value={p.slug} className="text-slate-900">
+                    {p.title}
+                    {p.isCustom ? " (Custom)" : ""}
+                    {isEdited ? " • Edited" : ""}
+                  </option>
+                );
+              })}
             </select>
           </div>
 
@@ -633,28 +734,71 @@ export default function CmsEditor({
           <button
             type="button"
             onClick={() => void handleSave()}
-            disabled={status === "saving"}
-            className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2 text-xs font-bold text-white shadow-md shadow-blue-500/20 hover:bg-blue-500 disabled:opacity-60 transition"
+            disabled={status === "saving" || savingAll}
+            className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-2 text-xs font-bold text-white shadow-md shadow-blue-500/20 hover:bg-blue-500 disabled:opacity-60 transition cursor-pointer"
           >
             <Save className="h-4 w-4" />
-            <span>{status === "saving" ? "Publishing…" : "Save & Publish"}</span>
+            <span>{status === "saving" && !savingAll ? "Publishing…" : "Save & Publish"}</span>
           </button>
+
+          {/* Save All Pages Button */}
+          {(() => {
+            const dirtyCount =
+              Object.keys(draftsBySlug).filter((s) => s !== selectedSlug).length + (dirty ? 1 : 0);
+            return (
+              <button
+                type="button"
+                onClick={() => void handleSaveAllPages()}
+                disabled={status === "saving" || savingAll}
+                className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white shadow-md shadow-emerald-600/20 hover:bg-emerald-500 disabled:opacity-60 transition cursor-pointer"
+                title="Save all edited pages and publish every CMS page live"
+              >
+                <CheckCircle2 className="h-4 w-4" />
+                <span>
+                  {savingAll
+                    ? "Saving All Pages…"
+                    : dirtyCount > 1
+                      ? `Save All Pages (${dirtyCount})`
+                      : "Save All Pages"}
+                </span>
+              </button>
+            );
+          })()}
         </div>
       </div>
 
       {/* Unsaved Changes Notification */}
-      {dirty && (
-        <div className="flex items-center justify-between rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs font-bold text-amber-900 shadow-2xs">
-          <span>You have unsaved changes. Don&apos;t forget to click &quot;Save &amp; Publish&quot; to apply to the website.</span>
-          <button
-            type="button"
-            onClick={() => void handleSave()}
-            className="rounded-lg bg-amber-600 px-3 py-1 text-white hover:bg-amber-500 transition"
-          >
-            Save Now
-          </button>
-        </div>
-      )}
+      {(dirty || Object.keys(draftsBySlug).length > 0) && (() => {
+        const queuedCount =
+          Object.keys(draftsBySlug).filter((s) => s !== selectedSlug).length + (dirty ? 1 : 0);
+        return (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs font-bold text-amber-900 shadow-2xs">
+            <span>
+              {queuedCount > 1
+                ? `You have unsaved changes across ${queuedCount} pages. Click "Save All Pages" to publish them all live.`
+                : 'You have unsaved changes. Don\'t forget to click "Save & Publish" or "Save All Pages" to apply to the website.'}
+            </span>
+            <div className="flex items-center gap-2">
+              {dirty && (
+                <button
+                  type="button"
+                  onClick={() => void handleSave()}
+                  className="rounded-lg bg-amber-600 px-3 py-1 text-white hover:bg-amber-500 transition cursor-pointer"
+                >
+                  Save This Page
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => void handleSaveAllPages()}
+                className="rounded-lg bg-emerald-600 px-3 py-1 text-white hover:bg-emerald-500 transition cursor-pointer"
+              >
+                Save All Pages{queuedCount > 1 ? ` (${queuedCount})` : ""}
+              </button>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* ================= PERSISTENT TOOLBAR (FORMATTING & DEVICE VIEWPORT) ================= */}
       <div className="sticky top-20 z-20 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/90 bg-white/95 p-2.5 shadow-md shadow-slate-900/5 backdrop-blur-md">

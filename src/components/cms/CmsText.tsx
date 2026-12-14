@@ -10,7 +10,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { Copy, Trash2 } from "lucide-react";
+import { Copy, Plus, Trash2 } from "lucide-react";
 
 export type PageTextsMap = Record<string, string>;
 
@@ -103,6 +103,7 @@ export type CmsTextProps = {
   pageTexts?: PageTextsMap;
   onTextChange?: (id: string, value: string) => void;
   className?: string;
+  multiline?: boolean;
 };
 
 /**
@@ -116,6 +117,7 @@ export function CmsText({
   pageTexts: propPageTexts,
   onTextChange: propOnTextChange,
   className,
+  multiline = false,
 }: CmsTextProps) {
   const ctx = useContext(CmsPageContext);
   const scope = useContext(CmsScopeContext);
@@ -140,21 +142,32 @@ export function CmsText({
 
   useEffect(() => {
     if (!cmsMode || !ref.current || focusedRef.current) return;
-    if (ref.current.textContent !== value) {
+    if (multiline) {
+      if (ref.current.innerText !== value) {
+        ref.current.innerText = value;
+      }
+    } else if (ref.current.textContent !== value) {
       ref.current.textContent = value;
     }
-  }, [cmsMode, value]);
+  }, [cmsMode, multiline, value]);
 
   if (!cmsMode) {
-    return className ? <span className={className}>{value}</span> : <>{value}</>;
+    const resolvedClass = multiline
+      ? `whitespace-pre-line ${className ?? ""}`.trim()
+      : className;
+    return resolvedClass ? <span className={resolvedClass}>{value}</span> : <>{value}</>;
   }
 
   return (
     <span
       ref={(node) => {
         ref.current = node;
-        if (node && !focusedRef.current && node.textContent !== value) {
-          node.textContent = value;
+        if (node && !focusedRef.current) {
+          if (multiline) {
+            if (node.innerText !== value) node.innerText = value;
+          } else if (node.textContent !== value) {
+            node.textContent = value;
+          }
         }
       }}
       contentEditable={true}
@@ -164,13 +177,21 @@ export function CmsText({
       }}
       onBlur={(e) => {
         focusedRef.current = false;
-        onTextChange?.(targetKey, e.currentTarget.textContent ?? "");
+        const nextVal = multiline
+          ? e.currentTarget.innerText
+          : (e.currentTarget.textContent ?? "");
+        onTextChange?.(targetKey, nextVal);
       }}
       onInput={(e) => {
-        onTextChange?.(targetKey, e.currentTarget.textContent ?? "");
+        const nextVal = multiline
+          ? e.currentTarget.innerText
+          : (e.currentTarget.textContent ?? "");
+        onTextChange?.(targetKey, nextVal);
       }}
       onPointerDown={(e) => e.stopPropagation()}
-      className={`outline-none focus:ring-2 focus:ring-blue-400/70 focus:rounded px-0.5 cursor-text ${className ?? ""}`}
+      className={`outline-none focus:ring-2 focus:ring-blue-400/70 focus:rounded px-0.5 cursor-text ${
+        multiline ? "block whitespace-pre-line" : ""
+      } ${className ?? ""}`}
     />
   );
 }
@@ -180,6 +201,7 @@ export type CmsBoxTemplate = {
   defaults?: Record<string, string | undefined>;
   legacyPrefix?: string;
   spanClassName?: string;
+  optional?: boolean;
 };
 
 type GroupInstance = {
@@ -190,12 +212,11 @@ type GroupInstance = {
 
 function parseGroupInstances(
   raw: string | undefined,
-  templateCount: number,
+  templates: readonly CmsBoxTemplate[],
 ): GroupInstance[] {
-  const fallback = Array.from({ length: templateCount }, (_, i) => ({
-    id: String(i),
-    tplIdx: i,
-  }));
+  const fallback: GroupInstance[] = templates
+    .map((tpl, i) => (tpl.optional ? null : { id: String(i), tplIdx: i }))
+    .filter((item): item is GroupInstance => item !== null);
   if (!raw) return fallback;
   try {
     const parsed = JSON.parse(raw);
@@ -207,7 +228,7 @@ function parseGroupInstances(
         typeof item.id === "string" &&
         typeof item.tplIdx === "number" &&
         item.tplIdx >= 0 &&
-        item.tplIdx < templateCount &&
+        item.tplIdx < templates.length &&
         (item.column === undefined || item.column === "left" || item.column === "right"),
     );
     return valid.length > 0 ? valid : fallback;
@@ -229,6 +250,8 @@ export function CmsBoxGroup<T extends CmsBoxTemplate>({
   supportsColumnPlacement = false,
   columnFilter,
   emptyCmsPlaceholder,
+  allowAddTemplateIdx,
+  addBoxLabel = "Add Custom Box",
   renderItem,
 }: {
   groupId: string;
@@ -239,6 +262,8 @@ export function CmsBoxGroup<T extends CmsBoxTemplate>({
   supportsColumnPlacement?: boolean;
   columnFilter?: "left" | "right";
   emptyCmsPlaceholder?: string;
+  allowAddTemplateIdx?: number;
+  addBoxLabel?: string;
   renderItem: (
     template: T,
     meta: { index: number; instanceId: string; isOriginal: boolean },
@@ -249,8 +274,8 @@ export function CmsBoxGroup<T extends CmsBoxTemplate>({
 
   const groupStorageKey = `__group.${groupId}`;
   const instances = useMemo(
-    () => parseGroupInstances(pageTexts?.[groupStorageKey], templates.length),
-    [pageTexts, groupStorageKey, templates.length],
+    () => parseGroupInstances(pageTexts?.[groupStorageKey], templates),
+    [pageTexts, groupStorageKey, templates],
   );
 
   const visibleEntries = useMemo(() => {
@@ -354,13 +379,64 @@ export function CmsBoxGroup<T extends CmsBoxTemplate>({
     setActiveBoxId(`${groupId}:${newId}`);
   };
 
+  const handleAddBox = () => {
+    if (
+      allowAddTemplateIdx === undefined ||
+      allowAddTemplateIdx < 0 ||
+      allowAddTemplateIdx >= templates.length
+    ) {
+      return;
+    }
+    const tpl = templates[allowAddTemplateIdx];
+    const newId = `${allowAddTemplateIdx}_${Date.now().toString(36)}_${Math.random()
+      .toString(36)
+      .slice(2, 5)}`;
+    const newScope = `${groupId}.item_${newId}`;
+    if (tpl?.defaults && onTextChange) {
+      for (const [field, defVal] of Object.entries(tpl.defaults)) {
+        if (typeof defVal === "string") {
+          onTextChange(`${newScope}.${field}`, defVal);
+        }
+      }
+    }
+    const next: GroupInstance[] = [
+      ...instances,
+      {
+        id: newId,
+        tplIdx: allowAddTemplateIdx,
+        ...(supportsColumnPlacement ? { column: columnFilter ?? "left" } : {}),
+      },
+    ];
+    saveInstances(next);
+    setActiveBoxId(`${groupId}:${newId}`);
+  };
+
+  const addButton =
+    cmsMode &&
+    allowAddTemplateIdx !== undefined &&
+    allowAddTemplateIdx >= 0 &&
+    allowAddTemplateIdx < templates.length ? (
+      <button
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          handleAddBox();
+        }}
+        className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-blue-300 bg-blue-50/40 px-4 py-3 text-xs font-bold text-blue-700 transition hover:border-blue-500 hover:bg-blue-50 cursor-pointer"
+      >
+        <Plus className="h-4 w-4" />
+        {addBoxLabel}
+      </button>
+    ) : null;
+
   const ItemWrapper = itemTag;
 
   if (visibleEntries.length === 0) {
-    if (cmsMode && emptyCmsPlaceholder) {
+    if (cmsMode && (emptyCmsPlaceholder || addButton)) {
       return (
-        <div className="rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50/70 p-6 text-center text-xs font-medium text-slate-500">
-          {emptyCmsPlaceholder}
+        <div className="space-y-3 rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50/70 p-6 text-center text-xs font-medium text-slate-500">
+          {emptyCmsPlaceholder ? <p>{emptyCmsPlaceholder}</p> : null}
+          {addButton}
         </div>
       );
     }
@@ -486,12 +562,26 @@ export function CmsBoxGroup<T extends CmsBoxTemplate>({
       : gridClassName;
 
   if (resolvedGridClassName) {
-    return itemTag === "li" ? (
-      <ol className={resolvedGridClassName}>{content}</ol>
+    const wrapped =
+      itemTag === "li" ? (
+        <ol className={resolvedGridClassName}>{content}</ol>
+      ) : (
+        <div className={resolvedGridClassName}>{content}</div>
+      );
+    return addButton ? (
+      <div>
+        {wrapped}
+        {addButton}
+      </div>
     ) : (
-      <div className={resolvedGridClassName}>{content}</div>
+      wrapped
     );
   }
 
-  return <>{content}</>;
+  return (
+    <>
+      {content}
+      {addButton}
+    </>
+  );
 }
