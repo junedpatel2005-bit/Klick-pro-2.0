@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState, type FormEvent } from "react";
 import { CmsBoxGroup, CmsPageProvider, CmsText, type PageTextsMap } from "@/components/cms/CmsText";
+import { COMPANY_BUSINESS_INFO } from "@/lib/company-info";
 import {
   Sparkles,
   Briefcase,
@@ -19,6 +20,7 @@ import {
   CheckCircle2,
   AlertCircle,
   Loader2,
+  MapPin,
 } from "lucide-react";
 
 const CONTACT_TOPICS = [
@@ -486,6 +488,77 @@ function ContactSectionContent({
     />
   );
 
+  const registeredOfficeCard = (
+    <div className="rounded-3xl border border-slate-200/90 bg-white p-7 shadow-sm sm:p-8">
+      <div className="flex items-start gap-4">
+        <div className="grid h-12 w-12 shrink-0 place-items-center rounded-xl bg-blue-50 text-brand">
+          <MapPin className="h-6 w-6" />
+        </div>
+        <div className="min-w-0 flex-1">
+          <h2 className="font-display text-lg font-bold text-[#0b1f4d]">
+            <CmsText id="office.title" defaultText="Registered Office & GST Details" />
+          </h2>
+          <p className="mt-1 text-xs font-semibold uppercase tracking-wider text-brand">
+            <CmsText id="office.gst" defaultText={`GST No: ${COMPANY_BUSINESS_INFO.gstNumber}`} />
+          </p>
+          <div className="mt-3 grid gap-2 text-sm text-slate-600 sm:grid-cols-2">
+            <div>
+              <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                Building No. / Flat No.
+              </span>
+              <p className="font-medium text-slate-800">
+                <CmsText id="office.buildingNo" defaultText={COMPANY_BUSINESS_INFO.buildingNo} />
+              </p>
+            </div>
+            <div>
+              <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                Premises / Building
+              </span>
+              <p className="font-medium text-slate-800">
+                <CmsText id="office.premises" defaultText={COMPANY_BUSINESS_INFO.premisesName} />
+              </p>
+            </div>
+            <div>
+              <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                Road / Street
+              </span>
+              <p className="font-medium text-slate-800">
+                <CmsText id="office.street" defaultText={COMPANY_BUSINESS_INFO.roadStreet} />
+              </p>
+            </div>
+            <div>
+              <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                City / Town / Village
+              </span>
+              <p className="font-medium text-slate-800">
+                <CmsText id="office.city" defaultText={COMPANY_BUSINESS_INFO.city} />
+              </p>
+            </div>
+            <div>
+              <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                District &amp; State
+              </span>
+              <p className="font-medium text-slate-800">
+                <CmsText
+                  id="office.districtState"
+                  defaultText={`${COMPANY_BUSINESS_INFO.district}, ${COMPANY_BUSINESS_INFO.state}`}
+                />
+              </p>
+            </div>
+            <div>
+              <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+                PIN Code
+              </span>
+              <p className="font-medium text-slate-800">
+                <CmsText id="office.pin" defaultText={COMPANY_BUSINESS_INFO.pinCode} />
+              </p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+
   return (
     <section className="mx-auto max-w-6xl px-4 py-16 sm:px-6 lg:px-8">
       <div className="grid items-start gap-8 lg:grid-cols-[0.8fr_1.2fr]">
@@ -496,6 +569,7 @@ function ContactSectionContent({
         </div>
         <div className="space-y-6">
           {formColumn === "right" && formOrder === "top" ? formCard : null}
+          {registeredOfficeCard}
           {rightCards}
           {formColumn === "right" && formOrder === "bottom" ? formCard : null}
         </div>

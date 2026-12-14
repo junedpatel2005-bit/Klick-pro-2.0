@@ -1,3 +1,5 @@
+import { COMPANY_BUSINESS_INFO } from "@/lib/company-info";
+
 export function LegalPage({
   eyebrow,
   title,
@@ -41,6 +43,51 @@ export function LegalPage({
               </section>
             ))
           )}
+
+          <section className="rounded-2xl border border-border bg-card p-7 shadow-soft">
+            <h2 className="font-display text-xl font-semibold">
+              Registered Office &amp; Business Details
+            </h2>
+            <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-2">
+              <div>
+                <dt className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                  Platform Operator
+                </dt>
+                <dd className="mt-1 font-medium text-foreground">
+                  {COMPANY_BUSINESS_INFO.legalName}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                  GST No.
+                </dt>
+                <dd className="mt-1 font-medium text-foreground">
+                  {COMPANY_BUSINESS_INFO.gstNumber}
+                </dd>
+              </div>
+              <div className="sm:col-span-2">
+                <dt className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                  Registered Office Address
+                </dt>
+                <dd className="mt-1 leading-relaxed text-foreground">
+                  {COMPANY_BUSINESS_INFO.shortAddress}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                  Support Email
+                </dt>
+                <dd className="mt-1">
+                  <a
+                    href={`mailto:${COMPANY_BUSINESS_INFO.supportEmail}`}
+                    className="font-medium text-primary hover:underline"
+                  >
+                    {COMPANY_BUSINESS_INFO.supportEmail}
+                  </a>
+                </dd>
+              </div>
+            </dl>
+          </section>
         </article>
       </main>
     </div>

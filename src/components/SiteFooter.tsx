@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Logo } from "./Logo";
-import { Mail, Clock, MessageSquare } from "lucide-react";
+import { Mail, Clock, MessageSquare, MapPin, ShieldCheck } from "lucide-react";
+import { COMPANY_BUSINESS_INFO } from "@/lib/company-info";
 
 export function SiteFooter() {
   const currentYear = new Date().getFullYear();
@@ -39,6 +40,14 @@ export function SiteFooter() {
             <div className="flex items-center gap-2 text-white/60">
               <Clock className="h-4 w-4 shrink-0" />
               <span>Mon – Sat: 9:00 AM – 7:00 PM IST</span>
+            </div>
+            <div className="flex items-start gap-2 text-white/75 pt-1">
+              <MapPin className="mt-0.5 h-4 w-4 text-primary shrink-0" />
+              <span className="leading-relaxed">{COMPANY_BUSINESS_INFO.shortAddress}</span>
+            </div>
+            <div className="flex items-center gap-2 text-white/85">
+              <ShieldCheck className="h-4 w-4 text-primary shrink-0" />
+              <span className="font-medium">GST No: {COMPANY_BUSINESS_INFO.gstNumber}</span>
             </div>
           </div>
         </div>
