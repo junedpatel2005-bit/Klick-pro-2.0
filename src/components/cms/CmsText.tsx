@@ -10,7 +10,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { Copy, Plus, Trash2 } from "lucide-react";
+import { Check, Copy, FileText, Plus, Trash2 } from "lucide-react";
 
 export type PageTextsMap = Record<string, string>;
 
@@ -227,6 +227,80 @@ type GroupInstance = {
   column?: "left" | "right";
 };
 
+const GENERIC_CUSTOM_DEFAULTS = {
+  title: "Custom Information Box",
+  subtitle: "Reference / Highlight",
+  desc: "Click here to edit details or add a multi-line notice.",
+  note: "Additional Information",
+} as const;
+
+function DefaultCustomCmsBox({ cmsMode }: { cmsMode: boolean }) {
+  const [copied, setCopied] = useState(false);
+  const subtitleVal = useCmsTextValue("subtitle", GENERIC_CUSTOM_DEFAULTS.subtitle);
+  const noteVal = useCmsTextValue("note", GENERIC_CUSTOM_DEFAULTS.note);
+  const showSubtitle = cmsMode || subtitleVal.trim().length > 0;
+  const showNote = cmsMode || noteVal.trim().length > 0;
+
+  const handleCopy = () => {
+    const raw = subtitleVal.trim();
+    if (!raw || typeof navigator === "undefined" || !navigator.clipboard) return;
+    void navigator.clipboard.writeText(raw).then(() => {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    });
+  };
+
+  return (
+    <div className="group flex h-full w-full flex-col justify-between rounded-2xl border border-slate-200/90 bg-white p-6 shadow-sm transition duration-200 hover:-translate-y-1 hover:border-brand/45 hover:shadow-lg">
+      <div>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
+          <div className="flex min-w-0 items-center gap-3">
+            <div className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-blue-50 text-brand transition duration-200 group-hover:scale-105 group-hover:bg-brand group-hover:text-white">
+              <FileText className="h-5 w-5" />
+            </div>
+            <h3 className="font-display text-lg font-semibold text-[#0b1f4d] transition-colors group-hover:text-brand">
+              <CmsText id="title" defaultText={GENERIC_CUSTOM_DEFAULTS.title} />
+            </h3>
+          </div>
+
+          {showSubtitle && (
+            <div className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5">
+              <span className="font-mono text-xs font-medium tabular-nums text-[#0b1f4d]">
+                <CmsText id="subtitle" defaultText={GENERIC_CUSTOM_DEFAULTS.subtitle} />
+              </span>
+              {!cmsMode && (
+                <button
+                  type="button"
+                  onClick={handleCopy}
+                  title="Copy"
+                  className="inline-flex items-center text-slate-400 transition-colors hover:text-brand cursor-pointer"
+                >
+                  {copied ? (
+                    <Check className="h-3.5 w-3.5 text-emerald-500" />
+                  ) : (
+                    <Copy className="h-3.5 w-3.5" />
+                  )}
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+
+        <div className="mt-4 rounded-xl border border-slate-200/70 bg-slate-50/80 p-4 text-sm font-medium leading-6 text-slate-700">
+          <CmsText id="desc" multiline defaultText={GENERIC_CUSTOM_DEFAULTS.desc} />
+        </div>
+      </div>
+
+      {showNote && (
+        <div className="mt-4 flex items-center gap-1.5 text-xs text-slate-500">
+          <span className="h-1.5 w-1.5 rounded-full bg-brand" />
+          <CmsText id="note" defaultText={GENERIC_CUSTOM_DEFAULTS.note} />
+        </div>
+      )}
+    </div>
+  );
+}
+
 function parseGroupInstances(
   raw: string | undefined,
   templates: readonly CmsBoxTemplate[],
@@ -244,8 +318,7 @@ function parseGroupInstances(
         typeof item === "object" &&
         typeof item.id === "string" &&
         typeof item.tplIdx === "number" &&
-        item.tplIdx >= 0 &&
-        item.tplIdx < templates.length &&
+        (item.tplIdx === -1 || (item.tplIdx >= 0 && item.tplIdx < templates.length)) &&
         (item.column === undefined || item.column === "left" || item.column === "right"),
     );
     return valid.length > 0 ? valid : fallback;
@@ -268,7 +341,8 @@ export function CmsBoxGroup<T extends CmsBoxTemplate>({
   columnFilter,
   emptyCmsPlaceholder,
   allowAddTemplateIdx,
-  addBoxLabel = "Add Custom Box",
+  allowCustomBox = true,
+  addBoxLabel = "Add Custom Box Here",
   renderItem,
 }: {
   groupId: string;
@@ -280,6 +354,7 @@ export function CmsBoxGroup<T extends CmsBoxTemplate>({
   columnFilter?: "left" | "right";
   emptyCmsPlaceholder?: string;
   allowAddTemplateIdx?: number;
+  allowCustomBox?: boolean;
   addBoxLabel?: string;
   renderItem: (
     template: T,
@@ -345,15 +420,19 @@ export function CmsBoxGroup<T extends CmsBoxTemplate>({
   const handleDuplicate = (globalIdx: number) => {
     const source = instances[globalIdx];
     if (!source) return;
-    const tpl = templates[source.tplIdx];
+    const isCustomSource = source.tplIdx === -1;
+    const tpl: CmsBoxTemplate | undefined = isCustomSource
+      ? { defaults: GENERIC_CUSTOM_DEFAULTS }
+      : templates[source.tplIdx];
     if (!tpl) return;
 
-    const newId = `${source.tplIdx}_${Date.now().toString(36)}_${Math.random()
+    const idPrefix = isCustomSource ? "custom" : String(source.tplIdx);
+    const newId = `${idPrefix}_${Date.now().toString(36)}_${Math.random()
       .toString(36)
       .slice(2, 5)}`;
     const sourceScope = `${groupId}.item_${source.id}`;
     const newScope = `${groupId}.item_${newId}`;
-    const isSourceOriginal = source.id === String(source.tplIdx);
+    const isSourceOriginal = !isCustomSource && source.id === String(source.tplIdx);
 
     // Clone known default fields (resolving any prior edits or legacy keys)
     if (tpl.defaults && onTextChange) {
@@ -396,21 +475,26 @@ export function CmsBoxGroup<T extends CmsBoxTemplate>({
     setActiveBoxId(`${groupId}:${newId}`);
   };
 
+  const hasTemplateAdd =
+    allowAddTemplateIdx !== undefined &&
+    allowAddTemplateIdx >= 0 &&
+    allowAddTemplateIdx < templates.length;
+  const canAddBox = hasTemplateAdd || allowCustomBox;
+
   const handleAddBox = () => {
-    if (
-      allowAddTemplateIdx === undefined ||
-      allowAddTemplateIdx < 0 ||
-      allowAddTemplateIdx >= templates.length
-    ) {
-      return;
-    }
-    const tpl = templates[allowAddTemplateIdx];
-    const newId = `${allowAddTemplateIdx}_${Date.now().toString(36)}_${Math.random()
+    if (!canAddBox) return;
+    const targetTplIdx = hasTemplateAdd ? allowAddTemplateIdx : -1;
+    const defaults =
+      hasTemplateAdd && targetTplIdx >= 0
+        ? templates[targetTplIdx]?.defaults
+        : GENERIC_CUSTOM_DEFAULTS;
+    const idPrefix = targetTplIdx === -1 ? "custom" : String(targetTplIdx);
+    const newId = `${idPrefix}_${Date.now().toString(36)}_${Math.random()
       .toString(36)
       .slice(2, 5)}`;
     const newScope = `${groupId}.item_${newId}`;
-    if (tpl?.defaults && onTextChange) {
-      for (const [field, defVal] of Object.entries(tpl.defaults)) {
+    if (defaults && onTextChange) {
+      for (const [field, defVal] of Object.entries(defaults)) {
         if (typeof defVal === "string") {
           onTextChange(`${newScope}.${field}`, defVal);
         }
@@ -420,7 +504,7 @@ export function CmsBoxGroup<T extends CmsBoxTemplate>({
       ...instances,
       {
         id: newId,
-        tplIdx: allowAddTemplateIdx,
+        tplIdx: targetTplIdx,
         ...(supportsColumnPlacement ? { column: columnFilter ?? "left" } : {}),
       },
     ];
@@ -429,17 +513,14 @@ export function CmsBoxGroup<T extends CmsBoxTemplate>({
   };
 
   const addButton =
-    cmsMode &&
-    allowAddTemplateIdx !== undefined &&
-    allowAddTemplateIdx >= 0 &&
-    allowAddTemplateIdx < templates.length ? (
+    cmsMode && canAddBox ? (
       <button
         type="button"
         onClick={(e) => {
           e.stopPropagation();
           handleAddBox();
         }}
-        className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-blue-300 bg-blue-50/40 px-4 py-3 text-xs font-bold text-blue-700 transition hover:border-blue-500 hover:bg-blue-50 cursor-pointer"
+        className="col-span-full mt-2 inline-flex w-full items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-blue-300 bg-blue-50/40 px-4 py-3 text-xs font-bold text-blue-700 transition hover:border-blue-500 hover:bg-blue-50 cursor-pointer"
       >
         <Plus className="h-4 w-4" />
         {addBoxLabel}
@@ -461,9 +542,10 @@ export function CmsBoxGroup<T extends CmsBoxTemplate>({
   }
 
   const content = visibleEntries.map(({ inst, globalIdx }, visibleIdx) => {
-    const tpl = templates[inst.tplIdx];
-    if (!tpl) return null;
-    const isOriginal = inst.id === String(inst.tplIdx);
+    const isGenericCustom = inst.tplIdx === -1;
+    const tpl = isGenericCustom ? undefined : templates[inst.tplIdx];
+    if (!isGenericCustom && !tpl) return null;
+    const isOriginal = !isGenericCustom && inst.id === String(inst.tplIdx);
     const fullBoxId = `${groupId}:${inst.id}`;
     const isSelected = cmsMode && activeBoxId === fullBoxId;
     const prevGlobalIdx = visibleIdx > 0 ? visibleEntries[visibleIdx - 1]?.globalIdx : undefined;
@@ -475,7 +557,7 @@ export function CmsBoxGroup<T extends CmsBoxTemplate>({
       <CmsScope
         key={inst.id}
         scopePrefix={`${groupId}.item_${inst.id}`}
-        legacyPrefix={tpl.legacyPrefix}
+        legacyPrefix={tpl?.legacyPrefix}
         allowLegacy={isOriginal}
       >
         <ItemWrapper
@@ -488,7 +570,7 @@ export function CmsBoxGroup<T extends CmsBoxTemplate>({
               : undefined
           }
           className={`relative flex [&>*:not([data-cms-toolbar])]:w-full ${
-            tpl.spanClassName ?? ""
+            tpl?.spanClassName ?? ""
           } ${
             cmsMode
               ? `rounded-2xl cursor-pointer transition ${
@@ -499,7 +581,11 @@ export function CmsBoxGroup<T extends CmsBoxTemplate>({
               : ""
           }`}
         >
-          {renderItem(tpl, { index: visibleIdx, instanceId: inst.id, isOriginal })}
+          {isGenericCustom ? (
+            <DefaultCustomCmsBox cmsMode={cmsMode} />
+          ) : (
+            renderItem(tpl!, { index: visibleIdx, instanceId: inst.id, isOriginal })
+          )}
 
           {isSelected && (
             <div
@@ -579,19 +665,16 @@ export function CmsBoxGroup<T extends CmsBoxTemplate>({
       : gridClassName;
 
   if (resolvedGridClassName) {
-    const wrapped =
-      itemTag === "li" ? (
-        <ol className={resolvedGridClassName}>{content}</ol>
-      ) : (
-        <div className={resolvedGridClassName}>{content}</div>
-      );
-    return addButton ? (
-      <div>
-        {wrapped}
+    return itemTag === "li" ? (
+      <ol className={resolvedGridClassName}>
+        {content}
+        {addButton ? <li className="list-none pt-2">{addButton}</li> : null}
+      </ol>
+    ) : (
+      <div className={resolvedGridClassName}>
+        {content}
         {addButton}
       </div>
-    ) : (
-      wrapped
     );
   }
 

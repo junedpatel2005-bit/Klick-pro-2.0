@@ -6,7 +6,6 @@ import {
   CmsBoxGroup,
   CmsPageProvider,
   CmsText,
-  useCmsField,
   useCmsTextValue,
   type CmsBoxTemplate,
   type PageTextsMap,
@@ -158,8 +157,8 @@ function CustomSidebarCard({
   const [copied, setCopied] = useState(false);
   const subtitleVal = useCmsTextValue("subtitle", defaults.subtitle ?? "");
   const noteVal = useCmsTextValue("note", defaults.note ?? "");
-  const [iconId, setIconId] = useCmsField("icon", defaults.icon ?? "building");
-  const [variantId, setVariantId] = useCmsField("variant", defaults.variant ?? "structured");
+  const iconId = useCmsTextValue("icon", defaults.icon ?? "building");
+  const variantId = useCmsTextValue("variant", defaults.variant ?? "structured");
 
   const showSubtitle = cmsMode || subtitleVal.trim().length > 0;
   const showNote = cmsMode || noteVal.trim().length > 0;
@@ -291,56 +290,6 @@ function CustomSidebarCard({
             />
             <CmsText id="note" defaultText={defaults.note ?? ""} />
           </span>
-        </div>
-      )}
-
-      {/* CMS-Only Box Style & Icon Controls */}
-      {cmsMode && (
-        <div
-          onPointerDown={(e) => e.stopPropagation()}
-          onClick={(e) => e.stopPropagation()}
-          className={`mt-4 flex flex-wrap items-center gap-x-3 gap-y-2 border-t pt-3 text-[11px] ${
-            isNavy ? "border-white/15 text-slate-200" : "border-slate-200/80 text-slate-600"
-          }`}
-        >
-          <span className="font-semibold opacity-75">Style:</span>
-          <div className="flex flex-wrap items-center gap-1">
-            {CUSTOM_CARD_VARIANTS.map((opt) => (
-              <button
-                key={opt.id}
-                type="button"
-                onClick={() => setVariantId(opt.id)}
-                className={`rounded-md px-2 py-0.5 font-semibold transition cursor-pointer ${
-                  variant === opt.id
-                    ? "bg-brand text-white"
-                    : isNavy
-                      ? "bg-white/10 text-slate-200 hover:bg-white/20"
-                      : "bg-slate-100 text-slate-700 hover:bg-slate-200"
-                }`}
-              >
-                {opt.label}
-              </button>
-            ))}
-          </div>
-          <span className="font-semibold opacity-75">Icon:</span>
-          <div className="flex flex-wrap items-center gap-1">
-            {CUSTOM_CARD_ICONS.map((opt) => (
-              <button
-                key={opt.id}
-                type="button"
-                onClick={() => setIconId(opt.id)}
-                className={`rounded-md px-2 py-0.5 font-semibold transition cursor-pointer ${
-                  activeIcon.id === opt.id
-                    ? "bg-brand text-white"
-                    : isNavy
-                      ? "bg-white/10 text-slate-200 hover:bg-white/20"
-                      : "bg-slate-100 text-slate-700 hover:bg-slate-200"
-                }`}
-              >
-                {opt.label}
-              </button>
-            ))}
-          </div>
         </div>
       )}
     </div>
