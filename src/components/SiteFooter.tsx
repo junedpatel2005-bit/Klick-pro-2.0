@@ -41,6 +41,26 @@ export function SiteFooter() {
               <span>Mon – Sat: 9:00 AM – 7:00 PM IST</span>
             </div>
           </div>
+
+          {/* Left-Side Registered Office & GSTIN Card */}
+          <div className="mt-5 max-w-sm rounded-xl border border-white/15 bg-white/[0.05] p-3.5 space-y-2.5">
+            <div className="flex items-start gap-2.5">
+              <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+              <div className="min-w-0">
+                <p className="text-xs font-bold text-white">Registered Office</p>
+                <p className="mt-0.5 text-xs font-semibold leading-relaxed text-white/90">
+                  A-17, Chikuwadi, Rang Avdhut Park Society, Tarsadi, Surat, Gujarat — 394120
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2 border-t border-white/10 pt-2">
+              <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-400" />
+              <span className="text-xs font-bold text-white/85">GSTIN:</span>
+              <span className="font-mono text-xs font-bold tracking-wider text-white tabular-nums">
+                24DNGPS4196M1Z9
+              </span>
+            </div>
+          </div>
         </div>
 
         {/* Marketplace Links */}
@@ -86,31 +106,6 @@ export function SiteFooter() {
             { l: "Cookie Policy", to: "/cookies" },
           ]}
         />
-      </div>
-
-      {/* Registered Office & GST Verification Bar */}
-      <div className="mx-auto max-w-7xl px-4 pb-8 sm:px-6 lg:px-8">
-        <div className="flex flex-col justify-between gap-4 rounded-2xl border border-white/10 bg-white/[0.04] px-5 py-4 md:flex-row md:items-center md:gap-6">
-          <div className="flex items-start gap-3.5">
-            <div className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-white/10 bg-white/[0.06] text-primary">
-              <MapPin className="h-4 w-4" />
-            </div>
-            <div className="min-w-0">
-              <p className="text-xs font-semibold text-white/90">Registered Office</p>
-              <p className="mt-0.5 text-xs sm:text-[13px] leading-relaxed text-white/65">
-                A-17, Chikuwadi, Rang Avdhut Park Society, Tarsadi, Surat, Gujarat — 394120
-              </p>
-            </div>
-          </div>
-
-          <div className="inline-flex shrink-0 items-center gap-2.5 self-start rounded-xl border border-white/10 bg-white/[0.06] px-3.5 py-2 md:self-center">
-            <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-400" />
-            <span className="text-xs text-white/60">GSTIN</span>
-            <span className="font-mono text-xs font-semibold tracking-wider text-white tabular-nums">
-              24DNGPS4196M1Z9
-            </span>
-          </div>
-        </div>
       </div>
 
       {/* Bottom Bar with Dynamic Year */}
