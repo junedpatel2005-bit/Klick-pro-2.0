@@ -40,25 +40,15 @@ export function SiteFooter() {
               <Clock className="h-4 w-4 shrink-0" />
               <span>Mon – Sat: 9:00 AM – 7:00 PM IST</span>
             </div>
-          </div>
-
-          {/* Left-Side Registered Office & GSTIN Card */}
-          <div className="mt-5 max-w-sm rounded-xl border border-white/15 bg-white/[0.05] p-3.5 space-y-2.5">
-            <div className="flex items-start gap-2.5">
+            <div className="flex items-start gap-2 pt-0.5 text-white/95">
               <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
-              <div className="min-w-0">
-                <p className="text-xs font-bold text-white">Registered Office</p>
-                <p className="mt-0.5 text-xs font-semibold leading-relaxed text-white/90">
-                  A-17, Chikuwadi, Rang Avdhut Park Society, Tarsadi, Surat, Gujarat — 394120
-                </p>
-              </div>
-            </div>
-            <div className="flex items-center gap-2 border-t border-white/10 pt-2">
-              <ShieldCheck className="h-4 w-4 shrink-0 text-emerald-400" />
-              <span className="text-xs font-bold text-white/85">GSTIN:</span>
-              <span className="font-mono text-xs font-bold tracking-wider text-white tabular-nums">
-                24DNGPS4196M1Z9
+              <span className="font-semibold leading-relaxed">
+                A-17, Chikuwadi, Rang Avdhut Park Society, Tarsadi, Surat, Gujarat — 394120
               </span>
+            </div>
+            <div className="flex items-center gap-2 text-white">
+              <ShieldCheck className="h-4 w-4 shrink-0 text-primary" />
+              <span className="font-bold">GST No: 24DNGPS4196M1Z9</span>
             </div>
           </div>
         </div>
