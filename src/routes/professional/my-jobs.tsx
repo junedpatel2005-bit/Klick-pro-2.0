@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { usePersistedTab } from "@/lib/use-persisted-tab";
 import { Button } from "@/components/ui/button";
 import { DeliveryDateField } from "@/components/DeliveryDateField";
@@ -238,6 +238,8 @@ function formatJobPricing(job: Pick<JobListItem, "budgetMin" | "budgetMax" | "ho
 
 function ProfessionalJobsContent() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const urlSearchQuery = (searchParams.get("q") ?? searchParams.get("query") ?? "").trim();
   const [openJobs, setOpenJobs] = useState<JobListItem[]>([]);
   const [hasServiceLocation, setHasServiceLocation] = useState(true);
   const [savedJobs, setSavedJobs] = useState<JobListItem[]>([]);
@@ -584,6 +586,12 @@ function ProfessionalJobsContent() {
     const catParam = url.searchParams.get("category")?.trim();
     if (catParam) setPendingCategoryParam(catParam);
   }, [setView]);
+
+  useEffect(() => {
+    if (urlSearchQuery) {
+      setQuery(urlSearchQuery);
+    }
+  }, [urlSearchQuery]);
 
   useEffect(() => {
     void fetch("/api/v1/marketplace/categories")

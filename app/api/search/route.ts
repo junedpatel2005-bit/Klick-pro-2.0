@@ -1,9 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
+import type { Prisma, UserRole } from "@generated/prisma/client";
 import { db } from "@/lib/db";
 import { sessionCookie, verifySession } from "@/lib/auth";
 import { encryptRouteToken } from "@/lib/secure-link";
 import { isCommissionEnabled } from "@/lib/platform-settings";
 import { capitalizeWords, capitalizeFirst } from "@/lib/utils";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
 
 const TYPO_MAP: Record<string, string> = {
   paymnet: "payment",
@@ -18,6 +22,31 @@ const TYPO_MAP: Record<string, string> = {
   abut: "about",
   abowt: "about",
 };
+
+const STOP_WORDS = new Set(["in", "at", "near", "for", "of", "the", "and"]);
+const PAYMENT_KEYWORDS = new Set([
+  "payment",
+  "payments",
+  "pay",
+  "wallet",
+  "money",
+  "earnings",
+  "invoice",
+  "invoices",
+  "escrow",
+  "deposit",
+  "payout",
+]);
+
+function extractSearchTerms(normalizedQuery: string): string[] {
+  const rawTokens = normalizedQuery
+    .split(/\s+/)
+    .map((t) => t.trim())
+    .filter(Boolean);
+  const meaningful = rawTokens.filter((t) => !STOP_WORDS.has(t.toLowerCase()));
+  const selected = meaningful.length > 0 ? meaningful : rawTokens;
+  return Array.from(new Set(selected)).slice(0, 5);
+}
 
 export async function GET(request: NextRequest) {
   const url = new URL(request.url);
@@ -36,37 +65,42 @@ export async function GET(request: NextRequest) {
     .split(/\s+/)
     .map((word) => TYPO_MAP[word.toLowerCase()] ?? word)
     .join(" ");
+  const searchTerms = extractSearchTerms(normalizedQuery);
 
-  // Optional user session to fetch user-specific payments/transactions
+  // Optional user session to scope client jobs and fetch user-specific transactions
   let userId: number | null = null;
+  let userRole: UserRole | null = null;
   const token = request.cookies.get(sessionCookie)?.value;
   if (token) {
     try {
       const session = await verifySession(token);
       userId = session.userId;
+      userRole = session.role;
     } catch {
       // Unauthenticated, continue public search
     }
   }
 
-  const isPaymentSearch = [
-    "payment",
-    "payments",
-    "pay",
-    "wallet",
-    "money",
-    "earnings",
-    "invoice",
-    "invoices",
-    "escrow",
-    "deposit",
-    "payout",
-  ].includes(normalizedQuery.toLowerCase());
+  const isPaymentSearch = normalizedQuery
+    .toLowerCase()
+    .split(/\s+/)
+    .some((word) => PAYMENT_KEYWORDS.has(word));
 
   const startOfTodayUtc = new Date();
   startOfTodayUtc.setUTCHours(0, 0, 0, 0);
 
-  // 1. Search Jobs (exclude private direct-hire pending, accepted/active projects, inactive accounts, and expired jobs)
+  const jobTermClauses: Prisma.ClientJobWhereInput[] = searchTerms.map((term) => ({
+    OR: [
+      { title: { contains: term, mode: "insensitive" } },
+      { description: { contains: term, mode: "insensitive" } },
+      { category: { contains: term, mode: "insensitive" } },
+      { locationLabel: { contains: term, mode: "insensitive" } },
+      { locationDistrict: { contains: term, mode: "insensitive" } },
+      { locationState: { contains: term, mode: "insensitive" } },
+    ],
+  }));
+
+  // 1. Search Jobs (public open marketplace jobs + logged-in client's own non-cancelled jobs)
   const jobsPromise = (async () => {
     const [runningProjects, acceptedRequests, pendingDirectHires] = await Promise.all([
       db.projectTracking.findMany({
@@ -89,25 +123,33 @@ export async function GET(request: NextRequest) {
         ...pendingDirectHires.map((r) => r.jobId),
       ]),
     ];
+
+    const publicMarketplaceFilter: Prisma.ClientJobWhereInput = {
+      status: "OPEN",
+      user: { isActive: true },
+      ...(hiddenIds.length > 0 ? { id: { notIn: hiddenIds } } : {}),
+      AND: [
+        { OR: [{ jobDate: null }, { jobDate: { lte: new Date() } }] },
+        { OR: [{ deadline: null }, { deadline: { gte: startOfTodayUtc } }] },
+      ],
+    };
+
+    const visibilityScope: Prisma.ClientJobWhereInput =
+      userId && userRole === "CLIENT"
+        ? {
+            OR: [
+              publicMarketplaceFilter,
+              {
+                userId,
+                status: { in: ["OPEN", "CLOSED"] },
+              },
+            ],
+          }
+        : publicMarketplaceFilter;
+
     return db.clientJob.findMany({
       where: {
-        status: "OPEN",
-        user: { isActive: true },
-        ...(hiddenIds.length > 0 ? { id: { notIn: hiddenIds } } : {}),
-        AND: [
-          { OR: [{ jobDate: null }, { jobDate: { lte: new Date() } }] },
-          { OR: [{ deadline: null }, { deadline: { gte: startOfTodayUtc } }] },
-          {
-            OR: [
-              { title: { contains: normalizedQuery, mode: "insensitive" } },
-              { description: { contains: normalizedQuery, mode: "insensitive" } },
-              { category: { contains: normalizedQuery, mode: "insensitive" } },
-              { locationLabel: { contains: normalizedQuery, mode: "insensitive" } },
-              { locationDistrict: { contains: normalizedQuery, mode: "insensitive" } },
-              { locationState: { contains: normalizedQuery, mode: "insensitive" } },
-            ],
-          },
-        ],
+        AND: [visibilityScope, ...jobTermClauses],
       },
       select: {
         id: true,
@@ -127,33 +169,33 @@ export async function GET(request: NextRequest) {
     });
   })();
 
-  // 2. Search Professionals (active only, support multi-word full names)
-  const queryParts = normalizedQuery.split(/\s+/).filter(Boolean);
+  // 2. Search Professionals (active only, support multi-word terms across name, skills, category, services, bio, and city)
+  const proTermClauses: Prisma.UserWhereInput[] = searchTerms.map((term) => ({
+    OR: [
+      { firstName: { contains: term, mode: "insensitive" } },
+      { lastName: { contains: term, mode: "insensitive" } },
+      { professionalCategory: { contains: term, mode: "insensitive" } },
+      { professionalCity: { contains: term, mode: "insensitive" } },
+      { professionalDistrict: { contains: term, mode: "insensitive" } },
+      { professionalState: { contains: term, mode: "insensitive" } },
+      { professionalSkillsJson: { contains: term, mode: "insensitive" } },
+      { bio: { contains: term, mode: "insensitive" } },
+      {
+        services: {
+          some: {
+            isActive: true,
+            category: { name: { contains: term, mode: "insensitive" } },
+          },
+        },
+      },
+    ],
+  }));
+
   const professionalsPromise = db.user.findMany({
     where: {
       role: "PROFESSIONAL",
       isActive: true,
-      OR: [
-        { firstName: { contains: normalizedQuery, mode: "insensitive" } },
-        { lastName: { contains: normalizedQuery, mode: "insensitive" } },
-        ...(queryParts.length >= 2
-          ? [
-              {
-                AND: queryParts.map((part) => ({
-                  OR: [
-                    { firstName: { contains: part, mode: "insensitive" as const } },
-                    { lastName: { contains: part, mode: "insensitive" as const } },
-                  ],
-                })),
-              },
-            ]
-          : []),
-        { professionalCategory: { contains: normalizedQuery, mode: "insensitive" } },
-        { professionalCity: { contains: normalizedQuery, mode: "insensitive" } },
-        { professionalDistrict: { contains: normalizedQuery, mode: "insensitive" } },
-        { professionalState: { contains: normalizedQuery, mode: "insensitive" } },
-        { professionalSkillsJson: { contains: normalizedQuery, mode: "insensitive" } },
-      ],
+      AND: proTermClauses,
     },
     select: {
       id: true,

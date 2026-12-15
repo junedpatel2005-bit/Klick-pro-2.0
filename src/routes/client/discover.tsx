@@ -62,7 +62,7 @@ function DiscoverContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const jobId = searchParams.get("jobId");
-  const initialQuery = searchParams.get("query")?.trim() ?? "";
+  const urlQueryParam = (searchParams.get("query") ?? searchParams.get("q") ?? "").trim();
   const initialSaved = searchParams.get("saved") === "true" || searchParams.get("saved") === "1";
   const [results, setResults] = useState<ProfessionalDiscoveryResponse | null>(null);
   const [categories, setCategories] = useState<MarketplaceCategory[]>([]);
@@ -70,8 +70,8 @@ function DiscoverContent() {
   const [savedLoaded, setSavedLoaded] = useState(false);
   const [showSavedOnly, setShowSavedOnly] = useState(initialSaved);
   const [status, setStatus] = useState<"loading" | "ready" | "error">("loading");
-  const [query, setQuery] = useState(initialQuery);
-  const [debouncedQuery, setDebouncedQuery] = useState(initialQuery);
+  const [query, setQuery] = useState(urlQueryParam);
+  const [debouncedQuery, setDebouncedQuery] = useState(urlQueryParam);
   const [segment, setSegment] = useState("");
   const [parentCategoryId, setParentCategoryId] = useState<number | null>(null);
   const [categoryId, setCategoryId] = useState<number | null>(null);
@@ -96,35 +96,48 @@ function DiscoverContent() {
   const [page, setPage] = useState(1);
   const mapSectionRef = useRef<HTMLDivElement | null>(null);
   const userLocationRef = useRef<{ lat: number; lng: number } | null>(null);
+  const prevUrlQueryRef = useRef(urlQueryParam);
+  const debouncedQueryRef = useRef(urlQueryParam);
+  const debouncedCityRef = useRef("");
+  const debouncedDistanceRef = useRef<number | "">("");
+
+  useEffect(() => {
+    if (prevUrlQueryRef.current === urlQueryParam) return;
+    prevUrlQueryRef.current = urlQueryParam;
+    debouncedQueryRef.current = urlQueryParam;
+    setQuery(urlQueryParam);
+    setDebouncedQuery(urlQueryParam);
+    setPage(1);
+  }, [urlQueryParam]);
 
   useEffect(() => {
     const trimmed = query.trim();
+    if (trimmed === debouncedQueryRef.current) return;
     const t = window.setTimeout(() => {
-      setDebouncedQuery((prev) => {
-        if (prev !== trimmed) setPage(1);
-        return trimmed;
-      });
+      debouncedQueryRef.current = trimmed;
+      setDebouncedQuery(trimmed);
+      setPage(1);
     }, 300);
     return () => window.clearTimeout(t);
   }, [query]);
 
   useEffect(() => {
     const trimmed = city.trim();
+    if (trimmed === debouncedCityRef.current) return;
     const t = window.setTimeout(() => {
-      setDebouncedCity((prev) => {
-        if (prev !== trimmed) setPage(1);
-        return trimmed;
-      });
+      debouncedCityRef.current = trimmed;
+      setDebouncedCity(trimmed);
+      setPage(1);
     }, 300);
     return () => window.clearTimeout(t);
   }, [city]);
 
   useEffect(() => {
+    if (distanceKm === debouncedDistanceRef.current) return;
     const t = window.setTimeout(() => {
-      setDebouncedDistanceKm((prev) => {
-        if (prev !== distanceKm) setPage(1);
-        return distanceKm;
-      });
+      debouncedDistanceRef.current = distanceKm;
+      setDebouncedDistanceKm(distanceKm);
+      setPage(1);
     }, 200);
     return () => window.clearTimeout(t);
   }, [distanceKm]);
@@ -468,6 +481,9 @@ function DiscoverContent() {
   );
 
   function clearAllFilters() {
+    debouncedQueryRef.current = "";
+    debouncedCityRef.current = "";
+    debouncedDistanceRef.current = "";
     setQuery("");
     setDebouncedQuery("");
     setSegment("");
@@ -497,6 +513,7 @@ function DiscoverContent() {
         key: "query",
         label: `Search: "${query.trim()}"`,
         onClear: () => {
+          debouncedQueryRef.current = "";
           setQuery("");
           setDebouncedQuery("");
           setPage(1);
