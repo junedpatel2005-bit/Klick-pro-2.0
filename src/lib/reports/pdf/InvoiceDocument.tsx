@@ -227,6 +227,11 @@ export type InvoiceProps = {
   paymentReference?: string | null;
   jobTitle?: string;
   showCommission?: boolean;
+  documentTitle?: string;
+  documentSubtitle?: string;
+  fromPartyLabel?: string;
+  toPartyLabel?: string;
+  footerLabel?: string;
 };
 
 export function InvoicePage({
@@ -249,6 +254,11 @@ export function InvoicePage({
   paymentReference,
   jobTitle,
   showCommission = false,
+  documentTitle = "Invoice",
+  documentSubtitle = "Official Milestone Invoice",
+  fromPartyLabel = "Billed to",
+  toPartyLabel = "Paid to",
+  footerLabel = "Klick-Pro · Confidential invoice",
 }: InvoiceProps) {
   const money = (amount?: number | null) => `${currency} ${(amount ?? 0).toLocaleString("en-IN")}`;
   const brandLogo = getBrandLogoBase64();
@@ -286,7 +296,7 @@ export function InvoicePage({
                     textTransform: "uppercase",
                   }}
                 >
-                  Official Milestone Invoice
+                  {documentSubtitle}
                 </Text>
               </View>
             </View>
@@ -298,7 +308,7 @@ export function InvoicePage({
             {from.tagline ? <Text style={styles.brandTag}>{from.tagline}</Text> : null}
           </View>
           <View>
-            <Text style={styles.invoiceTitle}>Invoice</Text>
+            <Text style={styles.invoiceTitle}>{documentTitle}</Text>
             <Text style={styles.invoiceNumber}>{invoiceNumber}</Text>
             <Text style={styles.invoiceNumber}>Issued {formatDate(issuedAt)}</Text>
             <View style={styles.statusBadge}>
@@ -311,14 +321,14 @@ export function InvoicePage({
 
         <View style={styles.partiesRow}>
           <View style={styles.partyBlock}>
-            <Text style={styles.partyLabel}>Billed to</Text>
+            <Text style={styles.partyLabel}>{fromPartyLabel}</Text>
             <Text style={styles.partyName}>{capitalizeWords(billedTo.name)}</Text>
             {billedTo.email ? <Text style={styles.partyLine}>{billedTo.email}</Text> : null}
             {billedTo.phone ? <Text style={styles.partyLine}>{billedTo.phone}</Text> : null}
             {billedTo.address ? <Text style={styles.partyLine}>{capitalizeWords(billedTo.address)}</Text> : null}
           </View>
           <View style={styles.partyBlock}>
-            <Text style={styles.partyLabel}>Paid to</Text>
+            <Text style={styles.partyLabel}>{toPartyLabel}</Text>
             <Text style={styles.partyName}>{capitalizeWords(paidTo.name)}</Text>
             {paidTo.email ? <Text style={styles.partyLine}>{paidTo.email}</Text> : null}
             {paidTo.phone ? <Text style={styles.partyLine}>{paidTo.phone}</Text> : null}
@@ -374,7 +384,7 @@ export function InvoicePage({
         </View>
 
         <View style={styles.footer} fixed>
-          <Text style={styles.footerText}>Klick-Pro · Confidential invoice</Text>
+          <Text style={styles.footerText}>{footerLabel}</Text>
           <Text
             style={styles.footerText}
             render={({ pageNumber, totalPages }) => `Page ${pageNumber} of ${totalPages}`}
@@ -385,8 +395,9 @@ export function InvoicePage({
 }
 
 export function InvoiceDocument(props: InvoiceProps) {
+  const titlePrefix = props.documentTitle ?? "Invoice";
   return (
-    <Document title={`Invoice ${props.invoiceNumber}`}>
+    <Document title={`${titlePrefix} ${props.invoiceNumber}`}>
       <InvoicePage {...props} />
     </Document>
   );

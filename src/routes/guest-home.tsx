@@ -337,7 +337,7 @@ export default function GuestHome({
                     </div>
 
                     {/* Quick Highlight Row for Both Sides */}
-                    <div className="grid w-full grid-cols-3 gap-2.5 pt-2">
+                    <div className="grid w-full grid-cols-1 gap-2.5 pt-2 min-[400px]:grid-cols-3">
                       <div className="rounded-xl bg-slate-50 p-3 text-left border border-slate-100 transition duration-200 hover:-translate-y-0.5 hover:border-blue-200 hover:bg-white hover:shadow-sm">
                         <p className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider">
                           <CmsText id="showcase.m1.label" defaultText="Security" />

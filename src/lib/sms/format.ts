@@ -16,6 +16,26 @@ export function interpolateVariables(
 }
 
 /**
+ * Extracts variable values in placeholder appearance order for DLT pipe-delimited payloads.
+ */
+export function extractOrderedVariables(
+  template: string,
+  variables: Record<string, string | number | undefined | null>,
+): string[] {
+  if (!template) return [];
+  const ordered: string[] = [];
+  const pattern = /\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/g;
+  let match: RegExpExecArray | null;
+  while ((match = pattern.exec(template)) !== null) {
+    const key = match[1];
+    if (!key) continue;
+    const value = variables[key];
+    ordered.push(value === undefined || value === null ? "" : String(value));
+  }
+  return ordered;
+}
+
+/**
  * Calculates SMS segment count and character breakdown according to standard GSM-7 and UCS-2 standards.
  */
 export function calculateSmsCredits(text: string): {

@@ -78,8 +78,10 @@ function EmailTab() {
 
   return (
     <form onSubmit={submit} noValidate className="space-y-5">
-      <div className="space-y-1.5">
-        <Label htmlFor="email">Email</Label>
+      <div className="space-y-2">
+        <Label htmlFor="email" className="block">
+          Email
+        </Label>
         <Input
           id="email"
           name="email"

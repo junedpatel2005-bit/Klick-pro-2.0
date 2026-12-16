@@ -364,6 +364,12 @@ export function resolveNotificationTemplate(
   }
 }
 
+export type EmailAttachment = {
+  filename: string;
+  content: Buffer;
+  contentType?: string;
+};
+
 export async function sendNotificationEmail(input: {
   to: string;
   title: string;
@@ -375,6 +381,7 @@ export async function sendNotificationEmail(input: {
   templateVariables?: Record<string, string | number | undefined | null>;
   audience?: "CLIENT" | "PROFESSIONAL" | "ADMIN" | "SYSTEM";
   recipientName?: string;
+  attachments?: EmailAttachment[];
 }) {
   if (!isEmailConfigured()) {
     if (!emailConfigurationWarningShown) {
@@ -556,6 +563,7 @@ export async function sendNotificationEmail(input: {
             : `Klick-Pro | ${resolvedSubject}`,
           text: `${resolvedHeading}\n\n${resolvedBody}${resolvedActionUrl ? `\n\n${template.actionText || "View in Klick-Pro"}: ${resolvedActionUrl}` : ""}`,
           html,
+          ...(input.attachments?.length ? { attachments: input.attachments } : {}),
         });
         return;
       }
@@ -588,6 +596,7 @@ export async function sendNotificationEmail(input: {
       websiteUrl,
       details: fallbackDetails,
     }),
+    ...(input.attachments?.length ? { attachments: input.attachments } : {}),
   });
 }
 
@@ -597,6 +606,7 @@ export async function sendCustomEmail(input: {
   html: string;
   text?: string;
   replyTo?: string;
+  attachments?: EmailAttachment[];
 }) {
   if (!isEmailConfigured()) {
     return { success: false, reason: "SMTP not configured" };
@@ -609,6 +619,7 @@ export async function sendCustomEmail(input: {
     subject: input.subject,
     html: input.html,
     text: input.text || input.subject,
+    ...(input.attachments?.length ? { attachments: input.attachments } : {}),
   });
   return { success: true };
 }

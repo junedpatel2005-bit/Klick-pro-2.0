@@ -36,6 +36,8 @@ export default function Login() {
   const [phone, setPhone] = useState("");
   const [phoneCode, setPhoneCode] = useState("");
   const [phoneCodeSent, setPhoneCodeSent] = useState(false);
+  const [resendingOtp, setResendingOtp] = useState(false);
+  const [resendCooldown, setResendCooldown] = useState(0);
   const [legalDoc, setLegalDoc] = useState<LegalDocumentKey | null>(null);
   const emailRef = useRef<HTMLInputElement>(null);
   const passwordRef = useRef<HTMLInputElement>(null);
@@ -74,6 +76,14 @@ export default function Login() {
       if (reminderTimeout) window.clearTimeout(reminderTimeout);
     };
   }, []);
+
+  useEffect(() => {
+    if (resendCooldown <= 0) return;
+    const timer = window.setTimeout(() => {
+      setResendCooldown((prev) => Math.max(0, prev - 1));
+    }, 1000);
+    return () => window.clearTimeout(timer);
+  }, [resendCooldown]);
 
   function getPostLoginRedirect(resultRedirect?: string) {
     if (resultRedirect === "/verify") return resultRedirect;
@@ -172,33 +182,49 @@ export default function Login() {
     }
   }
 
-  async function sendPhoneCode() {
+  async function sendPhoneCode(isResend = false) {
+    if (pending || resendingOtp) return;
+    if (isResend && resendCooldown > 0) return;
     setError(null);
+    setNotice(null);
     if (!isValidPhoneNumber(phone, countryCode)) {
       setError(phoneValidationMessage(countryCode));
       return;
     }
-    setPending(true);
+    if (isResend) {
+      setResendingOtp(true);
+    } else {
+      setPending(true);
+    }
     try {
       const response = await fetch("/api/v1/auth/send-phone-login-otp", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ phone: `${countryCode}${phone.replace(/\D/g, "")}` }),
       });
-      const result = (await response.json()) as { error?: string };
+      const result = (await response.json().catch(() => null)) as { error?: string } | null;
       if (!response.ok) {
-        setError(result.error ?? "Unable to send the verification code.");
+        setError(result?.error ?? "Unable to send the verification code.");
         return;
       }
       setPhoneCodeSent(true);
       setPhoneCode("");
+      setResendCooldown(30);
       setError(null);
-      setNotice("Verification code sent to your phone.");
+      setNotice(
+        isResend
+          ? "A new verification code has been sent to your phone."
+          : "Verification code sent to your phone.",
+      );
     } catch {
       setNotice(null);
       setError("Unable to send verification code. Please check your connection.");
     } finally {
-      setPending(false);
+      if (isResend) {
+        setResendingOtp(false);
+      } else {
+        setPending(false);
+      }
     }
   }
 
@@ -423,8 +449,10 @@ export default function Login() {
                 Google sign-in could not be completed. Please try again.
               </p>
             ) : null}
-            <div className="space-y-1.5">
-              <Label htmlFor="email">Email</Label>
+            <div className="space-y-2">
+              <Label htmlFor="email" className="block">
+                Email
+              </Label>
               <Input
                 id="email"
                 name="email"
@@ -445,7 +473,7 @@ export default function Login() {
                 <p className="text-xs text-destructive">{fieldErrors.email}</p>
               ) : null}
             </div>
-            <div className="space-y-1.5">
+            <div className="space-y-2">
               <div className="flex items-center justify-between">
                 <Label htmlFor="password">Password</Label>
                 <Link href="/forgot-password" className="text-xs text-primary hover:underline">
@@ -533,17 +561,23 @@ export default function Login() {
           </form>
         ) : (
           <form onSubmit={submitPhone} noValidate className="space-y-5">
-            <div className="space-y-1.5">
-              <Label htmlFor="login-phone">Phone number</Label>
-              <div className="flex gap-2">
+            <div className="space-y-2">
+              <Label htmlFor="login-phone" className="block">
+                Registered phone number
+              </Label>
+              <div className="flex items-center gap-2">
                 <select
                   value={countryCode}
-                  disabled={pending}
+                  disabled={pending || resendingOtp}
                   onChange={(event) => {
                     setCountryCode(event.target.value);
                     setPhoneCodeSent(false);
+                    setPhoneCode("");
+                    setResendCooldown(0);
+                    setNotice(null);
+                    setError(null);
                   }}
-                  className="h-11 w-[108px] rounded-lg border border-input bg-background px-2.5 text-sm shadow-sm outline-none transition focus:border-ring focus:ring-1 focus:ring-ring disabled:opacity-50"
+                  className="h-11 w-[108px] shrink-0 rounded-lg border border-input bg-background px-2.5 text-sm shadow-sm outline-none transition focus:border-ring focus:ring-1 focus:ring-ring disabled:opacity-50"
                 >
                   {countryCodes.map((country) => (
                     <option key={country.code} value={country.code}>
@@ -554,26 +588,44 @@ export default function Login() {
                 <Input
                   id="login-phone"
                   value={phone}
-                  disabled={pending}
+                  disabled={pending || resendingOtp}
                   onChange={(event) => {
                     setPhone(event.target.value.replace(/[^\d\s-]/g, ""));
                     setPhoneCodeSent(false);
+                    setPhoneCode("");
+                    setResendCooldown(0);
+                    setNotice(null);
+                    setError(null);
                   }}
                   type="tel"
                   inputMode="numeric"
                   placeholder="98765 43210"
-                  className="h-11"
+                  className="h-11 flex-1"
                   required
                 />
               </div>
             </div>
             {phoneCodeSent && (
-              <div className="space-y-1.5">
-                <Label htmlFor="phone-code">Verification code</Label>
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <Label htmlFor="phone-code">Verification code</Label>
+                  <button
+                    type="button"
+                    onClick={() => void sendPhoneCode(true)}
+                    disabled={pending || resendingOtp || resendCooldown > 0}
+                    className="text-xs font-semibold text-primary hover:underline disabled:cursor-not-allowed disabled:text-muted-foreground disabled:no-underline"
+                  >
+                    {resendingOtp
+                      ? "Sending…"
+                      : resendCooldown > 0
+                        ? `Resend OTP in ${resendCooldown}s`
+                        : "Resend OTP"}
+                  </button>
+                </div>
                 <Input
                   id="phone-code"
                   value={phoneCode}
-                  disabled={pending}
+                  disabled={pending || resendingOtp}
                   onChange={(event) =>
                     setPhoneCode(event.target.value.replace(/\D/g, "").slice(0, 6))
                   }
@@ -593,7 +645,7 @@ export default function Login() {
             {error ? <p className="text-sm font-medium text-destructive">{error}</p> : null}
             <Button
               type="submit"
-              disabled={pending}
+              disabled={pending || resendingOtp}
               className="h-11 w-full transition-all duration-200"
             >
               {pending ? (

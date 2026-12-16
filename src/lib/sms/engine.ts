@@ -2,7 +2,11 @@ import { db } from "@/lib/db";
 import { SMS_TEMPLATE_REGISTRY } from "./registry";
 import { HydratedSmsTemplate, SmsSendOptions, SmsSendResult } from "./types";
 import { sendRawSms } from "./sender";
-import { interpolateVariables, calculateSmsCredits } from "./format";
+import {
+  interpolateVariables,
+  calculateSmsCredits,
+  extractOrderedVariables,
+} from "./format";
 
 export { interpolateVariables, calculateSmsCredits };
 
@@ -125,8 +129,9 @@ export async function getSmsTemplateByKey(key: string): Promise<HydratedSmsTempl
  */
 export async function sendSms(options: SmsSendOptions): Promise<SmsSendResult> {
   let messageBody = options.body || "";
-  let senderId = options.senderId || "KLKPRO";
+  let senderId = options.senderId || process.env.FAST2SMS_SENDER_ID?.trim() || "KLKPRO";
   let dltTemplateId = options.dltTemplateId;
+  let orderedVariables: string[] | undefined;
 
   if (options.templateKey) {
     const tpl = await getSmsTemplateByKey(options.templateKey);
@@ -144,10 +149,12 @@ export async function sendSms(options: SmsSendOptions): Promise<SmsSendResult> {
         ...(options.variables || {}),
       };
       messageBody = interpolateVariables(tpl.bodyText, vars);
+      orderedVariables = extractOrderedVariables(tpl.bodyText, vars);
       senderId = tpl.senderId || senderId;
       dltTemplateId = tpl.dltTemplateId || dltTemplateId;
     }
   } else if (options.variables) {
+    orderedVariables = extractOrderedVariables(messageBody, options.variables);
     messageBody = interpolateVariables(messageBody, options.variables);
   }
 
@@ -156,6 +163,9 @@ export async function sendSms(options: SmsSendOptions): Promise<SmsSendResult> {
     body: messageBody,
     senderId,
     dltTemplateId,
+    templateKey: options.templateKey,
+    otpCode: options.otpCode,
+    orderedVariables,
   });
 }
 
@@ -226,7 +236,7 @@ export function resolveSmsTemplate(
     case "WALLET_TOPUP_RECEIPT":
       return "wallet_topup_receipt";
     case "WITHDRAWAL_REQUESTED":
-      return "withdrawal_requested_receipt";
+      return isAdmin ? undefined : "withdrawal_requested_receipt";
     case "WITHDRAWAL_COMPLETED":
     case "PAYOUT_COMPLETED":
       return "withdrawal_completed_receipt";

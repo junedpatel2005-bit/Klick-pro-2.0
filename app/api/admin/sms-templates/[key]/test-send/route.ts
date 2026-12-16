@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { sessionCookie, verifySession } from "@/lib/auth";
 import { getSmsTemplateByKey, interpolateVariables } from "@/lib/sms/engine";
+import { extractOrderedVariables } from "@/lib/sms/format";
 import { sendRawSms, normalizePhoneNumber } from "@/lib/sms/sender";
 
 async function getAdminSession(request: NextRequest) {
@@ -62,11 +63,16 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     );
   }
 
+  const orderedVariables = extractOrderedVariables(rawText, template.sampleData);
+
   const result = await sendRawSms({
     to: formattedPhone,
     body: messageText,
     senderId,
     dltTemplateId,
+    templateKey: key,
+    otpCode: template.sampleData.otp_code,
+    orderedVariables,
   });
 
   if (!result.ok) {
@@ -87,6 +93,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     message:
       result.provider === "simulated"
         ? `Simulated test SMS delivered to ${formattedPhone} (Logged in development server).`
-        : `Live test SMS dispatched via Twilio to ${formattedPhone}.`,
+        : result.provider === "fast2sms"
+          ? `Live test SMS dispatched via Fast2SMS to ${formattedPhone}.`
+          : `Live test SMS dispatched to ${formattedPhone}.`,
   });
 }

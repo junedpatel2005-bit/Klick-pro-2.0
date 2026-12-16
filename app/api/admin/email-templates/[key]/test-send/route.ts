@@ -1,9 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { sessionCookie, verifySession } from "@/lib/auth";
-import { sendCustomEmail, isEmailConfigured } from "@/lib/email";
+import { sendCustomEmail, isEmailConfigured, type EmailAttachment } from "@/lib/email";
 import { interpolateVariables, renderEmailHtml } from "@/lib/email-templates/render";
 import { EMAIL_TEMPLATE_REGISTRY } from "@/lib/email-templates/registry";
+import {
+  buildWalletTopupReceiptPdf,
+  buildWithdrawalReceiptPdf,
+} from "@/lib/reports/pdf/wallet-receipt-pdf";
 
 async function getAdminSession(request: NextRequest) {
   const token = request.cookies.get(sessionCookie)?.value;
@@ -86,11 +90,55 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   });
 
   try {
+    let attachments: EmailAttachment[] | undefined;
+    if (key === "wallet_topup_receipt") {
+      const receiptNo = def.sampleData.receipt_no || "RCP-WT-1042";
+      const pdf = await buildWalletTopupReceiptPdf({
+        receiptNo,
+        amount: 5000,
+        updatedBalanceLabel: def.sampleData.updated_balance || "INR 12,500",
+        transactionRef: def.sampleData.transaction_ref || "pay_Rzp901238",
+        paymentMethod: def.sampleData.payment_method || "Razorpay Checkout",
+        user: {
+          name: def.sampleData.user_name || "Sample User",
+          email: recipientEmail,
+        },
+      });
+      attachments = [{ filename: `${receiptNo}.pdf`, content: pdf, contentType: "application/pdf" }];
+    } else if (
+      key === "withdrawal_requested_receipt" ||
+      key === "withdrawal_completed_receipt" ||
+      key === "withdrawal_failed_notice"
+    ) {
+      const receiptNo = def.sampleData.receipt_no || "WD-204";
+      const status =
+        key === "withdrawal_completed_receipt"
+          ? "COMPLETED"
+          : key === "withdrawal_failed_notice"
+            ? "FAILED"
+            : "REQUESTED";
+      const pdf = await buildWithdrawalReceiptPdf({
+        receiptNo,
+        status,
+        amount: 8500,
+        destination: def.sampleData.destination || "HDFC Bank ****4821",
+        updatedBalanceLabel: def.sampleData.updated_balance || "INR 4,000",
+        utr: def.sampleData.utr,
+        failureReason: def.sampleData.failure_reason,
+        user: {
+          name: def.sampleData.user_name || "Sample User",
+          email: recipientEmail,
+        },
+      });
+      attachments = [{ filename: `${receiptNo}.pdf`, content: pdf, contentType: "application/pdf" }];
+    }
+
     const result = await sendCustomEmail({
       to: recipientEmail,
       subject: renderedSubject,
       html,
       text: renderedBody,
+      attachments,
     });
 
     if (!result.success) {

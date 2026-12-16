@@ -215,7 +215,7 @@ export function AdminSmsTemplateStudio({ templateKey }: Props) {
       setTestResult({
         ok: true,
         message: data.message || "Test SMS sent successfully!",
-        details: `Dispatched to ${data.deliveredTo} (SID: ${data.messageId})`,
+        details: `Dispatched to ${data.deliveredTo} (Ref: ${data.messageId})`,
       });
       toast.success("Test SMS sent successfully!");
     } catch (err: unknown) {
@@ -700,7 +700,7 @@ export function AdminSmsTemplateStudio({ templateKey }: Props) {
                 className="text-sm"
               />
               <p className="mt-1 text-[11px] text-slate-400">
-                In development mode, test SMS dispatches are safely simulated and logged.
+                Dispatches via Fast2SMS when configured, or logs safely in simulated mode.
               </p>
             </div>
 

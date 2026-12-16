@@ -385,7 +385,7 @@ function ProProfileContent() {
                       Confirm the job, agree on budget and timeline, then review your request.
                     </DialogDescription>
                   </DialogHeader>
-                  <div className="grid grid-cols-3 gap-2 text-xs font-medium">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs font-medium">
                     {["Job details", "Budget & timeline", "Review"].map((label, index) => (
                       <div
                         key={label}

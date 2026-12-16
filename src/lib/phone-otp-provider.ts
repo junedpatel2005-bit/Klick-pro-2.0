@@ -4,6 +4,7 @@ import twilio from "twilio";
 import { db } from "@/lib/db";
 import { Prisma } from "@generated/prisma/client";
 import { sendSms } from "@/lib/sms/engine";
+import { normalizePhoneNumber } from "@/lib/sms/sender";
 
 export type PhoneOtpResult =
   | { ok: true }
@@ -18,7 +19,7 @@ function providerName() {
 }
 
 function normalisePhone(phone: string) {
-  return phone.trim();
+  return normalizePhoneNumber(phone) || phone.trim();
 }
 
 function hashCode(code: string) {
@@ -26,7 +27,7 @@ function hashCode(code: string) {
 }
 
 function developmentCode() {
-  if (process.env.NODE_ENV === "production" || providerName() === "twilio") {
+  if (process.env.NODE_ENV === "production" || providerName() !== "development") {
     return null;
   }
 
@@ -108,26 +109,8 @@ export async function requestPhoneOtp(phone: string, role: AccountRole): Promise
   await invalidatePriorCodes(normalised, role);
   await createCode(normalised, role, code, carryOverAttempts);
 
-  if (process.env.NODE_ENV !== "production") {
-    console.log(`[phone-otp] code for ${normalised} (${role}): ${code}`);
-  }
-
-  // 1. Try sending via Klick-Pro SMS Template Engine (exact "auth_phone_otp" template from Admin studio)
-  const templateResult = await sendSms({
-    to: normalised,
-    templateKey: "auth_phone_otp",
-    variables: {
-      otp_code: code,
-      user_name: "there",
-    },
-  });
-
-  if (templateResult.ok && templateResult.provider === "twilio") {
-    return { ok: true };
-  }
-
-  // 2. If direct programmable SMS delivery did not dispatch via Twilio (e.g. carrier filters / trial restrictions),
-  // fallback to Twilio Verify service
+  // 1. In Twilio mode with Verify configured, delegate OTP delivery directly to Twilio Verify first
+  // (works natively on Twilio trial accounts without needing an owned Messages API sender number).
   if (providerName() === "twilio" && isTwilioVerifyConfigured()) {
     try {
       await twilioClient()
@@ -141,11 +124,19 @@ export async function requestPhoneOtp(phone: string, role: AccountRole): Promise
         twilioErr?.code === 21608 || twilioErr?.code === 20003 || twilioErr?.status === 403;
       const isDevOrPreview = process.env.NODE_ENV !== "production";
 
-      // In non-production only, fall back to local development OTP when Twilio delivery fails
-      // (e.g. trial-account recipient limits) so local testing is not blocked.
+      // Fall back to Messages API if an owned sender is configured
+      const templateFallback = await sendSms({
+        to: normalised,
+        templateKey: "auth_phone_otp",
+        variables: { otp_code: code, user_name: "there" },
+      });
+      if (templateFallback.ok && templateFallback.provider === "twilio") {
+        return { ok: true };
+      }
+
       if (isDevOrPreview) {
         console.warn(
-          `[phone-otp] Twilio delivery was restricted for ${normalised} (${twilioErr?.message ?? "Error"}). Falling back to local OTP code.`,
+          `[phone-otp] Twilio Verify failed for ${normalised} (${twilioErr?.message ?? "Error"}). Local dev fallback code: ${code}`,
         );
         return { ok: true };
       }
@@ -158,6 +149,29 @@ export async function requestPhoneOtp(phone: string, role: AccountRole): Promise
           : "Unable to send the verification code. Please try again.",
       };
     }
+  }
+
+  // 2. Otherwise use the Klick-Pro SMS Template Engine (Fast2SMS or simulated dev delivery)
+  const templateResult = await sendSms({
+    to: normalised,
+    templateKey: "auth_phone_otp",
+    otpCode: code,
+    variables: {
+      otp_code: code,
+      user_name: "there",
+    },
+  });
+
+  if (process.env.NODE_ENV !== "production" && templateResult.provider === "simulated") {
+    console.log(`[phone-otp] local code for ${normalised} (${role}): ${code}`);
+  }
+
+  if ((providerName() === "fast2sms" || providerName() === "twilio") && !templateResult.ok) {
+    return {
+      ok: false,
+      status: 503,
+      error: "Unable to send the verification code. Please try again.",
+    };
   }
 
   return { ok: true };
@@ -226,8 +240,8 @@ export async function verifyPhoneOtp(
     }
   }
 
-  // 2. If Twilio Verify was used as fallback, verify against Twilio Verify service
-  if (isTwilioVerifyConfigured()) {
+  // 2. If legacy Twilio Verify mode is active, verify against Twilio Verify service
+  if (providerName() === "twilio" && isTwilioVerifyConfigured()) {
     try {
       const check = await twilioClient()
         .verify.v2.services(process.env.TWILIO_VERIFY_SERVICE_SID!)

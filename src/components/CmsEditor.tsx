@@ -625,8 +625,8 @@ export default function CmsEditor({
         {/* Action Controls */}
         <div className="flex flex-wrap items-center gap-2.5">
           {/* Page Picker (ZERO .html) */}
-          <div className="flex items-center gap-2">
-            <label className="text-xs font-bold uppercase tracking-wider text-slate-500">
+          <div className="flex w-full sm:w-auto items-center gap-2 min-w-0">
+            <label className="text-xs font-bold uppercase tracking-wider text-slate-500 shrink-0">
               Page:
             </label>
             <select
@@ -644,7 +644,7 @@ export default function CmsEditor({
                 setDraftsBySlug(nextDrafts);
                 setSelectedSlug(nextSlug);
               }}
-              className="h-10 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-bold text-slate-800 shadow-2xs outline-none focus:border-blue-500 focus:bg-white focus:ring-2 focus:ring-blue-100 transition"
+              className="h-10 w-full sm:w-auto max-w-full min-w-0 rounded-xl border border-slate-200 bg-slate-50 px-3 text-xs font-bold text-slate-800 shadow-2xs outline-none focus:border-blue-500 focus:bg-white focus:ring-2 focus:ring-blue-100 transition"
             >
               {pagesList.map((p) => {
                 const isEdited =
@@ -883,7 +883,7 @@ export default function CmsEditor({
             }`}
           >
             {/* Visual Canvas Notice Bar */}
-            <div className="flex items-center justify-between border-b border-slate-200 bg-slate-100/90 px-4 py-2 text-[11px] font-bold text-slate-600">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-100/90 px-4 py-2 text-[11px] font-bold text-slate-600">
               <span>CANVAS &middot; {activePage?.title || selectedSlug} (Live Website View &middot; Header/Footer Hidden)</span>
               <span className="text-blue-600 font-semibold">Editable Webpage Mode</span>
             </div>

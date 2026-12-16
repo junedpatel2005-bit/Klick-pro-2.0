@@ -10,12 +10,26 @@ import {
   emitAdminOperationsUpdate,
   emitAdminVerificationsUpdate,
 } from "@/lib/realtime";
-import { sendNotificationEmail } from "@/lib/email";
+import { sendNotificationEmail, type EmailAttachment } from "@/lib/email";
 import { sendSms, resolveSmsTemplate } from "@/lib/sms/engine";
 import { enqueueBackgroundJob } from "@/lib/background-jobs";
 import { maskDestinationString } from "@/lib/account-formatting";
 import { formatReadableLabel } from "@/lib/utils";
 import { encryptPathIds } from "@/lib/secure-link";
+import {
+  buildWalletTopupReceiptPdf,
+  buildWithdrawalReceiptPdf,
+} from "@/lib/reports/pdf/wallet-receipt-pdf";
+
+type EmailRecipient = {
+  id: number;
+  email: string;
+  emailNotificationsEnabled: boolean;
+  firstName?: string | null;
+  lastName?: string | null;
+  phone?: string | null;
+  role?: string | null;
+};
 
 type BroadcastNotification = {
   type: string;
@@ -26,6 +40,7 @@ type BroadcastNotification = {
   templateVariables?: Record<string, string | number | undefined | null>;
   transactional?: boolean;
   skipInApp?: boolean;
+  buildAttachments?: (recipient: EmailRecipient) => Promise<EmailAttachment[]>;
 };
 
 function stripCurrencyPrefix(value: string | number | undefined | null): string | number | undefined | null {
@@ -43,14 +58,7 @@ function formatIstTimestamp(date = new Date()): string {
 }
 
 async function sendEmails(
-  recipients: Array<{
-    id: number;
-    email: string;
-    emailNotificationsEnabled: boolean;
-    firstName?: string | null;
-    lastName?: string | null;
-    role?: string | null;
-  }>,
+  recipients: EmailRecipient[],
   notification: BroadcastNotification,
 ) {
   const results = await Promise.allSettled(
@@ -60,11 +68,23 @@ async function sendEmails(
           (notification.transactional || recipient.emailNotificationsEnabled) &&
           recipient.email.trim(),
       )
-      .map((recipient) => {
+      .map(async (recipient) => {
         const recipientName =
           [recipient.firstName, recipient.lastName].filter(Boolean).join(" ").trim() ||
           recipient.firstName ||
           "";
+
+        let attachments: EmailAttachment[] | undefined;
+        if (notification.buildAttachments) {
+          try {
+            attachments = await notification.buildAttachments(recipient);
+          } catch (pdfErr) {
+            logServerError("marketplace.notification.pdf.failed", pdfErr, {
+              type: notification.type,
+              userId: recipient.id,
+            });
+          }
+        }
 
         return sendNotificationEmail({
           to: recipient.email.trim(),
@@ -72,6 +92,7 @@ async function sendEmails(
           details: notification.emailDetails,
           audience: (recipient.role as "CLIENT" | "PROFESSIONAL" | "ADMIN" | "SYSTEM") || undefined,
           recipientName: recipientName || undefined,
+          attachments,
           templateVariables: {
             ...notification.templateVariables,
             user_name: recipientName || "there",
@@ -172,6 +193,16 @@ async function sendSmsNotifications(
       logServerError("marketplace.notification.sms.failed", result.reason, {
         type: notification.type,
       });
+    } else if (!result.value.ok) {
+      const errMsg = "error" in result.value ? result.value.error : undefined;
+      logServerError(
+        "marketplace.notification.sms.rejected",
+        new Error(errMsg || "SMS dispatch failed"),
+        {
+          type: notification.type,
+          provider: result.value.provider ?? "unknown",
+        },
+      );
     }
   });
 }
@@ -588,7 +619,13 @@ export async function notifyUsers(userIds: number[], notification: BroadcastNoti
 
     enqueueBackgroundJob(
       "notification.email.direct",
-      () => sendEmails(recipients, { ...storedNotification, emailDetails, templateVariables }),
+      () =>
+        sendEmails(recipients, {
+          ...storedNotification,
+          emailDetails,
+          templateVariables,
+          buildAttachments: notification.buildAttachments,
+        }),
       { type: notification.type },
     );
     enqueueBackgroundJob(
@@ -944,10 +981,34 @@ export async function notifyWalletTopupReceipt(input: {
 
   await notifyUsers([input.userId], {
     type: "WALLET_TOPUP_RECEIPT",
+    skipInApp: true,
     title: `Payment Receipt ${receiptNo} · ${formattedAmount} added to wallet`,
     description: `Your wallet top-up of ${formattedAmount} succeeded. Updated wallet balance: ${updatedBalance}.`,
     href: "/earnings",
     transactional: true,
+    buildAttachments: async (recipient) => {
+      const fullName =
+        [recipient.firstName, recipient.lastName].filter(Boolean).join(" ").trim() ||
+        "Klick-Pro User";
+      const pdf = await buildWalletTopupReceiptPdf({
+        receiptNo,
+        amount: input.amount,
+        updatedBalanceLabel: updatedBalance,
+        transactionRef,
+        user: {
+          name: fullName,
+          email: recipient.email,
+          phone: recipient.phone,
+        },
+      });
+      return [
+        {
+          filename: `${receiptNo}.pdf`,
+          content: pdf,
+          contentType: "application/pdf",
+        },
+      ];
+    },
     templateVariables: {
       receipt_no: receiptNo,
       amount: formattedAmount,
@@ -1012,6 +1073,39 @@ export async function notifyWithdrawalReceipt(input: {
   const availableBalance = wallet ? Math.max(0, wallet.balance - wallet.pendingBalance) : 0;
   const updatedBalance = `₹${availableBalance.toLocaleString("en-IN")}`;
 
+  const buildWithdrawalPdfAttachment =
+    (
+      status: "REQUESTED" | "COMPLETED" | "FAILED",
+      utr?: string | null,
+      failureReason?: string | null,
+    ) =>
+    async (recipient: EmailRecipient): Promise<EmailAttachment[]> => {
+      const fullName =
+        [recipient.firstName, recipient.lastName].filter(Boolean).join(" ").trim() ||
+        "Klick-Pro User";
+      const pdf = await buildWithdrawalReceiptPdf({
+        receiptNo,
+        status,
+        amount: input.amount,
+        destination: input.destination,
+        updatedBalanceLabel: updatedBalance,
+        utr,
+        failureReason,
+        user: {
+          name: fullName,
+          email: recipient.email,
+          phone: recipient.phone,
+        },
+      });
+      return [
+        {
+          filename: `${receiptNo}.pdf`,
+          content: pdf,
+          contentType: "application/pdf",
+        },
+      ];
+    };
+
   if (input.status === "REQUESTED") {
     await notifyUsers([input.userId], {
       type: "WITHDRAWAL_REQUESTED",
@@ -1019,6 +1113,7 @@ export async function notifyWithdrawalReceipt(input: {
       description: `Your withdrawal request of ${formattedAmount} to ${input.destination} was submitted for approval.`,
       href: "/earnings",
       transactional: true,
+      buildAttachments: buildWithdrawalPdfAttachment("REQUESTED"),
       templateVariables: {
         receipt_no: receiptNo,
         amount: formattedAmount,
@@ -1046,6 +1141,7 @@ export async function notifyWithdrawalReceipt(input: {
       description: `Your withdrawal of ${formattedAmount} has been transferred to ${input.destination}. UTR: ${utr}.`,
       href: "/earnings",
       transactional: true,
+      buildAttachments: buildWithdrawalPdfAttachment("COMPLETED", utr),
       templateVariables: {
         receipt_no: receiptNo,
         amount: formattedAmount,
@@ -1073,6 +1169,7 @@ export async function notifyWithdrawalReceipt(input: {
     description: `Your withdrawal of ${formattedAmount} failed (${failureReason}). Funds have been restored to your wallet.`,
     href: "/earnings",
     transactional: true,
+    buildAttachments: buildWithdrawalPdfAttachment("FAILED", null, failureReason),
     templateVariables: {
       receipt_no: receiptNo,
       amount: formattedAmount,

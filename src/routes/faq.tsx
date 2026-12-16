@@ -179,7 +179,7 @@ export default function FAQ({
         </div>
 
         {totalResults === 0 ? (
-          <div className="mt-12 rounded-2xl border border-slate-200 bg-white p-10 text-center shadow-sm">
+          <div className="mt-12 rounded-2xl border border-slate-200 bg-white p-6 sm:p-10 text-center shadow-sm">
             <HelpCircle className="mx-auto h-10 w-10 text-slate-300" />
             <p className="mt-4 text-base font-semibold text-slate-800">No matching questions found</p>
             <p className="mt-2 text-sm text-slate-500">

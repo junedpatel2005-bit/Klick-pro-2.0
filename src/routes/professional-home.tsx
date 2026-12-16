@@ -685,7 +685,7 @@ export default function ProfessionalHome({
                     </div>
 
                     {/* 3 Confidence Metrics */}
-                    <div className="mt-6 grid w-full grid-cols-3 gap-2 border-t border-slate-100 pt-5 text-left">
+                    <div className="mt-6 grid w-full grid-cols-1 gap-2 border-t border-slate-100 pt-5 text-left min-[400px]:grid-cols-3">
                       {(
                         content.heroShowcase?.metrics ||
                         defaultProfessionalHomeContent.heroShowcase!.metrics

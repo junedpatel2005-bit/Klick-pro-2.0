@@ -380,7 +380,7 @@ export default function ProfessionalReviews() {
             Marketplace Trust Score
           </span>
           <div className="mt-3 flex items-baseline gap-2">
-            <span className="font-display text-5xl font-extrabold text-foreground">
+            <span className="font-display text-4xl sm:text-5xl font-extrabold text-foreground">
               {stats.averageRating > 0 ? stats.averageRating.toFixed(1) : "—"}
             </span>
             <span className="text-lg font-semibold text-muted-foreground">/ 5.0</span>

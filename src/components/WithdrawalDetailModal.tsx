@@ -16,6 +16,7 @@ import {
   CheckCircle2,
   Clock,
   Copy,
+  Download,
   Landmark,
   Loader2,
   ShieldCheck,
@@ -475,12 +476,22 @@ export function WithdrawalDetailModal({
             )}
           </div>
 
-          <div className="pt-2">
+          <div className="pt-2 flex flex-col sm:flex-row gap-2">
+            <Button asChild className="flex-1 text-xs font-semibold">
+              <a
+                href={`/api/v1/wallet/receipts/withdrawal/${withdrawal.id}`}
+                target="_blank"
+                rel="noreferrer"
+              >
+                <Download className="mr-1.5 h-3.5 w-3.5" />
+                Download Receipt (PDF)
+              </a>
+            </Button>
             <Button
               type="button"
               variant="outline"
               onClick={() => onOpenChange(false)}
-              className="w-full text-xs font-semibold"
+              className="flex-1 text-xs font-semibold"
             >
               Close Details
             </Button>

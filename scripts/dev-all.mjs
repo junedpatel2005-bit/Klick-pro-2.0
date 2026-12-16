@@ -6,9 +6,8 @@ console.log("  Backend  -> http://localhost:5000 (API & Server Dashboard)");
 console.log("  Frontend -> http://localhost:3000 (User Website UI)");
 console.log("=======================================================\n");
 
-const backend = spawn("node", ["backend/server.mjs"], {
+const backend = spawn(process.execPath, ["backend/server.mjs"], {
   stdio: ["inherit", "pipe", "pipe"],
-  shell: true,
   env: { ...process.env, PORT: "5000", IS_BACKEND: "true" },
 });
 
@@ -19,9 +18,8 @@ backend.stderr.on("data", (data) => {
   process.stderr.write(`\x1b[31m[Backend:5000 ERROR]\x1b[0m ${data}`);
 });
 
-const frontend = spawn("node", ["frontend/server.mjs"], {
+const frontend = spawn(process.execPath, ["frontend/server.mjs"], {
   stdio: ["inherit", "pipe", "pipe"],
-  shell: true,
   env: { ...process.env, PORT: "3000", IS_FRONTEND: "true" },
 });
 
@@ -34,8 +32,8 @@ frontend.stderr.on("data", (data) => {
 
 function shutdown() {
   console.log("\nShutting down both Frontend & Backend...");
-  backend.kill();
-  frontend.kill();
+  if (!backend.killed) backend.kill("SIGTERM");
+  if (!frontend.killed) frontend.kill("SIGTERM");
   process.exit(0);
 }
 

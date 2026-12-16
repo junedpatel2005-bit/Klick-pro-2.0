@@ -2455,6 +2455,16 @@ function TopUpDetails({ detail }: { detail: WalletTransaction }) {
           value={detail.status === "COMPLETED" ? "Balance credited" : "No money added"}
         />
       </div>
+      {detail.status === "COMPLETED" && detail.id > 0 ? (
+        <a
+          href={`/api/v1/wallet/receipts/topup/${detail.id}`}
+          target="_blank"
+          rel="noreferrer"
+          className="flex h-11 w-full items-center justify-center rounded-xl bg-primary text-sm font-semibold text-primary-foreground hover:bg-primary/90"
+        >
+          Download receipt (PDF)
+        </a>
+      ) : null}
     </div>
   );
 }

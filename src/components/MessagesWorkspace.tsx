@@ -523,7 +523,7 @@ function MessagesWorkspaceInner({ admin = false }: { admin?: boolean }) {
               />
             </label>
           </div>
-          <div className="max-h-[520px] overflow-y-auto p-2">
+          <div className="max-h-[260px] lg:max-h-[520px] overflow-y-auto p-2">
             {loading ? (
               <p className="p-4 text-sm text-muted-foreground">Loading contacts…</p>
             ) : visibleContacts.length ? (

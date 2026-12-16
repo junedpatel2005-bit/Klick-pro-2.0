@@ -935,7 +935,7 @@ export function ProjectDisputeCenter({
             </div>
 
             {/* Stepper */}
-            <div className="mt-5 grid grid-cols-4 gap-2 text-center text-xs border-t border-indigo-200/60 pt-4">
+            <div className="mt-5 grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-2 text-center text-xs border-t border-indigo-200/60 pt-4">
               <div className="space-y-1">
                 <div className="mx-auto flex h-6 w-6 items-center justify-center rounded-full bg-emerald-500 text-white text-[11px] font-bold">
                   ✓

@@ -5974,6 +5974,60 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Error"
+  /api/wallet/receipts/{kind}/{id}:
+    get:
+      tags:
+        - Wallet
+      summary: Download PDF receipt for a completed wallet top-up or withdrawal
+      operationId: downloadWalletReceiptPdf
+      security:
+        - cookieAuth: []
+      description: Source app/api/wallet/receipts/[kind]/[id]/route.ts
+      parameters:
+        - name: kind
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [topup, withdrawal]
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        "200":
+          description: Wallet top-up or withdrawal receipt PDF
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        "400":
+          description: Invalid receipt ID or type
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "401":
+          description: Sign-in required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "403":
+          description: Access denied
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "404":
+          description: Wallet receipt not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
   /api/wallet/deposit/fail:
     post:
       tags:

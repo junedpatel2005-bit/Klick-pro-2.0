@@ -882,7 +882,7 @@ function CTA({
 
   return (
     <section className="mx-auto max-w-7xl px-4 py-20 sm:px-6 lg:px-8">
-      <div className="rounded-3xl bg-primary p-10 text-white md:p-14">
+      <div className="rounded-3xl bg-primary p-6 sm:p-10 text-white md:p-14">
         <h3 className="font-display text-3xl font-bold">
           <span
             contentEditable={cmsMode}

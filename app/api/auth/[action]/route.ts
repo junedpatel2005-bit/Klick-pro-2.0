@@ -17,6 +17,7 @@ import {
   phoneProofCookieOptions,
 } from "@/lib/dev-phone-otp";
 import { requestPhoneOtp, verifyPhoneOtp } from "@/lib/phone-otp-provider";
+import { phoneLookupCandidates } from "@/lib/sms/sender";
 import { clearRateLimit, getClientIp, buildRateLimitKey, rateLimit } from "@/lib/rate-limit";
 import {
   ACCOUNT_LOCKED_MESSAGE,
@@ -767,8 +768,12 @@ export async function POST(
         sessionUserId = null;
       }
     }
+    const phoneCandidates = phoneLookupCandidates(parsed.data.phone);
     const existingUser = await db.user.findFirst({
-      where: { phone: parsed.data.phone, ...(sessionUserId ? { id: { not: sessionUserId } } : {}) },
+      where: {
+        phone: { in: phoneCandidates },
+        ...(sessionUserId ? { id: { not: sessionUserId } } : {}),
+      },
     });
     if (existingUser)
       return NextResponse.json(
@@ -820,7 +825,10 @@ export async function POST(
     const verifiedRole = role;
     if (session) {
       const duplicate = await db.user.findFirst({
-        where: { phone: parsed.data.phone.trim(), id: { not: session.userId } },
+        where: {
+          phone: { in: phoneLookupCandidates(parsed.data.phone) },
+          id: { not: session.userId },
+        },
         select: { id: true },
       });
       if (duplicate) return safe("This phone number is already registered.", 409);
@@ -1099,16 +1107,16 @@ export async function POST(
       .safeParse(body);
     if (!parsed.success) return safe("Enter a valid phone number.");
     const user = await db.user.findFirst({
-      where: { phone: parsed.data.phone.trim() },
-      select: { role: true, isActive: true },
+      where: { phone: { in: phoneLookupCandidates(parsed.data.phone) } },
+      select: { role: true, isActive: true, phone: true },
     });
     if (!user || (user.role !== "CLIENT" && user.role !== "PROFESSIONAL")) {
-      return NextResponse.json({ success: true });
+      return safe("No account is registered with this phone number. Please sign up first.", 404);
     }
     if (!user.isActive) {
       return safe(DISABLED_ACCOUNT_MESSAGE, 403);
     }
-    const result = await requestPhoneOtp(parsed.data.phone, user.role);
+    const result = await requestPhoneOtp(user.phone ?? parsed.data.phone, user.role);
     if (!result.ok) return safe(result.error, result.status);
     return NextResponse.json({
       success: true,
@@ -1124,11 +1132,11 @@ export async function POST(
       .safeParse(body);
     if (!parsed.success) return safe("Enter a valid phone number and code.", 401);
     const user = await db.user.findFirst({
-      where: { phone: parsed.data.phone.trim() },
+      where: { phone: { in: phoneLookupCandidates(parsed.data.phone) } },
     });
     if (!user || (user.role !== "CLIENT" && user.role !== "PROFESSIONAL"))
-      return safe("Invalid phone number or verification code.", 401);
-    const result = await verifyPhoneOtp(parsed.data.phone, parsed.data.code, user.role);
+      return safe("No account is registered with this phone number. Please sign up first.", 404);
+    const result = await verifyPhoneOtp(user.phone ?? parsed.data.phone, parsed.data.code, user.role);
     if (!result.ok) return safe(result.error, result.status);
     if (!user.isActive) return safe(DISABLED_ACCOUNT_MESSAGE, 403);
     const skipSetupCookie = request.cookies.get("klick_skip_setup")?.value === "1";
@@ -1165,7 +1173,7 @@ export async function POST(
       .safeParse(body);
     if (!parsed.success) return safe("Enter a valid phone number and password.", 401);
     const user = await db.user.findFirst({
-      where: { phone: parsed.data.phone.trim() },
+      where: { phone: { in: phoneLookupCandidates(parsed.data.phone) } },
     });
     if (user && isAccountLocked(user)) {
       return safe(ACCOUNT_LOCKED_MESSAGE, 429);
@@ -1409,13 +1417,13 @@ export async function POST(
       return safe("Too many reset requests. Please try again later.", 429);
     }
     const user = await db.user.findFirst({
-      where: { email: { equals: email, mode: "insensitive" }, isActive: true },
+      where: { email: { equals: email, mode: "insensitive" } },
     });
     if (!user) {
-      return NextResponse.json({
-        success: true,
-        message: "If an account exists with that email, a reset link has been sent.",
-      });
+      return safe("This email is not registered. Please check your email or sign up first.", 404);
+    }
+    if (!user.isActive) {
+      return safe(DISABLED_ACCOUNT_MESSAGE, 403);
     }
     const raw = randomBytes(32).toString("hex");
     await db.$transaction([
@@ -1459,7 +1467,7 @@ export async function POST(
     );
     return NextResponse.json({
       success: true,
-      message: "If an account exists with that email, a reset link has been sent.",
+      message: "Password reset link sent to your registered email.",
     });
   }
   if (action === "forgot-password-phone") {
@@ -1468,18 +1476,23 @@ export async function POST(
     const phone = parsed.data.phone.trim();
     if (!rateLimit(`forgot-password-phone:${clientKey(request)}:${phone}`, 3, 10 * 60_000))
       return safe("Too many code requests. Please try again later.", 429);
-    const user = await db.user.findFirst({ where: { phone, isActive: true } });
+    const user = await db.user.findFirst({
+      where: { phone: { in: phoneLookupCandidates(phone) } },
+    });
     if (!user || (user.role !== "CLIENT" && user.role !== "PROFESSIONAL")) {
-      return NextResponse.json({
-        success: true,
-        message: "If an account exists with that phone number, a verification code has been sent.",
-      });
+      return safe(
+        "This phone number is not registered. Please check your number or sign up first.",
+        404,
+      );
     }
-    const result = await requestPhoneOtp(phone, user.role);
+    if (!user.isActive) {
+      return safe(DISABLED_ACCOUNT_MESSAGE, 403);
+    }
+    const result = await requestPhoneOtp(user.phone ?? phone, user.role);
     if (!result.ok) return safe(result.error, result.status);
     return NextResponse.json({
       success: true,
-      message: "If an account exists with that phone number, a verification code has been sent.",
+      message: "Verification code sent to your registered phone number.",
     });
   }
   if (action === "verify-forgot-password-phone") {
@@ -1490,10 +1503,12 @@ export async function POST(
     const phone = parsed.data.phone.trim();
     if (!rateLimit(`verify-forgot-password-phone:${clientKey(request)}:${phone}`, 100, 10 * 60_000))
       return safe("Too many verification attempts. Please try again later.", 429);
-    const user = await db.user.findFirst({ where: { phone, isActive: true } });
+    const user = await db.user.findFirst({
+      where: { phone: { in: phoneLookupCandidates(phone) }, isActive: true },
+    });
     if (!user || (user.role !== "CLIENT" && user.role !== "PROFESSIONAL"))
       return safe("That verification code is invalid or has expired.");
-    const result = await verifyPhoneOtp(phone, parsed.data.code, user.role);
+    const result = await verifyPhoneOtp(user.phone ?? phone, parsed.data.code, user.role);
     if (!result.ok) return safe(result.error, result.status);
     const raw = randomBytes(32).toString("hex");
     await db.apiToken.create({
