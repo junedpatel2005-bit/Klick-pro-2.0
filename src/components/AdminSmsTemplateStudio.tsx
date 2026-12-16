@@ -700,7 +700,7 @@ export function AdminSmsTemplateStudio({ templateKey }: Props) {
                 className="text-sm"
               />
               <p className="mt-1 text-[11px] text-slate-400">
-                Dispatches via Fast2SMS when configured, or logs safely in simulated mode.
+                In development mode, test SMS dispatches are safely simulated and logged.
               </p>
             </div>
 

@@ -151,22 +151,21 @@ export async function requestPhoneOtp(phone: string, role: AccountRole): Promise
     }
   }
 
-  // 2. Otherwise use the Klick-Pro SMS Template Engine (Fast2SMS or simulated dev delivery)
+  // 2. Otherwise use the Klick-Pro SMS Template Engine / simulated dev delivery
   const templateResult = await sendSms({
     to: normalised,
     templateKey: "auth_phone_otp",
-    otpCode: code,
     variables: {
       otp_code: code,
       user_name: "there",
     },
   });
 
-  if (process.env.NODE_ENV !== "production" && templateResult.provider === "simulated") {
+  if (process.env.NODE_ENV !== "production" && templateResult.provider !== "twilio") {
     console.log(`[phone-otp] local code for ${normalised} (${role}): ${code}`);
   }
 
-  if ((providerName() === "fast2sms" || providerName() === "twilio") && !templateResult.ok) {
+  if (providerName() === "twilio" && !templateResult.ok) {
     return {
       ok: false,
       status: 503,

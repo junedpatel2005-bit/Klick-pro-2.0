@@ -159,7 +159,7 @@ export function AdminSmsTemplateCatalog() {
                 className="border-emerald-200 bg-emerald-50 text-emerald-700"
               >
                 <CheckCircle2 className="mr-1 h-3.5 w-3.5" />
-                DLT &amp; Fast2SMS Ready
+                DLT &amp; Twilio Ready
               </Badge>
               <Badge variant="outline" className="border-indigo-200 bg-indigo-50 text-indigo-700">
                 <Sparkles className="mr-1 h-3.5 w-3.5" />
