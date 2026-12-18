@@ -260,6 +260,11 @@ export function AdminRealtime() {
       window.dispatchEvent(new CustomEvent("servio:admin-overview-update"));
     };
 
+    const onJobPosted = (payload?: unknown) => {
+      window.dispatchEvent(new CustomEvent("servio:job-posted", { detail: payload }));
+      window.dispatchEvent(new CustomEvent("servio:admin-overview-update", { detail: payload }));
+    };
+
     socket.on("admin:notification", onAdminNotification);
     socket.on("admin:verifications-update", onVerificationsUpdate);
     socket.on("admin:operations-update", onOperationsUpdate);
@@ -267,6 +272,7 @@ export function AdminRealtime() {
     socket.on("admin:overview-update", onOverviewUpdate);
     socket.on("message:new", onMessage);
     socket.on("project:updated", onProjectUpdate);
+    socket.on("job:posted", onJobPosted);
 
     return () => {
       socket.off("admin:notification", onAdminNotification);
@@ -276,6 +282,7 @@ export function AdminRealtime() {
       socket.off("admin:overview-update", onOverviewUpdate);
       socket.off("message:new", onMessage);
       socket.off("project:updated", onProjectUpdate);
+      socket.off("job:posted", onJobPosted);
       socket.disconnect();
     };
   }, [pathname, showNotification]);

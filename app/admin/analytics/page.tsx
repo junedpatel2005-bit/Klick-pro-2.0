@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Activity,
   AlertCircle,
@@ -13,6 +13,7 @@ import {
   Globe,
   IndianRupee,
   MousePointerClick,
+  Radio,
   RefreshCw,
   Send,
   TrendingUp,
@@ -21,6 +22,7 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { useRealtimeRefresh } from "@/lib/use-realtime-refresh";
 import type { Ga4DateRange, Ga4ReportBundle } from "@/lib/ga4-data";
 
 type AnalyticsApiResponse = {
@@ -56,41 +58,96 @@ function formatDuration(totalSeconds: number): string {
   return mins > 0 ? `${mins}m ${secs}s` : `${secs}s`;
 }
 
+const AUTO_SYNC_INTERVAL_MS = 30_000;
+
 export default function AdminAnalyticsPage() {
   const [range, setRange] = useState<Ga4DateRange>("30d");
   const [data, setData] = useState<AnalyticsApiResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [autoSync, setAutoSync] = useState(true);
+  const [lastUpdatedAt, setLastUpdatedAt] = useState<Date | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const inFlightRef = useRef(false);
 
-  const loadAnalytics = useCallback(async (selectedRange: Ga4DateRange, isManualRefresh = false) => {
-    try {
-      if (isManualRefresh) setRefreshing(true);
-      else setLoading(true);
-      setError(null);
+  const loadAnalytics = useCallback(
+    async (selectedRange: Ga4DateRange, mode: "initial" | "manual" | "silent" = "initial") => {
+      if (mode === "silent" && inFlightRef.current) return;
+      inFlightRef.current = true;
 
-      const res = await fetch(`/api/v1/admin/analytics?range=${selectedRange}`, {
-        cache: "no-store",
-      });
-      const json = (await res.json().catch(() => null)) as
-        | (AnalyticsApiResponse & { error?: string })
-        | null;
+      try {
+        if (mode === "manual") setRefreshing(true);
+        else if (mode === "initial") setLoading(true);
+        if (mode !== "silent") setError(null);
 
-      if (!res.ok || !json?.ok) {
-        throw new Error(json?.error || "Unable to load website analytics.");
+        const res = await fetch(`/api/v1/admin/analytics?range=${selectedRange}`, {
+          cache: "no-store",
+        });
+        const json = (await res.json().catch(() => null)) as
+          | (AnalyticsApiResponse & { error?: string })
+          | null;
+
+        if (!res.ok || !json?.ok) {
+          throw new Error(json?.error || "Unable to load website analytics.");
+        }
+        setData(json);
+        setLastUpdatedAt(new Date());
+        setError(null);
+      } catch (err) {
+        if (mode !== "silent") {
+          setError(err instanceof Error ? err.message : "Failed to load analytics.");
+        }
+      } finally {
+        inFlightRef.current = false;
+        setLoading(false);
+        setRefreshing(false);
       }
-      setData(json);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load analytics.");
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, []);
+    },
+    [],
+  );
 
   useEffect(() => {
-    void loadAnalytics(range);
+    void loadAnalytics(range, "initial");
   }, [range, loadAnalytics]);
+
+  // Instant Socket.IO refresh via AdminRealtime whenever platform signups, jobs, proposals, or payments arrive
+  useRealtimeRefresh(
+    [
+      "servio:admin-overview-update",
+      "servio:admin-operations-update",
+      "servio:admin-users-update",
+      "servio:job-posted",
+      "servio:notification",
+    ],
+    () => {
+      if (autoSync) {
+        void loadAnalytics(range, "silent");
+      }
+    },
+  );
+
+  // Automatic 30s background sync for live GA4 visitor metrics + refresh on tab focus
+  useEffect(() => {
+    if (!autoSync) return;
+
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        void loadAnalytics(range, "silent");
+      }
+    }, AUTO_SYNC_INTERVAL_MS);
+
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") {
+        void loadAnalytics(range, "silent");
+      }
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
+  }, [autoSync, range, loadAnalytics]);
 
   const maxDailyViews = useMemo(() => {
     if (!data?.ga4?.dailyTrend.length) return 1;
@@ -185,6 +242,30 @@ export default function AdminAnalyticsPage() {
                   Data API Setup Pending
                 </Badge>
               )}
+
+              <button
+                type="button"
+                onClick={() => setAutoSync((prev) => !prev)}
+                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium transition-colors cursor-pointer ${
+                  autoSync
+                    ? "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+                    : "border-slate-200 bg-slate-100 text-slate-600 hover:bg-slate-200"
+                }`}
+                title="Toggle automatic Socket.IO + 30s live updates"
+              >
+                <Radio className="h-3.5 w-3.5" />
+                <span>{autoSync ? "Auto-Sync Live" : "Auto-Sync Paused"}</span>
+                {lastUpdatedAt && (
+                  <span className="text-[11px] opacity-80">
+                    •{" "}
+                    {lastUpdatedAt.toLocaleTimeString("en-IN", {
+                      hour: "2-digit",
+                      minute: "2-digit",
+                      second: "2-digit",
+                    })}
+                  </span>
+                )}
+              </button>
             </div>
           </div>
 
@@ -209,7 +290,7 @@ export default function AdminAnalyticsPage() {
             <Button
               variant="outline"
               size="sm"
-              onClick={() => void loadAnalytics(range, true)}
+              onClick={() => void loadAnalytics(range, "manual")}
               disabled={refreshing}
               className="h-9 text-xs font-semibold"
             >
