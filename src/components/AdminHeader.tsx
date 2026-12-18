@@ -14,6 +14,7 @@ const pageTitles: Record<string, string> = {
   "/admin/services": "Services Catalog",
   "/admin/finance": "Finance & Payouts",
   "/admin/reports": "Reports & Analytics",
+  "/admin/analytics": "Website Traffic & Analytics",
   "/admin/support": "Support & Knowledge Base",
   "/admin/cms": "Webpage Editor",
   "/admin/legal": "Terms & Privacy Policy",

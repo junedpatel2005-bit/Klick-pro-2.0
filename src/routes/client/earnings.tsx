@@ -50,6 +50,7 @@ import { WithdrawalDetailModal } from "@/components/WithdrawalDetailModal";
 import { PaginationControl } from "@/components/ui/pagination-control";
 import { maskDestinationString } from "@/lib/account-formatting";
 import { startRazorpayWalletTopUp } from "@/lib/razorpay-checkout";
+import { trackWalletTopUp } from "@/lib/analytics";
 import {
   lookupIfscCode,
   normalizeIfsc,
@@ -694,6 +695,7 @@ export default function ClientEarnings() {
       onSuccess: (_credited, msg) => {
         setWalletMessage(msg);
         setTopUpAmount("");
+        trackWalletTopUp(topUp);
         loadWallet();
       },
       onError: (errMsg) => setWalletMessage(errMsg),

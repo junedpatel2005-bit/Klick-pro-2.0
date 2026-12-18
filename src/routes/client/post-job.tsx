@@ -28,6 +28,7 @@ import { Input } from "@/components/ui/input";
 import type { MarketplaceCategory } from "@/lib/types/marketplace";
 import { inferLocationFromAddress, matchIndiaLocation } from "@/lib/india-locations";
 import { capitalizeFirst, capitalizeWords } from "@/lib/utils";
+import { trackJobPosted } from "@/lib/analytics";
 import {
   HOURS_PER_WORK_DAY,
   addJobMilestone,
@@ -637,6 +638,7 @@ export default function PostJob() {
           /* ignore storage error */
         }
         keepLoadingUntilNavigation = true;
+        trackJobPosted(form.category);
         router.push("/my-jobs?posted=1");
       } else setMessage("Draft saved.");
     } catch {

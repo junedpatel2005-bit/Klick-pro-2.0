@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import "../src/styles.css";
 import "react-loading-skeleton/dist/skeleton.css";
 import { Providers } from "@/components/providers";
+import { GoogleAnalytics } from "@/components/GoogleAnalytics";
 
 export const viewport: Viewport = {
   width: "device-width",
@@ -36,6 +37,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         <link rel="preconnect" href="https://maps.gstatic.com" crossOrigin="anonymous" />
       </head>
       <body className="min-h-screen max-w-full overflow-x-clip bg-background text-foreground antialiased" suppressHydrationWarning>
+        <GoogleAnalytics />
         <Providers>{children}</Providers>
       </body>
     </html>

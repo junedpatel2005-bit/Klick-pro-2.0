@@ -7149,6 +7149,34 @@ paths:
       responses:
         "200":
           description: Rule removed.
+  /api/admin/analytics:
+    get:
+      tags:
+        - Admin
+      operationId: adminGetWebsiteAnalytics
+      summary: Retrieve live Google Analytics (GA4) traffic & marketplace funnel metrics for /admin/analytics
+      x-source: app/api/admin/analytics/route.ts
+      security:
+        - cookieAuth: []
+      parameters:
+        - in: query
+          name: range
+          schema:
+            type: string
+            enum: [today, 7d, 30d, 90d]
+      responses:
+        "200":
+          description: GA4 visitor metrics, traffic sources, top pages, and PostgreSQL conversion funnel
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkTrue"
+        "401":
+          description: Admin authentication required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
   /api/admin/reports/analytics:
     get:
       tags:

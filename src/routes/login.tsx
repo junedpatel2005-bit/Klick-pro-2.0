@@ -14,6 +14,7 @@ import { isValidPhoneNumber, phoneValidationMessage } from "@/lib/phone-validati
 import { FullPageLogoLoader } from "@/components/FullPageLogoLoader";
 import { LegalDocumentDialog } from "@/components/LegalDocumentDialog";
 import { buildGoogleOAuthStartUrl, sanitizeAuthNextPath } from "@/lib/google-auth-client";
+import { trackLogin } from "@/lib/analytics";
 import type { LegalDocumentKey } from "@/lib/legal-content";
 
 export default function Login() {
@@ -169,6 +170,7 @@ export default function Login() {
       } catch {
         // Ignore storage access errors
       }
+      trackLogin("email");
       window.location.assign(getPostLoginRedirect(result?.redirect));
     } catch (caught) {
       setError(
@@ -267,6 +269,7 @@ export default function Login() {
       } catch {
         // Ignore storage access errors
       }
+      trackLogin("phone_otp");
       window.location.assign(getPostLoginRedirect(result.redirect));
     } catch {
       setError("Unable to sign in. Please check your connection and try again.");

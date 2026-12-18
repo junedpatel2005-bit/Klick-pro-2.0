@@ -73,6 +73,7 @@ const linkGroups = [
         badge: "payouts",
       },
       { href: "/admin/reports", label: "Reports & exports", icon: FileBarChart },
+      { href: "/admin/analytics", label: "Website analytics", icon: TrendingUp },
     ],
   },
   {

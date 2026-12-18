@@ -15,6 +15,7 @@ import { PasswordRequirements } from "@/components/PasswordRequirements";
 import { invalidateCurrentUser } from "@/lib/current-user";
 import { isValidEmailFormat } from "@/lib/email-validation";
 import { buildGoogleOAuthStartUrl, sanitizeAuthNextPath } from "@/lib/google-auth-client";
+import { trackSignUp } from "@/lib/analytics";
 import type { LegalDocumentKey } from "@/lib/legal-content";
 import { getFirstPasswordError } from "@/lib/password-validation";
 
@@ -240,6 +241,7 @@ function SignupContent() {
           // Ignore storage access errors
         }
         invalidateCurrentUser();
+        trackSignUp(role);
         router.push(result.redirect ?? "/verify");
       }
     } catch {

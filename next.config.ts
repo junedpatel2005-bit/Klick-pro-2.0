@@ -4,15 +4,15 @@ const isDevelopment = process.env.NODE_ENV !== "production";
 const isTls = !isDevelopment && (process.env.APP_URL?.startsWith("https://") ?? false);
 const contentSecurityPolicy = [
   "default-src 'self'",
-  `script-src 'self' 'unsafe-inline' https://checkout.razorpay.com https://maps.googleapis.com${isDevelopment ? " 'unsafe-eval'" : ""}`,
+  `script-src 'self' 'unsafe-inline' https://checkout.razorpay.com https://maps.googleapis.com https://www.googletagmanager.com${isDevelopment ? " 'unsafe-eval'" : ""}`,
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-  "img-src 'self' data: blob: https://*.googleapis.com https://*.gstatic.com https://maps.gstatic.com https://lh3.googleusercontent.com https://*.googleusercontent.com",
+  "img-src 'self' data: blob: https://*.googleapis.com https://*.gstatic.com https://maps.gstatic.com https://lh3.googleusercontent.com https://*.googleusercontent.com https://www.google-analytics.com https://www.googletagmanager.com",
   "media-src 'self' blob: data:",
   "font-src 'self' data: https://fonts.gstatic.com",
   // Sentry ingest is required for browser error reporting: without it the CSP
   // silently drops every client-side event. Narrow these wildcards to the exact
   // host from NEXT_PUBLIC_SENTRY_DSN once it is known.
-  `connect-src 'self'${isDevelopment ? " http://localhost:5000 ws://localhost:5000" : ""} https://api.razorpay.com https://maps.googleapis.com https://places.googleapis.com https://*.googleapis.com https://*.gstatic.com https://*.ingest.sentry.io https://*.ingest.us.sentry.io https://*.ingest.de.sentry.io`,
+  `connect-src 'self'${isDevelopment ? " http://localhost:5000 ws://localhost:5000" : ""} https://api.razorpay.com https://maps.googleapis.com https://places.googleapis.com https://*.googleapis.com https://*.gstatic.com https://www.google-analytics.com https://*.google-analytics.com https://*.analytics.google.com https://www.googletagmanager.com https://*.ingest.sentry.io https://*.ingest.us.sentry.io https://*.ingest.de.sentry.io`,
   "frame-src 'self' blob: https://checkout.razorpay.com https://api.razorpay.com https://www.google.com https://maps.google.com",
   "object-src 'none'",
   "base-uri 'self'",
