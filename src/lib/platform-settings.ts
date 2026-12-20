@@ -19,7 +19,7 @@ export const DEFAULT_PLATFORM_SETTINGS: Record<
     category: "FINANCE",
   },
   commission_rate: {
-    value: "10",
+    value: "20",
     description:
       "Professional-side fee percentage on milestone payouts when commission is turned ON.",
     category: "FINANCE",
@@ -95,7 +95,7 @@ export async function getPlatformCommissionRate(): Promise<number> {
   try {
     const enabled = await isCommissionEnabled();
     if (!enabled) return 0;
-    const raw = await getPlatformSetting("commission_rate", "10");
+    const raw = await getPlatformSetting("commission_rate", "20");
     const parsed = parseFloat(raw);
     if (isNaN(parsed) || parsed < 0) return 0;
     return parsed > 1 ? parsed / 100 : parsed;

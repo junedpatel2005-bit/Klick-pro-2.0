@@ -117,10 +117,7 @@ export async function GET(
   const canViewContractDetails = isOwner || isAdmin || isAssignedPro;
 
   if (!canViewContractDetails && !hasSubmittedProposal) {
-    return NextResponse.json(
-      { error: "Access denied to export this job record." },
-      { status: 403 },
-    );
+    return NextResponse.json({ error: "Job record not found." }, { status: 404 });
   }
 
   const viewerRole = session.role as "CLIENT" | "PROFESSIONAL" | "ADMIN";

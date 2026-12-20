@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import { sessionCookie, verifySession } from "@/lib/auth";
 import { readPageTexts } from "@/lib/cms-page-texts";
@@ -5,6 +6,10 @@ import { getCompleteCategoryHierarchy } from "@/lib/queries/categories-hierarchy
 import { ServicesCatalog } from "@/components/ServicesCatalog";
 
 export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = {
+  title: "Services",
+};
 
 export { ServicesCatalog };
 

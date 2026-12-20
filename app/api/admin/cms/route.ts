@@ -56,7 +56,8 @@ function normalizeCmsPayloadBody(body: Record<string, unknown>): CmsPageData | n
   if (
     ("slug" in body && "hero" in body && "boxes" in body) ||
     ("slug" in body && "homeContent" in body) ||
-    ("slug" in body && "pageTexts" in body)
+    ("slug" in body && "pageTexts" in body) ||
+    ("slug" in body && "hero" in body)
   ) {
     const pageData = { ...(body as unknown as CmsPageData) };
     if (!pageData.boxes) pageData.boxes = [];
@@ -64,6 +65,20 @@ function normalizeCmsPayloadBody(body: Record<string, unknown>): CmsPageData | n
       pageData.hero = { eyebrow: "", title: "", description: "" };
     }
     return pageData;
+  }
+
+  if ("hero" in body && ("cards" in body || "sectionOrder" in body)) {
+    const hero = body.hero as Record<string, string>;
+    return {
+      slug: typeof body.slug === "string" ? body.slug : "about",
+      title: typeof body.title === "string" ? body.title : "About Us",
+      hero: {
+        eyebrow: hero?.eyebrow || hero?.label || "",
+        title: hero?.title || "",
+        description: hero?.description || "",
+      },
+      boxes: Array.isArray(body.cards) ? (body.cards as CmsPageData["boxes"]) : [],
+    };
   }
 
   if ("page" in body && "content" in body) {
@@ -112,8 +127,10 @@ export async function PUT(request: Request) {
     }
 
     await saveCmsPage(pageData, admin.userId);
-    revalidateCmsPaths(normalizeSlug(pageData.slug));
-    return NextResponse.json({ success: true, page: pageData.slug });
+    const slug = normalizeSlug(pageData.slug);
+    revalidateCmsPaths(slug);
+    const saved = await getCmsPage(slug).catch(() => null);
+    return NextResponse.json({ success: true, page: pageData.slug, data: saved });
   } catch (err) {
     console.error("Failed to save CMS content:", err);
     return NextResponse.json({ error: "Unable to save CMS content." }, { status: 500 });

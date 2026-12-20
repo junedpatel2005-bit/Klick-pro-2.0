@@ -42,11 +42,13 @@ export function SiteHeader({
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const [user, setUser] = useState<{ role: string } | null>(null);
+  const [authResolved, setAuthResolved] = useState(false);
 
   useEffect(() => {
     void fetchCurrentUser()
       .then((data) => setUser(data.user ? { role: data.user.role ?? "" } : null))
-      .catch(() => setUser(null));
+      .catch(() => setUser(null))
+      .finally(() => setAuthResolved(true));
   }, []);
 
   // Close mobile menu on Escape key press
@@ -123,7 +125,11 @@ export function SiteHeader({
 
         {/* Desktop Actions */}
         <div className="hidden shrink-0 items-center gap-2 lg:flex">
-          {user ? (
+          {!authResolved ? (
+            <div className="flex items-center gap-2" aria-hidden="true">
+              <div className="h-9 w-24 animate-pulse rounded-xl bg-muted/70" />
+            </div>
+          ) : user ? (
             <div className="flex items-center gap-2">
               <div className="hidden sm:block">
                 <ClientAccountMenu />
@@ -205,7 +211,9 @@ export function SiteHeader({
 
             {/* Auth Actions */}
             <div className="pt-2 border-t border-border flex flex-col gap-2">
-              {user ? (
+              {!authResolved ? (
+                <div className="h-10 w-full animate-pulse rounded-xl bg-muted/70" aria-hidden="true" />
+              ) : user ? (
                 <>
                   <Button asChild size="default" className="w-full">
                     <Link href={dashboardHref} prefetch={false} onClick={() => setOpen(false)}>

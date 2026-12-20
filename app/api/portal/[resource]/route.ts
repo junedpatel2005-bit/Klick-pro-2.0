@@ -461,8 +461,42 @@ export async function GET(
 
       const commissionOn = await isCommissionEnabled();
 
+      // Track milestone IDs that already have a terminal payout/release transaction so
+      // legacy duplicate WALLET_MILESTONE_PENDING_APPROVAL rows are suppressed.
+      const terminalMilestoneIds = new Set(
+        transactions
+          .filter(
+            (t) =>
+              t.milestoneId !== null &&
+              (t.type === "DISPUTE_PAYOUT" ||
+                t.type === "WALLET_MILESTONE_RELEASED" ||
+                t.type === "WALLET_MILESTONE_COMPLETED"),
+          )
+          .map((t) => t.milestoneId as number),
+      );
+
+      const disputePayoutMilestoneIds = new Set(
+        transactions
+          .filter((t) => t.milestoneId !== null && t.type === "DISPUTE_PAYOUT")
+          .map((t) => t.milestoneId as number),
+      );
+
       for (const tx of transactions) {
         if (tx.type === "PLATFORM_COMMISSION") continue;
+        if (
+          tx.type === "WALLET_MILESTONE_PENDING_APPROVAL" &&
+          tx.milestoneId !== null &&
+          terminalMilestoneIds.has(tx.milestoneId)
+        ) {
+          continue;
+        }
+        if (
+          tx.type === "WALLET_MILESTONE_RELEASED" &&
+          tx.milestoneId !== null &&
+          disputePayoutMilestoneIds.has(tx.milestoneId)
+        ) {
+          continue;
+        }
 
         const payment = tx.milestoneId ? paymentByMilestone.get(tx.milestoneId) : null;
         const tracking = trackingMap.get(tx.trackingId);
@@ -474,9 +508,11 @@ export async function GET(
         const actualFee = session.role === "PROFESSIONAL" ? (payment?.commissionAmount ?? 0) : 0;
         const feeAmount = session.role === "PROFESSIONAL" && commissionOn ? actualFee : 0;
         const netAmount =
-          session.role === "PROFESSIONAL" && payment
-            ? (payment.professionalPayoutAmount ?? Math.max(0, baseAmount - actualFee))
-            : tx.amount;
+          tx.type === "DISPUTE_PAYOUT"
+            ? tx.amount
+            : session.role === "PROFESSIONAL" && payment
+              ? (payment.professionalPayoutAmount ?? Math.max(0, baseAmount - actualFee))
+              : tx.amount;
 
         resultTransactions.push({
           ...tx,

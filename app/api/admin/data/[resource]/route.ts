@@ -464,7 +464,10 @@ export async function GET(
           ? Math.round((completedMilestones / totalMilestones) * 100)
           : project.progress || 0;
 
-      const progress = project.progress > 0 ? project.progress : milestonePercentage;
+      const progress =
+        totalMilestones > 0
+          ? Math.max(project.progress || 0, milestonePercentage)
+          : project.progress || 0;
 
       const runningMilestone =
         milestones.find((m) => m.status === "SUBMITTED") ||
@@ -866,7 +869,13 @@ export async function GET(
         .filter((item) => item.type === "ADMIN_MILESTONE_RECEIPT" && item.amount > 0)
         .reduce((sum, item) => sum + item.amount, 0);
       const platformTotalPaid = platformWalletTransactionsRaw
-        .filter((item) => item.type === "PROFESSIONAL_PAYOUT" && item.amount < 0)
+        .filter(
+          (item) =>
+            (item.type === "PROFESSIONAL_PAYOUT" ||
+              item.type === "DISPUTE_REFUND_DEBIT" ||
+              item.type === "DISPUTE_PAYOUT_DEBIT") &&
+            item.amount < 0,
+        )
         .reduce((sum, item) => sum + Math.abs(item.amount), 0);
       const ids = [
         ...new Set([
@@ -1029,6 +1038,43 @@ export async function GET(
         razorpayXConfigured: isRazorpayXConfigured(),
         commissionEnabled,
         commissionRate,
+        summaryTotals: await db.payment
+          .findMany({
+            where: { status: { in: ["COMPLETED", "FUNDED", "AWAITING_ADMIN_APPROVAL"] } },
+            select: {
+              status: true,
+              amount: true,
+              baseAmount: true,
+              commissionAmount: true,
+              professionalPayoutAmount: true,
+              adminNetAmount: true,
+            },
+          })
+          .then((allRows) => {
+            let grossVolume = 0;
+            let proDisbursements = 0;
+            let inEscrow = 0;
+            let platformCommission = 0;
+            for (const row of allRows) {
+              if (row.status === "COMPLETED" || row.status === "FUNDED") {
+                grossVolume += row.amount;
+                if (commissionEnabled) {
+                  platformCommission += row.commissionAmount ?? row.adminNetAmount ?? 0;
+                }
+              }
+              if (row.status === "COMPLETED") {
+                proDisbursements +=
+                  row.professionalPayoutAmount ??
+                  (commissionEnabled
+                    ? Math.max(0, row.baseAmount - (row.commissionAmount ?? 0))
+                    : row.baseAmount || row.amount);
+              }
+              if (row.status === "FUNDED" || row.status === "AWAITING_ADMIN_APPROVAL") {
+                inEscrow += row.amount;
+              }
+            }
+            return { grossVolume, proDisbursements, inEscrow, platformCommission };
+          }),
       });
     } catch (err) {
       console.error("Failed to load admin finance data:", err);
@@ -1036,7 +1082,11 @@ export async function GET(
     }
   }
   if (resource === "support") {
-    await ensureDefaultFaqsSeededIfEmpty().catch(() => 0);
+    try {
+      await ensureDefaultFaqsSeededIfEmpty();
+    } catch (err) {
+      console.error("[Admin Data Support] Failed to seed default FAQs:", err);
+    }
     const [faqs, contactRequests] = await Promise.all([
       db.faq.findMany({ orderBy: { displayOrder: "asc" }, take: 200 }),
       db.contactRequest.findMany({ orderBy: { createdAt: "desc" }, take: 200 }),

@@ -481,13 +481,24 @@ export async function saveCmsPage(
   if (slug === "home") {
     const existing = await readHomeContent();
     const homePayload = data.homeContent;
+    const heroEyebrow =
+      data.hero?.eyebrow && data.hero.eyebrow !== existing.hero.eyebrow
+        ? data.hero.eyebrow
+        : homePayload?.hero?.eyebrow || data.hero?.eyebrow || existing.hero.eyebrow;
+    const heroTitle =
+      data.hero?.title && data.hero.title !== existing.hero.title
+        ? data.hero.title
+        : homePayload?.hero?.title || data.hero?.title || existing.hero.title;
+    const heroDescription =
+      data.hero?.description && data.hero.description !== existing.hero.description
+        ? data.hero.description
+        : homePayload?.hero?.description || data.hero?.description || existing.hero.description;
     await writeHomeContent(
       {
         hero: {
-          eyebrow: homePayload?.hero?.eyebrow || data.hero.eyebrow || existing.hero.eyebrow,
-          title: homePayload?.hero?.title || data.hero.title || existing.hero.title,
-          description:
-            homePayload?.hero?.description || data.hero.description || existing.hero.description,
+          eyebrow: heroEyebrow,
+          title: heroTitle,
+          description: heroDescription,
           primaryCta:
             homePayload?.hero?.primaryCta || data.hero.primaryCta || existing.hero.primaryCta,
           secondaryCta:
@@ -529,13 +540,24 @@ export async function saveCmsPage(
     }
     const existing = await readProfessionalHomeContent();
     const homePayload = data.homeContent;
+    const proHeroEyebrow =
+      data.hero?.eyebrow && data.hero.eyebrow !== existing.hero.eyebrow
+        ? data.hero.eyebrow
+        : homePayload?.hero?.eyebrow || data.hero?.eyebrow || existing.hero.eyebrow;
+    const proHeroTitle =
+      data.hero?.title && data.hero.title !== existing.hero.title
+        ? data.hero.title
+        : homePayload?.hero?.title || data.hero?.title || existing.hero.title;
+    const proHeroDescription =
+      data.hero?.description && data.hero.description !== existing.hero.description
+        ? data.hero.description
+        : homePayload?.hero?.description || data.hero?.description || existing.hero.description;
     await writeProfessionalHomeContent(
       {
         hero: {
-          eyebrow: homePayload?.hero?.eyebrow || data.hero.eyebrow || existing.hero.eyebrow,
-          title: homePayload?.hero?.title || data.hero.title || existing.hero.title,
-          description:
-            homePayload?.hero?.description || data.hero.description || existing.hero.description,
+          eyebrow: proHeroEyebrow,
+          title: proHeroTitle,
+          description: proHeroDescription,
           primaryCta:
             homePayload?.hero?.primaryCta || data.hero.primaryCta || existing.hero.primaryCta,
           secondaryCta:
@@ -576,6 +598,9 @@ export async function saveCmsPage(
     const mergedTexts: Record<string, string> = {
       ...(data.pageTexts && typeof data.pageTexts === "object" ? data.pageTexts : {}),
     };
+    if (data.hero?.eyebrow) mergedTexts["hero.label"] = data.hero.eyebrow;
+    if (data.hero?.title) mergedTexts["hero.title"] = data.hero.title;
+    if (data.hero?.description) mergedTexts["hero.description"] = data.hero.description;
     if (data.seo?.metaTitle) mergedTexts["__seo.metaTitle"] = data.seo.metaTitle;
     if (data.seo?.metaDescription) mergedTexts["__seo.metaDescription"] = data.seo.metaDescription;
     if (data.seo?.keywords) mergedTexts["__seo.keywords"] = data.seo.keywords;
@@ -602,7 +627,9 @@ export async function saveCmsPage(
   // 2. ABOUT US PAGE
   if (slug === "about") {
     if (data.pageTexts && typeof data.pageTexts === "object") {
-      await writePageTexts("about", data.pageTexts);
+      const syncedAboutTexts: Record<string, string> = { ...data.pageTexts };
+      if (data.hero?.eyebrow) syncedAboutTexts["hero.label"] = data.hero.eyebrow;
+      await writePageTexts("about", syncedAboutTexts);
     }
     await writeCmsContent(
       {
@@ -635,7 +662,11 @@ export async function saveCmsPage(
     const pageId = slug as MarketingPageId;
     const def = STANDARD_CMS_PAGES.find((p) => p.slug === slug);
     if (data.pageTexts && typeof data.pageTexts === "object") {
-      await writePageTexts(slug, data.pageTexts);
+      const syncedMarketingTexts: Record<string, string> = { ...data.pageTexts };
+      if (data.hero?.eyebrow) syncedMarketingTexts["hero.label"] = data.hero.eyebrow;
+      if (data.hero?.title) syncedMarketingTexts["hero.title"] = data.hero.title;
+      if (data.hero?.description) syncedMarketingTexts["hero.description"] = data.hero.description;
+      await writePageTexts(slug, syncedMarketingTexts);
     }
     await writeMarketingContent(
       pageId,

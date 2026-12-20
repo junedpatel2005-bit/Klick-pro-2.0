@@ -19,6 +19,13 @@ export async function POST(request: NextRequest) {
     const token = request.cookies.get(sessionCookie)?.value;
     if (!token) return NextResponse.json({ error: "Sign in required." }, { status: 401 });
     const session = await verifySession(token);
+    const contentLengthHeader = Number(request.headers.get("content-length") ?? "0");
+    if (Number.isFinite(contentLengthHeader) && contentLengthHeader > 105 * 1024 * 1024) {
+      return NextResponse.json(
+        { error: "Upload payload is too large. Each file must be 15 MB or smaller." },
+        { status: 413 },
+      );
+    }
     let form: FormData;
     try {
       form = await request.formData();

@@ -173,7 +173,34 @@ export async function processMilestoneValidityReleases(trackingId?: number) {
             },
           });
 
-          await tx.projectTransaction.updateMany({
+          const existingDisputePayout = await tx.projectTransaction.findFirst({
+            where: {
+              trackingId: milestone.trackingId,
+              milestoneId: milestone.id,
+              type: "DISPUTE_PAYOUT",
+            },
+            select: { id: true },
+          });
+
+          if (alreadyCompleted && existingDisputePayout) {
+            // Milestone was already settled by dispute resolution — avoid overwriting
+            // the pending row as an auto-release or inserting a duplicate payout row.
+            await tx.projectTransaction.updateMany({
+              where: {
+                trackingId: milestone.trackingId,
+                milestoneId: milestone.id,
+                type: "WALLET_MILESTONE_PENDING_APPROVAL",
+                status: "PENDING",
+              },
+              data: {
+                status: "CANCELLED",
+                description: `Superseded by dispute payout: ${milestone.title}`,
+              },
+            });
+            return null;
+          }
+
+          const updatedPending = await tx.projectTransaction.updateMany({
             where: {
               trackingId: milestone.trackingId,
               milestoneId: milestone.id,
@@ -181,6 +208,7 @@ export async function processMilestoneValidityReleases(trackingId?: number) {
               status: "PENDING",
             },
             data: {
+              type: "WALLET_MILESTONE_RELEASED",
               status: "COMPLETED",
               description: `Milestone auto-released (${milestone.validityDays} days): ${milestone.title}`,
             },
@@ -195,7 +223,7 @@ export async function processMilestoneValidityReleases(trackingId?: number) {
             select: { id: true },
           });
 
-          if (!existingReleaseTx) {
+          if (updatedPending.count === 0 && !existingReleaseTx && !alreadyCompleted) {
             await tx.projectTransaction.create({
               data: {
                 trackingId: milestone.trackingId,
@@ -209,7 +237,9 @@ export async function processMilestoneValidityReleases(trackingId?: number) {
                 description: `Milestone validity period ended (${milestone.validityDays} days). Auto-released: ${milestone.title}`,
               },
             });
+          }
 
+          if (!existingReleaseTx) {
             await tx.projectTimelineEvent.create({
               data: {
                 trackingId: milestone.trackingId,

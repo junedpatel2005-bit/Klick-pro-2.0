@@ -87,26 +87,48 @@ export async function GET(request: NextRequest) {
     orderBy: { createdAt: "desc" },
     take: 50,
   });
-  const earned = await db.walletTransaction.aggregate({
-    where: {
-      walletId: wallet.id,
-      type: { in: ["MILESTONE_EARNING", "DISPUTE_PAYOUT"] },
-      status: "COMPLETED",
-    },
-    _sum: { amount: true },
-  });
-  const commissionDebits = await db.walletTransaction.aggregate({
-    where: {
-      walletId: wallet.id,
-      type: "PLATFORM_COMMISSION",
-      status: "COMPLETED",
-    },
-    _sum: { amount: true },
-  });
-  const paymentCommission = await db.payment.aggregate({
-    where: { professionalId: session.userId, status: "COMPLETED" },
-    _sum: { commissionAmount: true },
-  });
+  const startOfMonth = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+  const [earned, earnedThisMonth, commissionDebits, commissionDebitsThisMonth, paymentCommission] =
+    await Promise.all([
+      db.walletTransaction.aggregate({
+        where: {
+          walletId: wallet.id,
+          type: { in: ["MILESTONE_EARNING", "DISPUTE_PAYOUT"] },
+          status: "COMPLETED",
+        },
+        _sum: { amount: true },
+      }),
+      db.walletTransaction.aggregate({
+        where: {
+          walletId: wallet.id,
+          type: { in: ["MILESTONE_EARNING", "DISPUTE_PAYOUT"] },
+          status: "COMPLETED",
+          createdAt: { gte: startOfMonth },
+        },
+        _sum: { amount: true },
+      }),
+      db.walletTransaction.aggregate({
+        where: {
+          walletId: wallet.id,
+          type: "PLATFORM_COMMISSION",
+          status: "COMPLETED",
+        },
+        _sum: { amount: true },
+      }),
+      db.walletTransaction.aggregate({
+        where: {
+          walletId: wallet.id,
+          type: "PLATFORM_COMMISSION",
+          status: "COMPLETED",
+          createdAt: { gte: startOfMonth },
+        },
+        _sum: { amount: true },
+      }),
+      db.payment.aggregate({
+        where: { professionalId: session.userId, status: "COMPLETED" },
+        _sum: { commissionAmount: true },
+      }),
+    ]);
 
   const canWithdraw = session.role === "PROFESSIONAL" || session.role === "CLIENT";
   const rawEarned = earned._sum.amount ?? 0;
@@ -118,6 +140,10 @@ export async function GET(request: NextRequest) {
   const isGrossEarned = rawCommissionDebits > 0;
   const totalEarned = isGrossEarned ? Math.max(0, rawEarned - totalCommission) : rawEarned;
   const grossTotal = isGrossEarned ? rawEarned : totalEarned + totalCommission;
+
+  const rawEarnedMonth = earnedThisMonth._sum.amount ?? 0;
+  const rawCommissionMonth = Math.abs(commissionDebitsThisMonth._sum.amount ?? 0);
+  const thisMonthEarned = Math.max(0, rawEarnedMonth - rawCommissionMonth);
 
   const withdrawals = canWithdraw ? wallet.pendingBalance : 0;
   const rawWithdrawals = canWithdraw
@@ -265,6 +291,7 @@ export async function GET(request: NextRequest) {
   return NextResponse.json({
     wallet,
     total: totalEarned,
+    thisMonth: thisMonthEarned,
     grossTotal: commissionEnabled ? grossTotal : totalEarned,
     commission: commissionEnabled ? totalCommission : 0,
     available,
@@ -299,9 +326,14 @@ export async function POST(request: NextRequest) {
   const rawBody = await request.json().catch(() => null);
   const parsed = z
     .object({
-      amount: z.number().int().positive(),
-      destinationType: z.enum(["BANK", "UPI"]).default("BANK"),
-      destinationLabel: z.string().trim().min(2).max(1000),
+      amount: z
+        .number({ error: "Enter a valid numeric withdrawal amount." })
+        .int("Withdrawal amount must be a whole number in INR.")
+        .positive("Withdrawal amount must be greater than zero."),
+      destinationType: z.enum(["BANK", "UPI"], {
+        error: "Select a valid payout destination type (BANK or UPI).",
+      }).default("BANK"),
+      destinationLabel: z.string().trim().max(1000).optional().default(""),
       saveDetails: z.boolean().optional().default(false),
       linkedAccountId: z.number().int().positive().optional(),
       accountHolder: z.string().trim().optional(),
@@ -313,11 +345,17 @@ export async function POST(request: NextRequest) {
     })
     .safeParse(rawBody);
 
-  if (!parsed.success)
+  if (!parsed.success) {
+    const firstIssue = parsed.error.issues[0];
     return NextResponse.json(
-      { error: "Enter a valid withdrawal amount and payout destination." },
+      {
+        error:
+          firstIssue?.message ||
+          "Enter a valid withdrawal amount and payout destination.",
+      },
       { status: 400 },
     );
+  }
 
   const minWithdrawalAmount = await getMinWithdrawalAmount();
   if (parsed.data.amount < minWithdrawalAmount) {

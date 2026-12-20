@@ -120,7 +120,7 @@ export default function AdminLogin() {
                   <div>
                     <p className="text-xs font-bold text-white">Trust & Compliance Engine</p>
                     <p className="text-[11px] text-indigo-100/80">
-                      Automated Persona KYC check and manual document inspection.
+                      Automated identity checks and manual document review.
                     </p>
                   </div>
                 </div>
@@ -130,9 +130,9 @@ export default function AdminLogin() {
                     <Zap className="h-4 w-4" />
                   </div>
                   <div>
-                    <p className="text-xs font-bold text-white">Socket.IO Live Synchronization</p>
+                    <p className="text-xs font-bold text-white">Live Operations Sync</p>
                     <p className="text-[11px] text-indigo-100/80">
-                      Instant multi-channel push events and automatic data revalidation.
+                      Real-time updates and automatic status refreshes across the console.
                     </p>
                   </div>
                 </div>

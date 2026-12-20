@@ -34,16 +34,39 @@ export function getGaMeasurementId(): string | null {
   return raw.toUpperCase();
 }
 
+const EXCLUDED_ANALYTICS_PREFIXES = [
+  "/admin",
+  "/ladmin",
+  "/dashboard",
+  "/discover",
+  "/earnings",
+  "/verification",
+  "/my-info",
+  "/notifications",
+  "/messages",
+  "/my-jobs",
+  "/post-job",
+  "/reports",
+  "/reviews",
+  "/client",
+  "/client-profile",
+  "/professional",
+  "/professional-profile",
+  "/professional-home",
+  "/project",
+  "/verify",
+  "/verify-email",
+  "/reset-password",
+];
+
 /**
- * Excludes internal admin routes so moderation and finance traffic never skews public analytics.
+ * Excludes internal admin routes, signed-in private portals, per-project token pages,
+ * and sensitive auth-token routes from Google Analytics tracking.
  */
 export function isAnalyticsRouteExcluded(pathname: string | null | undefined): boolean {
   if (!pathname) return false;
-  return (
-    pathname === "/admin" ||
-    pathname.startsWith("/admin/") ||
-    pathname === "/ladmin" ||
-    pathname.startsWith("/ladmin/")
+  return EXCLUDED_ANALYTICS_PREFIXES.some(
+    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
   );
 }
 

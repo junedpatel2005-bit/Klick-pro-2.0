@@ -28,28 +28,52 @@ const milestonesInput = z.array(milestoneInput).superRefine((milestones, context
 });
 
 const jobInput = z.object({
-  title: z.string().trim().max(160).optional().or(z.literal("")),
-  category: z.string().trim().max(100).optional().or(z.literal("")),
-  description: z.string().trim().max(5000).optional().or(z.literal("")),
-  budgetMin: z.coerce.number().int().min(1).max(10000000).nullable().optional(),
-  budgetMax: z.coerce.number().int().min(1).max(10000000).nullable().optional(),
-  hourlyRate: z.coerce.number().int().min(1).max(1000000).nullable().optional(),
-  totalJobHours: z.coerce.number().int().min(1).max(10000).nullable().optional(),
-  timingType: z.enum(["FIXED", "HOURLY"]).optional(),
-  paymentMethod: z.enum(["WALLET", "OFFLINE"]).optional(),
-  urgency: z.enum(["LOW", "MEDIUM", "HIGH"]).optional(),
-  jobDate: z.string().date().nullable().optional(),
-  deadline: z.string().date().nullable().optional(),
-  workMode: z.enum(["ON_SITE", "REMOTE", "BOTH"]).optional(),
-  locationLabel: z.string().trim().max(100).nullable().optional(),
-  locationAddress: z.string().trim().max(300).nullable().optional(),
-  locationState: z.string().trim().max(100).nullable().optional(),
-  locationDistrict: z.string().trim().max(100).nullable().optional(),
-  locationLat: z.coerce.number().min(-90).max(90).nullable().optional(),
-  locationLng: z.coerce.number().min(-180).max(180).nullable().optional(),
-  attachmentIds: z.array(z.coerce.number().int().positive()).max(10).optional().default([]),
+  title: z.string().trim().max(160, "Title cannot exceed 160 characters.").optional().or(z.literal("")),
+  category: z.string().trim().max(100, "Category cannot exceed 100 characters.").optional().or(z.literal("")),
+  description: z.string().trim().max(5000, "Description cannot exceed 5,000 characters.").optional().or(z.literal("")),
+  budgetMin: z.coerce
+    .number({ error: "Minimum budget must be a number." })
+    .int("Minimum budget must be a whole number.")
+    .min(1, "Minimum budget must be at least ₹1.")
+    .max(10000000, "Minimum budget cannot exceed ₹1,00,00,000.")
+    .nullable()
+    .optional(),
+  budgetMax: z.coerce
+    .number({ error: "Maximum budget must be a number." })
+    .int("Maximum budget must be a whole number.")
+    .min(1, "Maximum budget must be at least ₹1.")
+    .max(10000000, "Maximum budget cannot exceed ₹1,00,00,000.")
+    .nullable()
+    .optional(),
+  hourlyRate: z.coerce
+    .number({ error: "Hourly rate must be a number." })
+    .int("Hourly rate must be a whole number.")
+    .min(1, "Hourly rate must be at least ₹1.")
+    .max(1000000, "Hourly rate cannot exceed ₹10,00,000.")
+    .nullable()
+    .optional(),
+  totalJobHours: z.coerce
+    .number({ error: "Total job hours must be a number." })
+    .int("Total job hours must be a whole number.")
+    .min(1, "Total job hours must be at least 1.")
+    .max(10000, "Total job hours cannot exceed 10,000.")
+    .nullable()
+    .optional(),
+  timingType: z.enum(["FIXED", "HOURLY"], { error: "Select Fixed or Hourly pricing." }).optional(),
+  paymentMethod: z.enum(["WALLET", "OFFLINE"], { error: "Select Wallet or Offline payment method." }).optional(),
+  urgency: z.enum(["LOW", "MEDIUM", "HIGH"], { error: "Select Low, Medium, or High urgency." }).optional(),
+  jobDate: z.string().date("Enter a valid job date (YYYY-MM-DD).").nullable().optional(),
+  deadline: z.string().date("Enter a valid deadline date (YYYY-MM-DD).").nullable().optional(),
+  workMode: z.enum(["ON_SITE", "REMOTE", "BOTH"], { error: "Select On-site, Remote, or Both." }).optional(),
+  locationLabel: z.string().trim().max(100, "Location label is too long.").nullable().optional(),
+  locationAddress: z.string().trim().max(300, "Location address is too long.").nullable().optional(),
+  locationState: z.string().trim().max(100, "State name is too long.").nullable().optional(),
+  locationDistrict: z.string().trim().max(100, "District name is too long.").nullable().optional(),
+  locationLat: z.coerce.number({ error: "Invalid latitude." }).min(-90, "Invalid latitude.").max(90, "Invalid latitude.").nullable().optional(),
+  locationLng: z.coerce.number({ error: "Invalid longitude." }).min(-180, "Invalid longitude.").max(180, "Invalid longitude.").nullable().optional(),
+  attachmentIds: z.array(z.coerce.number().int().positive("Invalid attachment ID.")).max(10, "Maximum 10 attachments allowed.").optional().default([]),
   milestones: milestonesInput.optional().default([]),
-  mode: z.enum(["draft", "publish"]),
+  mode: z.enum(["draft", "publish"], { error: "Mode must be either 'draft' or 'publish'." }),
 });
 
 async function getClientAuth(request: NextRequest): Promise<
@@ -309,11 +333,17 @@ export async function POST(request: NextRequest) {
     if (!auth.ok) return NextResponse.json({ error: auth.error }, { status: auth.status });
     const user = auth.user;
     const parsed = jobInput.safeParse(await request.json().catch(() => null));
-    if (!parsed.success)
+    if (!parsed.success) {
+      const flattened = parsed.error.flatten().fieldErrors;
+      const firstIssue = parsed.error.issues[0];
       return NextResponse.json(
-        { error: "Please review the job details.", fields: parsed.error.flatten().fieldErrors },
+        {
+          error: firstIssue?.message || "Please review the job details.",
+          fields: flattened,
+        },
         { status: 400 },
       );
+    }
     const fields = parsed.data.mode === "publish" ? await publishErrors(parsed.data) : {};
     if (Object.keys(fields).length)
       return NextResponse.json(

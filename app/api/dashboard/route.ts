@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { sessionCookie, verifySession } from "@/lib/auth";
 import { encryptRouteToken } from "@/lib/secure-link";
+import { capitalizeWords } from "@/lib/utils";
 
 export async function GET(request: NextRequest) {
   const token = request.cookies.get(sessionCookie)?.value;
@@ -65,10 +66,10 @@ export async function GET(request: NextRequest) {
           orderBy: { createdAt: "desc" },
           take: 25,
         }),
-        db.projectTransaction.aggregate({
+        db.payment.aggregate({
           where: {
             clientId: userId,
-            status: "COMPLETED",
+            status: { in: ["FUNDED", "COMPLETED"] },
             createdAt: { gte: new Date(new Date().getFullYear(), new Date().getMonth(), 1) },
           },
           _sum: { amount: true },
@@ -93,7 +94,7 @@ export async function GET(request: NextRequest) {
     const professionalNames = new Map(
       professionals.map((professional) => [
         professional.id,
-        `${professional.firstName} ${professional.lastName}`.trim(),
+        capitalizeWords(`${professional.firstName} ${professional.lastName}`.trim()),
       ]),
     );
     const jobsWithStatus = jobs.map((job) => ({

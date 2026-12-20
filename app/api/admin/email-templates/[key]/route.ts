@@ -17,12 +17,23 @@ async function getAdminSession(request: NextRequest) {
   }
 }
 
+import { isSafeEmailActionUrl, extractTemplatePlaceholders } from "@/lib/validation-utils";
+
 const updateTemplateSchema = z.object({
   subject: z.string().trim().min(3, "Subject must be at least 3 characters").max(255),
   heading: z.string().trim().min(3, "Heading must be at least 3 characters").max(255),
   bodyText: z.string().trim().min(10, "Body text must be at least 10 characters"),
   actionText: z.string().trim().max(80).nullable().optional(),
-  actionUrl: z.string().trim().max(500).nullable().optional(),
+  actionUrl: z
+    .string()
+    .trim()
+    .max(500)
+    .refine(
+      (value) => isSafeEmailActionUrl(value),
+      "Button link must be an http/https URL, a site-relative path starting with /, or a valid placeholder.",
+    )
+    .nullable()
+    .optional(),
   isActive: z.boolean().optional().default(true),
 });
 
@@ -88,13 +99,37 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
   const body = await request.json().catch(() => null);
   const parsed = updateTemplateSchema.safeParse(body);
   if (!parsed.success) {
+    const firstIssue = parsed.error.issues[0];
     return NextResponse.json(
-      { error: "Validation failed", details: parsed.error.format() },
+      { error: firstIssue?.message || "Please check the template fields." },
       { status: 400 },
     );
   }
 
   const { subject, heading, bodyText, actionText, actionUrl, isActive } = parsed.data;
+
+  // Reject unknown template placeholders so broken/empty variables cannot be saved
+  const allowedPlaceholders = new Set([
+    ...def.variables.map((v) => v.key),
+    "action_url",
+    "website_url",
+    "support_email",
+    "user_name",
+    "year",
+  ]);
+  const combinedText = [subject, heading, bodyText, actionText ?? "", actionUrl ?? ""].join("\n");
+  const unknownPlaceholders = extractTemplatePlaceholders(combinedText).filter(
+    (name) => !allowedPlaceholders.has(name),
+  );
+  if (unknownPlaceholders.length > 0) {
+    return NextResponse.json(
+      {
+        error: `Unknown template placeholder(s): ${unknownPlaceholders.map((p) => `{{${p}}}`).join(", ")}.`,
+        unknownPlaceholders,
+      },
+      { status: 400 },
+    );
+  }
 
   try {
     const updated = await db.emailTemplate.upsert({

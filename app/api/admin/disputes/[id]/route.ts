@@ -15,15 +15,39 @@ import { getPlatformCommissionRate, getPlatformSetting } from "@/lib/platform-se
 import { emitRealtimeProjectUpdate } from "@/lib/realtime";
 import { processMilestoneValidityReleases } from "@/lib/milestone-validity";
 
-const patchSchema = z.object({
-  status: z.enum(["OPEN", "RESOLVED", "WAITING_RESPONSE", "UNDER_ADMIN_REVIEW"]).optional(),
-  decision: z.enum(["CLIENT_WINS", "PROFESSIONAL_WINS", "PARTIAL_SETTLEMENT"]).optional(),
-  clientAction: z.enum(["REVISION", "REFUND"]).optional(),
-  reason: z.string().trim().max(4000).optional(),
-  refundAmount: z.number().int().min(0).optional(),
-  payoutAmount: z.number().int().min(0).optional(),
-  milestoneId: z.number().int().positive().optional(),
-});
+const patchSchema = z
+  .object({
+    status: z.enum(["OPEN", "RESOLVED", "WAITING_RESPONSE", "UNDER_ADMIN_REVIEW"]).optional(),
+    decision: z.enum(["CLIENT_WINS", "PROFESSIONAL_WINS", "PARTIAL_SETTLEMENT"]).optional(),
+    clientAction: z.enum(["REVISION", "REFUND"]).optional(),
+    reason: z.string().trim().max(4000).optional(),
+    refundAmount: z.number().int().min(0).optional(),
+    payoutAmount: z.number().int().min(0).optional(),
+    milestoneId: z.number().int().positive().optional(),
+  })
+  .superRefine((data, ctx) => {
+    if (data.status === "RESOLVED" && !data.decision) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["decision"],
+        message: "A decision is required when resolving a dispute.",
+      });
+    }
+    if (data.decision && (!data.reason || data.reason.trim().length === 0)) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["reason"],
+        message: "A resolution reason is required when deciding a dispute.",
+      });
+    }
+    if (!data.status && !data.decision) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["status"],
+        message: "Provide a valid dispute status or decision.",
+      });
+    }
+  });
 
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const auth = await requireAdminApi(request);
@@ -36,8 +60,13 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     return NextResponse.json({ error: "Invalid dispute ID." }, { status: 400 });
 
   const parsed = patchSchema.safeParse(await request.json().catch(() => null));
-  if (!parsed.success)
-    return NextResponse.json({ error: "Invalid dispute update." }, { status: 400 });
+  if (!parsed.success) {
+    const firstIssue = parsed.error.issues[0];
+    return NextResponse.json(
+      { error: firstIssue?.message || "Invalid dispute update." },
+      { status: 400 },
+    );
+  }
 
   try {
     const dispute = await db.projectDispute.findUnique({
@@ -116,16 +145,49 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
           });
 
       const isFunded = payment?.status === "FUNDED";
+      const isAlreadyReleased =
+        payment?.status === "COMPLETED" || milestone?.autoReleaseStatus === "RELEASED";
       const escrowBalance = isFunded ? (payment?.amount ?? 0) : 0;
+
+      const isClientWinsRevision =
+        decision === "CLIENT_WINS" &&
+        (parsed.data.clientAction === "REVISION" ||
+          (!parsed.data.clientAction &&
+            ["QUALITY_OF_WORK", "MISSED_DEADLINE", "SCOPE_DISAGREEMENT", "POOR_QUALITY"].includes(
+              dispute.issueType,
+            ) &&
+            (!refundAmount || refundAmount === 0)));
+
+      if (decision === "CLIENT_WINS" && !isClientWinsRevision && isAlreadyReleased) {
+        return NextResponse.json(
+          {
+            error:
+              "This milestone payment has already been released to the professional. A refund cannot be issued via dispute resolution without a separate payout reversal.",
+          },
+          { status: 409 },
+        );
+      }
 
       if (decision === "PARTIAL_SETTLEMENT") {
         if (!isFunded) {
           return NextResponse.json(
-            { error: "Cannot execute partial escrow settlement on an unfunded milestone." },
-            { status: 400 },
+            {
+              error: isAlreadyReleased
+                ? "Cannot execute partial escrow settlement because this milestone payment has already been released."
+                : "Cannot execute partial escrow settlement on an unfunded milestone.",
+            },
+            { status: isAlreadyReleased ? 409 : 400 },
           );
         }
         const requestedTotal = (refundAmount ?? 0) + (payoutAmount ?? 0);
+        if (requestedTotal <= 0) {
+          return NextResponse.json(
+            {
+              error: "Enter a refund and/or payout amount greater than ₹0 for partial settlement.",
+            },
+            { status: 400 },
+          );
+        }
         if (requestedTotal > escrowBalance) {
           return NextResponse.json(
             {
@@ -157,13 +219,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
         });
 
         if (decision === "CLIENT_WINS") {
-          const isRevision =
-            parsed.data.clientAction === "REVISION" ||
-            (!parsed.data.clientAction &&
-              ["QUALITY_OF_WORK", "MISSED_DEADLINE", "SCOPE_DISAGREEMENT", "POOR_QUALITY"].includes(
-                dispute.issueType,
-              ) &&
-              (!refundAmount || refundAmount === 0));
+          const isRevision = isClientWinsRevision;
 
           let finalRefund = 0;
 
@@ -216,7 +272,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
               });
             }
 
-            if (payment) {
+            if (payment && payment.status !== "COMPLETED") {
               await tx.payment.update({
                 where: { id: payment.id },
                 data: { status: isFunded ? "REFUNDED" : "CANCELLED" },
@@ -226,7 +282,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
             if (targetMilestoneId) {
               await tx.projectMilestone.updateMany({
                 where: { id: targetMilestoneId, trackingId: dispute.trackingId },
-                data: { status: "CANCELLED" },
+                data: { status: "CANCELLED", autoReleaseStatus: "RELEASED" },
               });
 
               const nextMilestone = await tx.projectMilestone.findFirst({
@@ -405,7 +461,11 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
               // Only mark approved and advance if payment was actually completed
               await tx.projectMilestone.updateMany({
                 where: { id: targetMilestoneId, trackingId: dispute.trackingId },
-                data: { status: "APPROVED", approvedAt: new Date() },
+                data: {
+                  status: "APPROVED",
+                  approvedAt: new Date(),
+                  autoReleaseStatus: "RELEASED",
+                },
               });
 
               const nextMilestone = await tx.projectMilestone.findFirst({
@@ -454,19 +514,46 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
           }
 
           if (finalPayout > 0) {
-            await tx.projectTransaction.create({
-              data: {
-                trackingId: dispute.trackingId,
-                milestoneId: targetMilestoneId ?? null,
-                clientId: dispute.clientId,
-                professionalId: dispute.professionalId,
-                amount: resolvedPayment?.amount ?? finalPayout,
-                currency: "INR",
-                type: "DISPUTE_PAYOUT",
-                status: "COMPLETED",
-                description: `Dispute resolved: Payment of ₹${finalPayout.toLocaleString("en-IN")} released to professional${milestone ? ` for milestone "${milestone.title}"` : ""}`,
-              },
-            });
+            if (targetMilestoneId) {
+              await tx.projectTransaction.updateMany({
+                where: {
+                  trackingId: dispute.trackingId,
+                  milestoneId: targetMilestoneId,
+                  type: "WALLET_MILESTONE_PENDING_APPROVAL",
+                },
+                data: {
+                  type: "DISPUTE_PAYOUT",
+                  status: "COMPLETED",
+                  amount: finalPayout,
+                  description: `Dispute resolved: Payment of ₹${finalPayout.toLocaleString("en-IN")} released to professional${milestone ? ` for milestone "${milestone.title}"` : ""}`,
+                },
+              });
+            }
+            const existingDisputeTx = targetMilestoneId
+              ? await tx.projectTransaction.findFirst({
+                  where: {
+                    trackingId: dispute.trackingId,
+                    milestoneId: targetMilestoneId,
+                    type: "DISPUTE_PAYOUT",
+                  },
+                  select: { id: true },
+                })
+              : null;
+            if (!existingDisputeTx) {
+              await tx.projectTransaction.create({
+                data: {
+                  trackingId: dispute.trackingId,
+                  milestoneId: targetMilestoneId ?? null,
+                  clientId: dispute.clientId,
+                  professionalId: dispute.professionalId,
+                  amount: finalPayout,
+                  currency: "INR",
+                  type: "DISPUTE_PAYOUT",
+                  status: "COMPLETED",
+                  description: `Dispute resolved: Payment of ₹${finalPayout.toLocaleString("en-IN")} released to professional${milestone ? ` for milestone "${milestone.title}"` : ""}`,
+                },
+              });
+            }
           }
 
           const record = await tx.projectDispute.update({
@@ -578,7 +665,11 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
           if (targetMilestoneId) {
             await tx.projectMilestone.updateMany({
               where: { id: targetMilestoneId, trackingId: dispute.trackingId },
-              data: { status: "APPROVED", approvedAt: new Date() },
+              data: {
+                status: "APPROVED",
+                approvedAt: new Date(),
+                autoReleaseStatus: "RELEASED",
+              },
             });
 
             const nextMilestone = await tx.projectMilestone.findFirst({
@@ -615,19 +706,46 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
           }
 
           if (finalPayout > 0) {
-            await tx.projectTransaction.create({
-              data: {
-                trackingId: dispute.trackingId,
-                milestoneId: targetMilestoneId ?? null,
-                clientId: dispute.clientId,
-                professionalId: dispute.professionalId,
-                amount: resolvedPayment?.amount ?? finalPayout,
-                currency: "INR",
-                type: "DISPUTE_PAYOUT",
-                status: "COMPLETED",
-                description: `Dispute partial settlement: ₹${finalPayout.toLocaleString("en-IN")} released to professional${milestone ? ` for milestone "${milestone.title}"` : ""}`,
-              },
-            });
+            if (targetMilestoneId) {
+              await tx.projectTransaction.updateMany({
+                where: {
+                  trackingId: dispute.trackingId,
+                  milestoneId: targetMilestoneId,
+                  type: "WALLET_MILESTONE_PENDING_APPROVAL",
+                },
+                data: {
+                  type: "DISPUTE_PAYOUT",
+                  status: "COMPLETED",
+                  amount: finalPayout,
+                  description: `Dispute partial settlement: ₹${finalPayout.toLocaleString("en-IN")} released to professional${milestone ? ` for milestone "${milestone.title}"` : ""}`,
+                },
+              });
+            }
+            const existingPartialTx = targetMilestoneId
+              ? await tx.projectTransaction.findFirst({
+                  where: {
+                    trackingId: dispute.trackingId,
+                    milestoneId: targetMilestoneId,
+                    type: "DISPUTE_PAYOUT",
+                  },
+                  select: { id: true },
+                })
+              : null;
+            if (!existingPartialTx) {
+              await tx.projectTransaction.create({
+                data: {
+                  trackingId: dispute.trackingId,
+                  milestoneId: targetMilestoneId ?? null,
+                  clientId: dispute.clientId,
+                  professionalId: dispute.professionalId,
+                  amount: finalPayout,
+                  currency: "INR",
+                  type: "DISPUTE_PAYOUT",
+                  status: "COMPLETED",
+                  description: `Dispute partial settlement: ₹${finalPayout.toLocaleString("en-IN")} released to professional${milestone ? ` for milestone "${milestone.title}"` : ""}`,
+                },
+              });
+            }
           }
 
           const record = await tx.projectDispute.update({
@@ -665,6 +783,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
         clientId: dispute.clientId,
         professionalId: dispute.professionalId,
         decision,
+        clientAction: decision === "CLIENT_WINS" ? (isClientWinsRevision ? "REVISION" : "REFUND") : undefined,
         refundAmount: updatedDispute.refundAmount ?? 0,
         payoutAmount: updatedDispute.payoutAmount ?? 0,
         reason: updatedDispute.decisionReason ?? undefined,
@@ -677,18 +796,13 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       return NextResponse.json({ dispute: updatedDispute });
     }
 
-    // Status toggle without decision (e.g. reopen or status change)
-    const nextStatus = parsed.data.status ?? "RESOLVED";
-    if (nextStatus === "RESOLVED") {
-      await db.projectMilestone.updateMany({
-        where: {
-          trackingId: dispute.trackingId,
-          autoReleaseStatus: "PAUSED_DISPUTE",
-        },
-        data: {
-          autoReleaseStatus: "PENDING",
-        },
-      });
+    // Status toggle without decision (reopening or moving through review states only)
+    const nextStatus = parsed.data.status;
+    if (!nextStatus || nextStatus === "RESOLVED") {
+      return NextResponse.json(
+        { error: "A decision and reason are required to resolve a dispute." },
+        { status: 400 },
+      );
     }
     const updated = await db.projectDispute.update({
       where: { id: disputeId },
@@ -698,7 +812,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     await notifyDisputeResolved({
       trackingId: dispute.trackingId,
       jobTitle: job?.title ?? null,
-      status: nextStatus === "RESOLVED" ? "RESOLVED" : "OPEN",
+      status: "OPEN",
       clientId: dispute.clientId,
       professionalId: dispute.professionalId,
     });
@@ -706,9 +820,6 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     emitRealtimeProjectUpdate([dispute.clientId, dispute.professionalId], {
       projectId: dispute.trackingId,
     });
-    if (nextStatus === "RESOLVED") {
-      await processMilestoneValidityReleases(dispute.trackingId).catch(() => {});
-    }
     return NextResponse.json({ dispute: updated });
   } catch (error) {
     if (

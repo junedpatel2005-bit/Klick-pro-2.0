@@ -24,14 +24,14 @@ export async function GET(
     where: { id: paymentId },
     include: { milestone: { select: { title: true } } },
   });
-  if (!payment || payment.status !== "COMPLETED")
-    return NextResponse.json({ error: "Completed payment not found." }, { status: 404 });
   if (
-    session.role !== "ADMIN" &&
-    session.userId !== payment.clientId &&
-    session.userId !== payment.professionalId
+    !payment ||
+    payment.status !== "COMPLETED" ||
+    (session.role !== "ADMIN" &&
+      session.userId !== payment.clientId &&
+      session.userId !== payment.professionalId)
   )
-    return NextResponse.json({ error: "Access denied." }, { status: 403 });
+    return NextResponse.json({ error: "Completed payment not found." }, { status: 404 });
   const invoice = await db.invoice.upsert({
     where: { paymentId: payment.id },
     create: {

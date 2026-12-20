@@ -15,6 +15,7 @@ import {
 } from "@/lib/marketplace-notifications";
 import { emitAdminEvent, emitRealtimeProjectUpdate } from "@/lib/realtime";
 import { resolveRouteEntityId } from "@/lib/secure-link";
+import { recomputeProjectProgress } from "@/lib/project-progress";
 
 const schema = z.object({
   projectId: z.union([z.number().int().positive(), z.string().trim().min(1)]),
@@ -423,6 +424,8 @@ export async function POST(request: NextRequest) {
             });
           }
         }
+
+        await recomputeProjectProgress(tx, project.id);
 
         // Disputes are never settled by paying a milestone. Paying one milestone
         // must not let the client close every open dispute on the project with a

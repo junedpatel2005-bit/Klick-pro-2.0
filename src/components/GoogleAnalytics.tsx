@@ -37,7 +37,8 @@ function GoogleAnalyticsPageTracker({
 export function GoogleAnalytics() {
   const measurementId = getGaMeasurementId();
   const pathname = usePathname();
-  const [ready, setReady] = useState(false);
+  const [initDone, setInitDone] = useState(false);
+  const [scriptLoaded, setScriptLoaded] = useState(false);
 
   if (!measurementId || isAnalyticsRouteExcluded(pathname)) {
     return null;
@@ -46,25 +47,40 @@ export function GoogleAnalytics() {
   return (
     <>
       <Script
-        id="google-analytics-src"
-        src={`https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(measurementId)}`}
-        strategy="afterInteractive"
-      />
-      <Script
         id="google-analytics-init"
         strategy="afterInteractive"
-        onReady={() => setReady(true)}
+        onReady={() => setInitDone(true)}
       >
         {`
-          window.dataLayer = window.dataLayer || [];
-          function gtag(){dataLayer.push(arguments);}
-          window.gtag = gtag;
-          gtag('js', new Date());
-          gtag('config', '${measurementId}', { send_page_view: false, anonymize_ip: true });
+          (function(){
+            window.dataLayer = window.dataLayer || [];
+            window.gtag = window.gtag || function(){window.dataLayer.push(arguments);};
+            var sensitive = new Set(["token","code","otp","email","phone","next","password","state","redirect"]);
+            var params = new URLSearchParams(window.location.search);
+            var clean = new URLSearchParams();
+            params.forEach(function(v, k){ if (!sensitive.has(k.toLowerCase())) clean.append(k, v); });
+            var q = clean.toString();
+            var path = (window.location.pathname || "/") + (q ? "?" + q : "");
+            window.gtag('js', new Date());
+            window.gtag('config', '${measurementId}', {
+              send_page_view: false,
+              anonymize_ip: true,
+              page_path: path,
+              page_location: window.location.origin + path
+            });
+          })();
         `}
       </Script>
+      {initDone ? (
+        <Script
+          id="google-analytics-src"
+          src={`https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(measurementId)}`}
+          strategy="afterInteractive"
+          onLoad={() => setScriptLoaded(true)}
+        />
+      ) : null}
       <Suspense fallback={null}>
-        <GoogleAnalyticsPageTracker measurementId={measurementId} ready={ready} />
+        <GoogleAnalyticsPageTracker measurementId={measurementId} ready={initDone && scriptLoaded} />
       </Suspense>
     </>
   );

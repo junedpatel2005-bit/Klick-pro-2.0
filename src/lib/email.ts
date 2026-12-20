@@ -7,6 +7,7 @@ import {
 } from "@/lib/email-templates/engine";
 import { capitalizeWords, capitalizeFirst } from "@/lib/utils";
 import { encryptPathIds } from "@/lib/secure-link";
+import { stripControlChars } from "@/lib/validation-utils";
 
 let emailConfigurationWarningShown = false;
 
@@ -32,7 +33,15 @@ function mailTransporter() {
 
 function sanitizeEmailActionUrl(rawUrl: string | null | undefined, origin: string | null): string | undefined {
   if (!rawUrl) return undefined;
-  const abs = absoluteAppUrl(rawUrl, origin) || rawUrl;
+  const trimmed = stripControlChars(rawUrl).trim();
+  if (!trimmed) return undefined;
+  const abs = absoluteAppUrl(trimmed, origin) || trimmed;
+  try {
+    const parsed = new URL(abs);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return undefined;
+  } catch {
+    return undefined;
+  }
   const encrypted = encryptPathIds(abs);
   return encrypted.replace(/([?&])(userId|proposal|proposalId|requestId|dispute|milestoneId)=[^&#]*/gi, "").replace(/\?&/, "?").replace(/[?&]$/, "");
 }

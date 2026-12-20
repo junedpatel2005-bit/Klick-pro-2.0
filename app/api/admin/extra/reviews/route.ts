@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
+import { stripHtmlTags } from "@/lib/validation-utils";
 import { sessionCookie, verifySession } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { ENABLE_ADMIN_EXTRA_SECTION } from "@/config/extra-features";
@@ -149,9 +150,9 @@ export async function GET(request: NextRequest) {
 
 const updateSchema = z.object({
   id: z.number(),
-  comment: z.string().optional(),
+  comment: z.string().transform((val) => stripHtmlTags(val)).optional(),
   rating: z.number().min(1).max(5).optional(),
-  professionalComment: z.string().optional(),
+  professionalComment: z.string().transform((val) => stripHtmlTags(val)).optional(),
   professionalRating: z.number().min(1).max(5).optional(),
 });
 

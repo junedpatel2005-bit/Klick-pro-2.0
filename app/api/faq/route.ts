@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 
+export const dynamic = "force-dynamic";
+
 export type PublicFaqItem = {
   id: number;
   question: string;
@@ -53,7 +55,7 @@ export async function GET() {
       { categories, total: faqs.length },
       {
         headers: {
-          "Cache-Control": "public, s-maxage=30, stale-while-revalidate=120",
+          "Cache-Control": "no-store, must-revalidate",
         },
       },
     );

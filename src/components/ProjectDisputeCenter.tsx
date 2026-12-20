@@ -388,6 +388,12 @@ export function ProjectDisputeCenter({
     else setUploadingRejectEvidence(true);
 
     try {
+      const MAX_EVIDENCE_BYTES = 15 * 1024 * 1024;
+      const oversized = Array.from(files).find((f) => f.size > MAX_EVIDENCE_BYTES);
+      if (oversized) {
+        throw new Error(`${oversized.name} exceeds the 15 MB per-file upload limit.`);
+      }
+
       const formData = new FormData();
       formData.append("projectId", String(projectId));
       formData.append("purpose", "dispute");
@@ -397,14 +403,20 @@ export function ProjectDisputeCenter({
         method: "POST",
         body: formData,
       });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error || "Failed to upload file(s).");
+      if (res.status === 413) {
+        throw new Error("The selected file is too large. Please upload files up to 15 MB each.");
+      }
+      const json = (await res.json().catch(() => null)) as {
+        error?: string;
+        attachments?: typeof evidenceFiles;
+      } | null;
+      if (!res.ok) throw new Error(json?.error || "Failed to upload file(s).");
 
-      if (json.attachments && Array.isArray(json.attachments)) {
+      if (json?.attachments && Array.isArray(json.attachments)) {
         if (isCreate) {
-          setEvidenceFiles((prev) => [...prev, ...json.attachments]);
+          setEvidenceFiles((prev) => [...prev, ...json.attachments!]);
         } else {
-          setRejectEvidence((prev) => [...prev, ...json.attachments]);
+          setRejectEvidence((prev) => [...prev, ...json.attachments!]);
         }
       }
     } catch (err: unknown) {

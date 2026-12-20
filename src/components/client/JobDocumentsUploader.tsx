@@ -105,6 +105,10 @@ export function JobDocumentsUploader({
         }>;
       } | null;
 
+      if (response.status === 413) {
+        setError("The selected file is too large for the server upload limit. Please try a smaller file.");
+        return;
+      }
       if (!response.ok || !data?.attachments) {
         setError(data?.error || "Unable to upload the selected files.");
         return;

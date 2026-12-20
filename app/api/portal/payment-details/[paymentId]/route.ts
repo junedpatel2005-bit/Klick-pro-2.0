@@ -19,13 +19,13 @@ export async function GET(
   if (!Number.isInteger(paymentId) || paymentId < 1)
     return NextResponse.json({ error: "Invalid payment ID." }, { status: 400 });
   const payment = await db.payment.findUnique({ where: { id: paymentId } });
-  if (!payment) return NextResponse.json({ error: "Payment not found." }, { status: 404 });
   if (
-    session.role !== "ADMIN" &&
-    session.userId !== payment.clientId &&
-    session.userId !== payment.professionalId
+    !payment ||
+    (session.role !== "ADMIN" &&
+      session.userId !== payment.clientId &&
+      session.userId !== payment.professionalId)
   )
-    return NextResponse.json({ error: "Access denied." }, { status: 403 });
+    return NextResponse.json({ error: "Payment not found." }, { status: 404 });
   const milestone = payment.milestoneId
     ? await db.projectMilestone.findUnique({
         where: { id: payment.milestoneId },

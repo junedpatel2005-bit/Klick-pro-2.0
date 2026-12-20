@@ -125,13 +125,13 @@ export async function GET(
     },
   });
 
-  if (!project) return NextResponse.json({ error: "Project not found." }, { status: 404 });
   if (
-    session.role !== "ADMIN" &&
-    session.userId !== project.clientId &&
-    session.userId !== project.professionalId
+    !project ||
+    (session.role !== "ADMIN" &&
+      session.userId !== project.clientId &&
+      session.userId !== project.professionalId)
   )
-    return NextResponse.json({ error: "Access denied." }, { status: 403 });
+    return NextResponse.json({ error: "Project not found." }, { status: 404 });
 
   const [
     negotiations,

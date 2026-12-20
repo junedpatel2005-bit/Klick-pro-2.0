@@ -185,6 +185,12 @@ type FinanceData = {
   razorpayXConfigured?: boolean;
   commissionEnabled?: boolean;
   commissionRate?: number;
+  summaryTotals?: {
+    grossVolume: number;
+    proDisbursements: number;
+    inEscrow: number;
+    platformCommission: number;
+  };
 };
 
 type TabView = "all" | "payments" | "escrow" | "topups" | "withdrawals" | "ledger";
@@ -418,6 +424,19 @@ export default function AdminFinancePage() {
 
     const adminBalance = data.platformWallet?.balance ?? 0;
 
+    // When showing all dates, prefer full server-side DB aggregates so KPIs aren't
+    // capped at the latest 200 loaded rows.
+    const isAllDates = dateFilter === "ALL";
+    if (isAllDates && data.summaryTotals) {
+      return {
+        grossVolume: data.summaryTotals.grossVolume,
+        platformCommission: isCommissionOn ? data.summaryTotals.platformCommission : 0,
+        proDisbursements: data.summaryTotals.proDisbursements,
+        inEscrow: data.summaryTotals.inEscrow,
+        adminBalance,
+      };
+    }
+
     return {
       grossVolume,
       platformCommission,
@@ -425,7 +444,7 @@ export default function AdminFinancePage() {
       inEscrow,
       adminBalance,
     };
-  }, [data, isDateInRange]);
+  }, [data, dateFilter, isDateInRange]);
 
   // --- Unified Activity List (Combines all transactions so all are visible) ---
 
@@ -1359,7 +1378,11 @@ export default function AdminFinancePage() {
               {formatMoney(metrics.adminBalance)}
             </p>
           )}
-          <p className="mt-0.5 text-[11px] text-slate-500 font-medium">Current money in platform safe</p>
+          <p className="mt-0.5 text-[11px] text-slate-500 font-medium">
+            {data?.commissionEnabled
+              ? "Current treasury & escrow balance"
+              : "Held escrow & residual balance"}
+          </p>
         </div>
       </div>
 

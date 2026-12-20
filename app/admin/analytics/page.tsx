@@ -490,7 +490,9 @@ export default function AdminAnalyticsPage() {
                   <h2 className="text-base font-bold text-slate-900">
                     Where Visitors Come From
                   </h2>
-                  <p className="text-xs text-slate-500">Top traffic sources and mediums</p>
+                  <p className="text-xs text-slate-500">
+                    Top traffic sources and mediums (a single session may appear in more than one row)
+                  </p>
                 </div>
               </div>
 

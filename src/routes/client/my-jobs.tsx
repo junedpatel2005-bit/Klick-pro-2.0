@@ -334,7 +334,7 @@ export default function MyJobs() {
         </div>
       </section>
 
-      <section className="relative z-10 -mt-2 grid gap-3 sm:grid-cols-2 md:grid-cols-4 xl:grid-cols-7">
+      <section className="relative z-10 mt-4 grid gap-3 sm:grid-cols-2 md:grid-cols-4 xl:grid-cols-7">
         {[
           {
             label: "Total projects",

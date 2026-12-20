@@ -811,22 +811,21 @@ export default function ClientEarnings() {
   );
   return (
     <div className="space-y-6">
-      <section className="rounded-3xl bg-[linear-gradient(120deg,var(--color-ink),var(--color-primary))] p-7 text-white shadow-card">
-        <div className="relative overflow-hidden">
-          <div className="pointer-events-none absolute -right-24 -top-28 h-72 w-72 rounded-full bg-cyan-300/20 blur-3xl" />
-          <div className="relative flex flex-col justify-between gap-8 lg:flex-row lg:items-end">
-            <div>
-              <p className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-[.2em] text-white/65">
-                <WalletCards className="h-4 w-4" /> Client wallet
-              </p>
-              <h1 className="mt-3 max-w-xl font-display text-3xl font-bold tracking-tight sm:text-4xl">
-                Your project money, ready when you are.
-              </h1>
-              <p className="mt-3 max-w-lg text-sm leading-6 text-white/75">
-                Add funds securely with Razorpay and approve milestones without leaving your wallet.
-              </p>
-            </div>
-            <div className="min-w-[260px] rounded-2xl border border-white/20 bg-white/10 p-5 backdrop-blur-md">
+      <section className="relative overflow-hidden rounded-3xl bg-[linear-gradient(120deg,var(--color-ink),var(--color-primary))] p-5 text-white shadow-card sm:p-7">
+        <div className="pointer-events-none absolute -right-24 -top-28 h-72 w-72 rounded-full bg-cyan-300/20 blur-3xl" />
+        <div className="relative flex flex-col justify-between gap-6 sm:gap-8 lg:flex-row lg:items-end">
+          <div className="min-w-0">
+            <p className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-[.2em] text-white/65">
+              <WalletCards className="h-4 w-4" /> Client wallet
+            </p>
+            <h1 className="mt-3 max-w-xl font-display text-2xl font-bold tracking-tight sm:text-4xl">
+              Your project money, ready when you are.
+            </h1>
+            <p className="mt-3 max-w-lg text-sm leading-6 text-white/75">
+              Add funds securely with Razorpay and approve milestones without leaving your wallet.
+            </p>
+          </div>
+          <div className="w-full rounded-2xl border border-white/20 bg-white/10 p-4 backdrop-blur-md sm:w-auto sm:min-w-[260px] sm:p-5">
               <div className="flex items-center justify-between text-xs font-semibold text-white/65">
                 <span>Available balance</span>
                 <span className="inline-flex items-center gap-1.5 text-emerald-200">
@@ -862,7 +861,6 @@ export default function ClientEarnings() {
               </div>
             </div>
           </div>
-        </div>
       </section>
 
       {/* Outstanding Dues Banner */}

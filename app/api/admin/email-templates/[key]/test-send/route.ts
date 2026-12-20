@@ -4,6 +4,7 @@ import { sessionCookie, verifySession } from "@/lib/auth";
 import { sendCustomEmail, isEmailConfigured, type EmailAttachment } from "@/lib/email";
 import { interpolateVariables, renderEmailHtml } from "@/lib/email-templates/render";
 import { EMAIL_TEMPLATE_REGISTRY } from "@/lib/email-templates/registry";
+import { extractTemplatePlaceholders, isSafeEmailActionUrl } from "@/lib/validation-utils";
 import {
   buildWalletTopupReceiptPdf,
   buildWithdrawalReceiptPdf,
@@ -26,7 +27,16 @@ const testSendSchema = z.object({
   heading: z.string().min(1),
   bodyText: z.string().min(1),
   actionText: z.string().nullable().optional(),
-  actionUrl: z.string().nullable().optional(),
+  actionUrl: z
+    .string()
+    .trim()
+    .max(500)
+    .refine(
+      (value) => isSafeEmailActionUrl(value),
+      "Button link must be an http/https URL, a site-relative path starting with /, or a valid placeholder.",
+    )
+    .nullable()
+    .optional(),
 });
 
 export async function POST(request: NextRequest, { params }: { params: Promise<{ key: string }> }) {
@@ -54,13 +64,33 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   const body = await request.json().catch(() => null);
   const parsed = testSendSchema.safeParse(body);
   if (!parsed.success) {
+    const firstIssue = parsed.error.issues[0];
     return NextResponse.json(
-      { error: "Validation failed", details: parsed.error.format() },
+      { error: firstIssue?.message || "Please check the test email fields." },
       { status: 400 },
     );
   }
 
   const { recipientEmail, subject, heading, bodyText, actionText, actionUrl } = parsed.data;
+  const allowedPlaceholders = new Set([
+    ...def.variables.map((v) => v.key),
+    "action_url",
+    "website_url",
+    "support_email",
+    "user_name",
+    "year",
+  ]);
+  const unknownPlaceholders = extractTemplatePlaceholders(
+    [subject, heading, bodyText, actionText ?? "", actionUrl ?? ""].join("\n"),
+  ).filter((name) => !allowedPlaceholders.has(name));
+  if (unknownPlaceholders.length > 0) {
+    return NextResponse.json(
+      {
+        error: `Unknown template placeholder(s): ${unknownPlaceholders.map((p) => `{{${p}}}`).join(", ")}.`,
+      },
+      { status: 400 },
+    );
+  }
 
   // Hydrate with sample data
   const renderedSubject = `[TEST PREVIEW] ${interpolateVariables(subject, def.sampleData)}`;

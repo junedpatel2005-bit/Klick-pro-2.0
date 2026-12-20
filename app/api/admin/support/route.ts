@@ -1,3 +1,4 @@
+import { revalidatePath } from "next/cache";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { db } from "@/lib/db";
@@ -46,11 +47,16 @@ export async function POST(request: NextRequest) {
     });
 
     const faqs = await db.faq.findMany({ orderBy: [{ displayOrder: "asc" }, { id: "asc" }] });
+    revalidatePath("/faq");
     return NextResponse.json({ ok: true, count: faqs.length, faqs }, { status: 201 });
   }
 
   // Ensure built-in FAQs are preserved in the DB before adding the first custom FAQ
-  await ensureDefaultFaqsSeededIfEmpty().catch(() => 0);
+  try {
+    await ensureDefaultFaqsSeededIfEmpty({ forceWhenEmpty: true });
+  } catch (err) {
+    console.error("[Admin Support API] Failed to seed default FAQs:", err);
+  }
 
   const parsed = input.safeParse(await request.json().catch(() => null));
   if (!parsed.success)
@@ -70,6 +76,7 @@ export async function POST(request: NextRequest) {
       status: data.status,
     },
   });
+  revalidatePath("/faq");
   return NextResponse.json({ faq }, { status: 201 });
 }
 
@@ -100,6 +107,7 @@ export async function PUT(request: NextRequest) {
 
   try {
     const faq = await db.faq.update({ where: { id }, data: updateData });
+    revalidatePath("/faq");
     return NextResponse.json({ faq });
   } catch {
     return NextResponse.json({ error: "Unable to update FAQ item." }, { status: 500 });
@@ -164,5 +172,6 @@ export async function DELETE(request: NextRequest) {
   if (deleted.count === 0) {
     return NextResponse.json({ error: "FAQ item not found." }, { status: 404 });
   }
+  revalidatePath("/faq");
   return NextResponse.json({ ok: true, deletedFaqId: id });
 }

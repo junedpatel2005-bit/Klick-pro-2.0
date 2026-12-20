@@ -74,7 +74,7 @@ export default function AdminSettingsPage() {
   }
 
   async function handleSave() {
-    const rate = Number(formValues["commission_rate"] ?? "10");
+    const rate = Number(formValues["commission_rate"] ?? "20");
     if (!Number.isFinite(rate) || rate < 0 || rate > 100) {
       toast.error("Commission rate must be between 0 and 100.");
       return;
@@ -139,7 +139,7 @@ export default function AdminSettingsPage() {
     formValues["auto_withdrawal_enabled"] === "true" ||
     formValues["auto_withdrawal_enabled"] === "1" ||
     formValues["auto_withdrawal_enabled"] === "on";
-  const commissionRate = formValues["commission_rate"] || "10";
+  const commissionRate = formValues["commission_rate"] || "20";
   const minWithdrawal = formValues["min_withdrawal_amount"] || "500";
   const disputeLimit = formValues["dispute_limit"] || "5";
   const maxDisputeRounds = formValues["max_dispute_rounds"] || "5";

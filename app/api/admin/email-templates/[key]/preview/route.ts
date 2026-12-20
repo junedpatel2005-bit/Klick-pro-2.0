@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { sessionCookie, verifySession } from "@/lib/auth";
 import { interpolateVariables, renderEmailHtml } from "@/lib/email-templates/render";
 import { EMAIL_TEMPLATE_REGISTRY } from "@/lib/email-templates/registry";
+import { isSafeEmailActionUrl } from "@/lib/validation-utils";
 
 async function getAdminSession(request: NextRequest) {
   const token = request.cookies.get(sessionCookie)?.value;
@@ -34,6 +35,15 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     typeof payload.actionText === "string" ? payload.actionText : def.defaultActionText;
   const actionUrl =
     typeof payload.actionUrl === "string" ? payload.actionUrl : def.defaultActionUrl;
+  if (actionUrl && !isSafeEmailActionUrl(actionUrl)) {
+    return NextResponse.json(
+      {
+        error:
+          "Button link must be an http/https URL, a site-relative path starting with /, or a valid placeholder.",
+      },
+      { status: 400 },
+    );
+  }
   const customVariables =
     payload.variables && typeof payload.variables === "object" ? payload.variables : {};
 

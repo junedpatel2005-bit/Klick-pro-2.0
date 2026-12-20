@@ -31,24 +31,21 @@ import {
   countReopenMarkers,
 } from "@/lib/project-reopen";
 import { buildProjectFileUrl } from "@/lib/secure-link";
+import { recomputeProjectProgress } from "@/lib/project-progress";
+import { isSafeEvidenceUrl, stripHtmlTags } from "@/lib/validation-utils";
 
 const attachmentIds = z.array(z.number().int().positive()).min(1).max(10);
 
-// Evidence is rendered as links by admins reviewing a dispute. Without a scheme
-// check a stored "javascript:" URL would run in the admin's browser, so only
-// ordinary web URLs are accepted.
+// Evidence must be an app-issued project file URL so admins are never sent to
+// arbitrary external hosts or script URIs.
 const safeEvidenceUrl = z
   .string()
   .trim()
   .max(2000)
-  .refine((value) => {
-    try {
-      const { protocol } = new URL(value);
-      return protocol === "http:" || protocol === "https:";
-    } catch {
-      return false;
-    }
-  }, "Evidence must be a valid http or https URL.");
+  .refine(
+    (value) => isSafeEvidenceUrl(value),
+    "Evidence must be a file uploaded through Klick-Pro.",
+  );
 
 const bodySchema = z.discriminatedUnion("action", [
   z.object({
@@ -158,7 +155,12 @@ const bodySchema = z.discriminatedUnion("action", [
       .int("Rating must be a whole number between 1 and 5.")
       .min(1, "Rating must be at least 1 star.")
       .max(5, "Rating cannot exceed 5 stars."),
-    comment: z.string().trim().max(2000, "Review comment cannot exceed 2000 characters.").nullish(),
+    comment: z
+      .string()
+      .trim()
+      .max(2000, "Review comment cannot exceed 2000 characters.")
+      .transform((val) => stripHtmlTags(val))
+      .nullish(),
   }),
   z.object({
     action: z.literal("submit-dispute"),
@@ -168,8 +170,13 @@ const bodySchema = z.discriminatedUnion("action", [
     message: z
       .string()
       .trim()
-      .min(10, "Dispute description must be at least 10 characters.")
-      .max(4000, "Dispute description cannot exceed 4000 characters."),
+      .transform((val) => stripHtmlTags(val))
+      .pipe(
+        z
+          .string()
+          .min(10, "Dispute description must be at least 10 characters.")
+          .max(4000, "Dispute description cannot exceed 4000 characters."),
+      ),
     evidence: z
       .array(
         z.object({
@@ -188,7 +195,12 @@ const bodySchema = z.discriminatedUnion("action", [
     projectId: z.number().int().positive(),
     disputeId: z.number().int().positive(),
     responseAction: z.enum(["ACCEPT", "REJECT"]),
-    message: z.string().trim().max(4000).optional(),
+    message: z
+      .string()
+      .trim()
+      .max(4000)
+      .transform((val) => stripHtmlTags(val))
+      .optional(),
     evidence: z
       .array(
         z.object({
@@ -211,7 +223,11 @@ const bodySchema = z.discriminatedUnion("action", [
     action: z.literal("send-dispute-message"),
     projectId: z.number().int().positive(),
     disputeId: z.number().int().positive(),
-    message: z.string().trim().min(1).max(4000),
+    message: z
+      .string()
+      .trim()
+      .transform((val) => stripHtmlTags(val))
+      .pipe(z.string().min(1, "Message cannot be empty.").max(4000)),
   }),
   z.object({
     action: z.literal("reopen-project"),
@@ -448,11 +464,21 @@ export async function POST(request: NextRequest) {
           },
           { status: 409 },
         );
+      if (!["IN_PROGRESS", "REVISION_REQUESTED", "AWAITING_CLIENT_REVIEW"].includes(project.status))
+        return NextResponse.json(
+          {
+            error:
+              project.status === "READY_TO_START"
+                ? "The client must start work before progress updates can be posted."
+                : "Progress cannot be updated in the project's current status.",
+          },
+          { status: 409 },
+        );
       const stageText = input.stage?.trim() || project.currentStage || "In Progress";
       const noteText = input.note?.trim() || `Progress updated to ${input.progress}%`;
       await db.projectTracking.update({
         where: { id: project.id },
-        data: { status: "IN_PROGRESS", progress: input.progress, currentStage: stageText },
+        data: { progress: input.progress, currentStage: stageText },
       });
       await event("PROGRESS_UPDATED", `Progress updated — ${input.progress}%`, noteText, {
         progress: input.progress,
@@ -1164,6 +1190,7 @@ export async function POST(request: NextRequest) {
         where: { id: project.id },
         data: { status: "FINAL_WORK_SUBMITTED" },
       });
+      await recomputeProjectProgress(db, project.id, { statusOverride: "FINAL_WORK_SUBMITTED" });
       await event("FINAL_WORK_SUBMITTED", "Final work submitted", input.note, {
         attachmentJson: JSON.stringify(attachments),
       });
@@ -1773,10 +1800,24 @@ export async function POST(request: NextRequest) {
       const review = await db.projectReview.findUnique({ where: { trackingId: project.id } });
       if (!review || review.rating === null)
         return NextResponse.json({ error: "No client review is available yet." }, { status: 409 });
-      await db.projectReview.update({
-        where: { trackingId: project.id },
+      if (review.professionalResponse !== null)
+        return NextResponse.json(
+          { error: "You have already responded to this review." },
+          { status: 409 },
+        );
+      const updated = await db.projectReview.updateMany({
+        where: {
+          trackingId: project.id,
+          rating: { not: null },
+          professionalResponse: null,
+        },
         data: { professionalResponse: input.response, professionalResponseAt: new Date() },
       });
+      if (updated.count !== 1)
+        return NextResponse.json(
+          { error: "You have already responded to this review." },
+          { status: 409 },
+        );
       await event(
         "REVIEW_RESPONSE_SUBMITTED",
         "Response to client review submitted",

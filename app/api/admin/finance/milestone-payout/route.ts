@@ -10,6 +10,7 @@ import { getPlatformCommissionRate } from "@/lib/platform-settings";
 import { sessionCookie, verifySession } from "@/lib/auth";
 import { notifyMilestonePayoutApproved } from "@/lib/marketplace-notifications";
 import { emitRealtimeProjectUpdate } from "@/lib/realtime";
+import { recomputeProjectProgress } from "@/lib/project-progress";
 
 const schema = z.object({ paymentId: z.number().int().positive() });
 
@@ -140,10 +141,12 @@ export async function POST(request: NextRequest) {
             type: { in: ["WALLET_MILESTONE_FUNDED", "WALLET_MILESTONE_PENDING_APPROVAL"] },
           },
           data: {
+            type: "WALLET_MILESTONE_COMPLETED",
             status: "COMPLETED",
             description: `Milestone payout approved: ${milestone.title}`,
           },
         });
+        await recomputeProjectProgress(tx, payment.projectTrackingId!);
         await tx.projectTransaction.updateMany({
           where: {
             trackingId: payment.projectTrackingId!,

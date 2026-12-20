@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { sessionCookie, verifySession } from "@/lib/auth";
 import { notifyUsers } from "@/lib/marketplace-notifications";
 import { emitRealtimeDisputeMessage } from "@/lib/realtime";
+import { stripHtmlTags } from "@/lib/validation-utils";
 
 async function admin(request: NextRequest) {
   const token = request.cookies.get(sessionCookie)?.value;
@@ -23,7 +24,11 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   const parsed = z
     .object({
       recipient: z.enum(["CLIENT", "PROFESSIONAL", "ALL"]).optional().default("ALL"),
-      message: z.string().trim().min(1).max(4000),
+      message: z
+        .string()
+        .trim()
+        .transform((val) => stripHtmlTags(val))
+        .pipe(z.string().min(1, "Message cannot be empty.").max(4000)),
     })
     .safeParse(await request.json().catch(() => null));
   if (!Number.isInteger(disputeId) || disputeId < 1 || !parsed.success)

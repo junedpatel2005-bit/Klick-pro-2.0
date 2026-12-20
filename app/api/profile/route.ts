@@ -2,10 +2,21 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { sessionCookie, verifySession } from "@/lib/auth";
+import { PERSON_NAME_REGEX } from "@/lib/validation-utils";
 
 const profileSchema = z.object({
-  firstName: z.string().trim().min(1, "First name is required.").max(80),
-  lastName: z.string().trim().min(1, "Last name is required.").max(80),
+  firstName: z
+    .string({ error: "First name is required." })
+    .trim()
+    .min(1, "First name is required.")
+    .max(80, "First name cannot exceed 80 characters.")
+    .regex(PERSON_NAME_REGEX, "First name may only contain letters, spaces, hyphens, apostrophes, and periods."),
+  lastName: z
+    .string({ error: "Last name is required." })
+    .trim()
+    .min(1, "Last name is required.")
+    .max(80, "Last name cannot exceed 80 characters.")
+    .regex(PERSON_NAME_REGEX, "Last name may only contain letters, spaces, hyphens, apostrophes, and periods."),
   address: z
     .string({ error: "Address is required." })
     .trim()

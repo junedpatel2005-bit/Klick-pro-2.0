@@ -339,6 +339,15 @@ export async function releaseDisputeToProfessional(
   },
 ) {
   if (input.amount <= 0) return { payoutAmount: 0 };
+  if (input.paymentId) {
+    const existingGrossCredit = await tx.walletTransaction.findUnique({
+      where: { idempotencyKey: `payment-${input.paymentId}-professional-gross-credit` },
+      select: { id: true },
+    });
+    if (existingGrossCredit) {
+      throw new Error("DISPUTE_ESCROW_ALREADY_SETTLED");
+    }
+  }
   const adminId = await getSettlementAdminId(tx);
   await recordTransaction(tx, {
     userId: adminId,

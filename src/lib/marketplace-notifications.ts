@@ -14,7 +14,7 @@ import { sendNotificationEmail, type EmailAttachment } from "@/lib/email";
 import { sendSms, resolveSmsTemplate } from "@/lib/sms/engine";
 import { enqueueBackgroundJob } from "@/lib/background-jobs";
 import { maskDestinationString } from "@/lib/account-formatting";
-import { formatReadableLabel } from "@/lib/utils";
+import { capitalizeWords, formatReadableLabel } from "@/lib/utils";
 import { encryptPathIds } from "@/lib/secure-link";
 import {
   buildWalletTopupReceiptPdf,
@@ -69,10 +69,11 @@ async function sendEmails(
           recipient.email.trim(),
       )
       .map(async (recipient) => {
-        const recipientName =
+        const recipientName = capitalizeWords(
           [recipient.firstName, recipient.lastName].filter(Boolean).join(" ").trim() ||
-          recipient.firstName ||
-          "";
+            recipient.firstName ||
+            "",
+        );
 
         let attachments: EmailAttachment[] | undefined;
         if (notification.buildAttachments) {
@@ -137,10 +138,11 @@ async function sendSmsNotifications(
 
   const results = await Promise.allSettled(
     validRecipients.map((recipient) => {
-      const recipientName =
+      const recipientName = capitalizeWords(
         [recipient.firstName, recipient.lastName].filter(Boolean).join(" ").trim() ||
-        recipient.firstName ||
-        "";
+          recipient.firstName ||
+          "",
+      );
 
       const audience =
         (recipient.role as "CLIENT" | "PROFESSIONAL" | "ADMIN" | "SYSTEM") || undefined;
@@ -265,14 +267,16 @@ async function projectEmailDetails(projectId: number): Promise<{
       return "Not specified";
     }
   };
-  const clientName =
+  const clientName = capitalizeWords(
     [project.client?.firstName, project.client?.lastName].filter(Boolean).join(" ").trim() ||
-    "Client";
-  const profName =
+      "Client",
+  );
+  const profName = capitalizeWords(
     [project.professional?.firstName, project.professional?.lastName]
       .filter(Boolean)
       .join(" ")
-      .trim() || "Professional";
+      .trim() || "Professional",
+  );
   const projectTitle = job?.title?.trim() || "Marketplace Project";
   const amountStr =
     request?.bidAmount != null ? `₹${request.bidAmount.toLocaleString("en-IN")}` : "Not specified";
@@ -342,8 +346,9 @@ async function jobEmailDetails(jobId: number): Promise<{
   });
   if (!job) return { details: [], variables: {} };
 
-  const clientName =
-    [job.user?.firstName, job.user?.lastName].filter(Boolean).join(" ").trim() || "Client";
+  const clientName = capitalizeWords(
+    [job.user?.firstName, job.user?.lastName].filter(Boolean).join(" ").trim() || "Client",
+  );
   const jobTitle = job.title?.trim() || "Job Posting";
   const categoryName = job.category?.trim() || "General Services";
   const jobLocation = job.locationLabel?.trim() || "Remote";
@@ -494,7 +499,7 @@ export function notifyAdminsOfNewAccount(user: {
   lastName: string;
   role: string;
 }) {
-  const name = `${user.firstName} ${user.lastName}`.trim() || "A new user";
+  const name = capitalizeWords(`${user.firstName} ${user.lastName}`.trim()) || "A new user";
   const roleLabel = user.role === "PROFESSIONAL" ? "professional" : "client";
   return notifyRole("ADMIN", {
     type: "NEW_ACCOUNT",
@@ -790,6 +795,7 @@ export async function notifyDisputeDecided(input: {
   clientId: number;
   professionalId: number;
   decision: "CLIENT_WINS" | "PROFESSIONAL_WINS" | "PARTIAL_SETTLEMENT";
+  clientAction?: "REVISION" | "REFUND";
   refundAmount?: number;
   payoutAmount?: number;
   reason?: string;
@@ -797,7 +803,11 @@ export async function notifyDisputeDecided(input: {
   const jobLabel = input.jobTitle?.trim() || "your project";
   const decisionLabel =
     input.decision === "CLIENT_WINS"
-      ? "Client Wins (Refund processed)"
+      ? (input.refundAmount ?? 0) > 0
+        ? "Client Wins (Refund processed)"
+        : input.clientAction === "REVISION"
+          ? "Client Wins (Revision required)"
+          : "Client Wins (Milestone cancelled)"
       : input.decision === "PROFESSIONAL_WINS"
         ? "Professional Wins (Payment released)"
         : `Partial Settlement (Split: ₹${(input.refundAmount ?? 0).toLocaleString("en-IN")} refund / ₹${(input.payoutAmount ?? 0).toLocaleString("en-IN")} payout)`;
@@ -987,9 +997,10 @@ export async function notifyWalletTopupReceipt(input: {
     href: "/earnings",
     transactional: true,
     buildAttachments: async (recipient) => {
-      const fullName =
+      const fullName = capitalizeWords(
         [recipient.firstName, recipient.lastName].filter(Boolean).join(" ").trim() ||
-        "Klick-Pro User";
+          "Klick-Pro User",
+      );
       const pdf = await buildWalletTopupReceiptPdf({
         receiptNo,
         amount: input.amount,
@@ -1080,9 +1091,10 @@ export async function notifyWithdrawalReceipt(input: {
       failureReason?: string | null,
     ) =>
     async (recipient: EmailRecipient): Promise<EmailAttachment[]> => {
-      const fullName =
+      const fullName = capitalizeWords(
         [recipient.firstName, recipient.lastName].filter(Boolean).join(" ").trim() ||
-        "Klick-Pro User";
+          "Klick-Pro User",
+      );
       const pdf = await buildWithdrawalReceiptPdf({
         receiptNo,
         status,
@@ -1257,7 +1269,7 @@ export async function notifyJobPosted(job: {
     select: { firstName: true, lastName: true },
   });
   const clientName = clientUser
-    ? `${clientUser.firstName} ${clientUser.lastName}`.trim()
+    ? capitalizeWords(`${clientUser.firstName} ${clientUser.lastName}`.trim())
     : "Client";
   const budgetStr =
     job.budgetMin != null && job.budgetMax != null
@@ -1342,7 +1354,9 @@ export async function notifyProposalSubmitted(input: {
     where: { id: input.professionalId },
     select: { firstName: true, lastName: true },
   });
-  const proName = proUser ? `${proUser.firstName} ${proUser.lastName}`.trim() : "A professional";
+  const proName = proUser
+    ? capitalizeWords(`${proUser.firstName} ${proUser.lastName}`.trim())
+    : "A professional";
   const amountStr = `₹${input.bidAmount.toLocaleString("en-IN")}`;
   const proposalHref = input.proposalId
     ? `/job/${input.jobId}?proposal=${input.proposalId}`
@@ -1387,7 +1401,9 @@ export async function notifyProposalUpdated(input: {
     where: { id: input.professionalId },
     select: { firstName: true, lastName: true },
   });
-  const proName = proUser ? `${proUser.firstName} ${proUser.lastName}`.trim() : "A professional";
+  const proName = proUser
+    ? capitalizeWords(`${proUser.firstName} ${proUser.lastName}`.trim())
+    : "A professional";
   const amountStr = `₹${input.bidAmount.toLocaleString("en-IN")}`;
   const proposalHref = input.proposalId
     ? `/job/${input.jobId}?proposal=${input.proposalId}`
@@ -1438,8 +1454,12 @@ export async function notifyContractAwarded(input: {
       select: { firstName: true, lastName: true },
     }),
   ]);
-  const clientName = clientUser ? `${clientUser.firstName} ${clientUser.lastName}`.trim() : "Client";
-  const proName = proUser ? `${proUser.firstName} ${proUser.lastName}`.trim() : "Professional";
+  const clientName = clientUser
+    ? capitalizeWords(`${clientUser.firstName} ${clientUser.lastName}`.trim())
+    : "Client";
+  const proName = proUser
+    ? capitalizeWords(`${proUser.firstName} ${proUser.lastName}`.trim())
+    : "Professional";
   const amountStr = `₹${input.bidAmount.toLocaleString("en-IN")}`;
 
   // 1. Notify Professional only (the client accepted the contract, so client does not need a self-notification)
@@ -1486,8 +1506,12 @@ export async function notifyHireRequestSent(input: {
       select: { firstName: true, lastName: true },
     }),
   ]);
-  const clientName = clientUser ? `${clientUser.firstName} ${clientUser.lastName}`.trim() : "A client";
-  const proName = proUser ? `${proUser.firstName} ${proUser.lastName}`.trim() : "A professional";
+  const clientName = clientUser
+    ? capitalizeWords(`${clientUser.firstName} ${clientUser.lastName}`.trim())
+    : "A client";
+  const proName = proUser
+    ? capitalizeWords(`${proUser.firstName} ${proUser.lastName}`.trim())
+    : "A professional";
 
   // 1. Notify Professional
   const offerStr = `₹${input.bidAmount.toLocaleString("en-IN")}`;
@@ -1558,7 +1582,9 @@ export async function notifyVerificationSubmitted(input: {
     where: { id: input.userId },
     select: { firstName: true, lastName: true, role: true },
   });
-  const name = user ? `${user.firstName} ${user.lastName}`.trim() : `User #${input.userId}`;
+  const name = user
+    ? capitalizeWords(`${user.firstName} ${user.lastName}`.trim())
+    : `User #${input.userId}`;
   const roleLabel = user?.role === "PROFESSIONAL" ? "Professional" : "Client";
 
 
@@ -1587,8 +1613,12 @@ export async function notifyProjectCompleted(input: {
       select: { firstName: true, lastName: true },
     }),
   ]);
-  const clientName = clientUser ? `${clientUser.firstName} ${clientUser.lastName}`.trim() : "Client";
-  const proName = proUser ? `${proUser.firstName} ${proUser.lastName}`.trim() : "Professional";
+  const clientName = clientUser
+    ? capitalizeWords(`${clientUser.firstName} ${clientUser.lastName}`.trim())
+    : "Client";
+  const proName = proUser
+    ? capitalizeWords(`${proUser.firstName} ${proUser.lastName}`.trim())
+    : "Professional";
 
   await notifyUsers([input.clientId, input.professionalId], {
     type: "PROJECT_COMPLETED",

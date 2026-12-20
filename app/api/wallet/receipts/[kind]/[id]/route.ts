@@ -51,12 +51,13 @@ export async function GET(
       },
     });
 
-    if (!tx || tx.type !== "WALLET_TOP_UP" || tx.status !== "COMPLETED") {
+    if (
+      !tx ||
+      tx.type !== "WALLET_TOP_UP" ||
+      tx.status !== "COMPLETED" ||
+      (session.role !== "ADMIN" && tx.wallet.userId !== session.userId)
+    ) {
       return NextResponse.json({ error: "Completed wallet top-up not found." }, { status: 404 });
-    }
-
-    if (session.role !== "ADMIN" && tx.wallet.userId !== session.userId) {
-      return NextResponse.json({ error: "Access denied." }, { status: 403 });
     }
 
     const user = tx.wallet.user;
@@ -98,12 +99,11 @@ export async function GET(
       },
     });
 
-    if (!withdrawal) {
+    if (
+      !withdrawal ||
+      (session.role !== "ADMIN" && withdrawal.professionalId !== session.userId)
+    ) {
       return NextResponse.json({ error: "Withdrawal record not found." }, { status: 404 });
-    }
-
-    if (session.role !== "ADMIN" && withdrawal.professionalId !== session.userId) {
-      return NextResponse.json({ error: "Access denied." }, { status: 403 });
     }
 
     const wallet = await db.wallet

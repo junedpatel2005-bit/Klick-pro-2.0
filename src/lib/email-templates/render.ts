@@ -113,13 +113,34 @@ export function renderEmailHtml(input: {
       </table>`
     : "";
 
-  // Ensure actionUrl is absolute for Gmail
-  const rawActionUrl = input.actionUrl?.trim() || null;
-  const safeActionUrl = rawActionUrl
-    ? rawActionUrl.startsWith("http://") || rawActionUrl.startsWith("https://")
-      ? rawActionUrl
-      : `${safeWebsiteUrl.replace(/\/$/, "")}/${rawActionUrl.replace(/^\//, "")}`
-    : null;
+  // Ensure actionUrl is safe and absolute for email clients
+  let cleanedRawUrl = "";
+  if (input.actionUrl) {
+    for (let i = 0; i < input.actionUrl.length; i += 1) {
+      const code = input.actionUrl.charCodeAt(i);
+      if (code >= 0x20 && code !== 0x7f) cleanedRawUrl += input.actionUrl[i];
+    }
+  }
+  const rawActionUrl = cleanedRawUrl.trim() || null;
+  let safeActionUrl: string | null = null;
+  if (rawActionUrl) {
+    if (rawActionUrl.startsWith("http://") || rawActionUrl.startsWith("https://")) {
+      try {
+        const parsed = new URL(rawActionUrl);
+        if (parsed.protocol === "http:" || parsed.protocol === "https:") {
+          safeActionUrl = rawActionUrl;
+        }
+      } catch {
+        safeActionUrl = null;
+      }
+    } else if (
+      rawActionUrl.startsWith("/") &&
+      !rawActionUrl.startsWith("//") &&
+      !rawActionUrl.includes("\\")
+    ) {
+      safeActionUrl = `${safeWebsiteUrl.replace(/\/$/, "")}${rawActionUrl}`;
+    }
+  }
 
   const actionButton =
     input.actionText && safeActionUrl

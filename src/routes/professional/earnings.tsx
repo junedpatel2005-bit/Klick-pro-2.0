@@ -157,6 +157,7 @@ function parseDestinationSummary(destinationLabel: string | null, destinationTyp
 }
 type Wallet = {
   total: number;
+  thisMonth?: number;
   grossTotal?: number;
   commission: number;
   commissionEnabled?: boolean;
@@ -753,7 +754,7 @@ export default function Earnings() {
             <Stat
               icon={Clock3}
               label="This month"
-              value={`₹${thisMonth.toLocaleString()}`}
+              value={`₹${(wallet.thisMonth ?? thisMonth).toLocaleString()}`}
               onClick={() => setSelectedStat("month")}
             />
             <Stat
@@ -1588,9 +1589,11 @@ export default function Earnings() {
                         <CheckCircle2 className="h-3 w-3" />
                         {i.type === "PLATFORM_COMMISSION"
                           ? "Deducted"
-                          : i.status === "COMPLETED"
-                            ? "Credited to wallet"
-                            : i.status}
+                          : i.type === "WALLET_MILESTONE_PENDING_APPROVAL"
+                            ? "Pending approval"
+                            : i.status === "COMPLETED"
+                              ? "Credited to wallet"
+                              : i.status}
                       </span>
                     </div>
                   </div>

@@ -36,22 +36,50 @@ import { isValidEmailFormat } from "@/lib/email-validation";
 import { getSafeRedirectUrl, isAllowedRedirect } from "@/lib/safe-redirect";
 import { capitalizeWords } from "@/lib/utils";
 import { PASSWORD_POLICY_SUMMARY, SPECIAL_CHAR_REGEX } from "@/lib/password-validation";
+import { PERSON_NAME_REGEX, sanitizePersonName } from "@/lib/validation-utils";
 
 const passwordSchema = z
-  .string()
+  .string({ error: "Password is required." })
   .min(8, "Password must be at least 8 characters.")
   .regex(/[A-Z]/, "Password must include an uppercase letter.")
   .regex(/[a-z]/, "Password must include a lowercase letter.")
   .regex(/\d/, "Password must include a number.")
   .regex(SPECIAL_CHAR_REGEX, "Password must include a special character.");
 const registerSchema = z.object({
-  firstName: z.string().min(1).max(80),
-  lastName: z.string().min(1).max(80),
-  email: z.string().email(),
-  phone: z.string().min(7).max(25).optional(),
+  firstName: z
+    .string({ error: "First name is required." })
+    .trim()
+    .min(1, "First name is required.")
+    .max(80, "First name cannot exceed 80 characters.")
+    .regex(
+      PERSON_NAME_REGEX,
+      "First name may only contain letters, spaces, hyphens, apostrophes, and periods.",
+    ),
+  lastName: z
+    .string({ error: "Last name is required." })
+    .trim()
+    .min(1, "Last name is required.")
+    .max(80, "Last name cannot exceed 80 characters.")
+    .regex(
+      PERSON_NAME_REGEX,
+      "Last name may only contain letters, spaces, hyphens, apostrophes, and periods.",
+    ),
+  email: z
+    .string({ error: "Email address is required." })
+    .trim()
+    .email("Please enter a valid email address."),
+  phone: z
+    .string({ error: "Enter a valid phone number." })
+    .min(7, "Phone number must be at least 7 digits.")
+    .max(25, "Phone number is too long.")
+    .optional(),
   password: passwordSchema,
-  role: z.enum(["CLIENT", "PROFESSIONAL"]),
-  terms: z.literal(true),
+  role: z.enum(["CLIENT", "PROFESSIONAL"], {
+    error: "Please choose either Client or Professional.",
+  }),
+  terms: z.literal(true, {
+    error: "Please accept the terms and privacy policy to continue.",
+  }),
 });
 const credentials = z.object({ email: z.string().email(), password: z.string().min(1) });
 const tokenHash = (value: string) => createHash("sha256").update(value).digest("hex");
@@ -512,8 +540,8 @@ export async function GET(
       });
 
       const names = (profile.name ?? "New User").trim().split(/\s+/, 2);
-      const rawFirst = profile.given_name ?? names[0] ?? "New";
-      const rawLast = profile.family_name ?? names[1] ?? "";
+      const rawFirst = sanitizePersonName(profile.given_name ?? names[0] ?? "New");
+      const rawLast = sanitizePersonName(profile.family_name ?? names[1] ?? "");
       const firstName = capitalizeWords(rawFirst) || "New";
       const lastName = capitalizeWords(rawLast) || "";
       const avatarUrl = profile.picture?.trim() || null;
@@ -875,18 +903,10 @@ export async function POST(
         fields.email = "Enter a valid email address.";
       } else if (!(await hasValidEmailDomain(parsed.data.email))) {
         fields.email = "This email domain does not exist. Enter a valid email address.";
-      } else {
-        const emailTaken = await db.user.findFirst({
-          where: { email: { equals: parsed.data.email.trim(), mode: "insensitive" } },
-          select: { id: true },
-        });
-        if (emailTaken) fields.email = "Email is already registered.";
       }
+      // Deliberately avoid leaking whether an email is already registered (anti-enumeration).
     }
-    if (parsed.data.phone) {
-      const phoneTaken = await db.user.findFirst({ where: { phone: parsed.data.phone } });
-      if (phoneTaken) fields.phone = "Phone number is already registered.";
-    }
+    // Deliberately avoid leaking whether a phone number is already registered (anti-enumeration).
     return NextResponse.json({ fields }, { status: 200 });
   }
 
@@ -931,16 +951,17 @@ export async function POST(
     const existingPhoneUser = data.phone
       ? await db.user.findFirst({ where: { phone: data.phone } })
       : null;
-    const duplicateFields: Record<string, string> = {};
-    if (existingEmailUser) duplicateFields.email = "Email is already registered.";
-    if (existingPhoneUser) duplicateFields.phone = "Phone number is already registered.";
     if (existingEmailUser || existingPhoneUser) {
+      // Return a uniform response to avoid account enumeration via registration.
       return NextResponse.json(
         {
-          error: "An account already exists with that email or phone.",
-          fields: duplicateFields,
+          success: true,
+          message:
+            "If this email is eligible, a verification link has been sent. If you already have an account, please sign in or reset your password.",
+          email: normalizedEmail,
+          redirect: `/verify?email=${encodeURIComponent(normalizedEmail)}&sent=1`,
         },
-        { status: 409 },
+        { status: 202 },
       );
     }
     const firstName = capitalizeWords(data.firstName.trim()) || data.firstName.trim();
@@ -1419,11 +1440,12 @@ export async function POST(
     const user = await db.user.findFirst({
       where: { email: { equals: email, mode: "insensitive" } },
     });
-    if (!user) {
-      return safe("This email is not registered. Please check your email or sign up first.", 404);
-    }
-    if (!user.isActive) {
-      return safe(DISABLED_ACCOUNT_MESSAGE, 403);
+    const genericResetResponse = {
+      success: true,
+      message: "If an account exists with that email, a password reset link has been sent.",
+    };
+    if (!user || !user.isActive) {
+      return NextResponse.json(genericResetResponse, { status: 200 });
     }
     const raw = randomBytes(32).toString("hex");
     await db.$transaction([
@@ -1465,10 +1487,7 @@ export async function POST(
         ),
       { userId: user.id },
     );
-    return NextResponse.json({
-      success: true,
-      message: "Password reset link sent to your registered email.",
-    });
+    return NextResponse.json(genericResetResponse, { status: 200 });
   }
   if (action === "forgot-password-phone") {
     const parsed = z.object({ phone: z.string().min(7).max(25) }).safeParse(body);
@@ -1479,21 +1498,16 @@ export async function POST(
     const user = await db.user.findFirst({
       where: { phone: { in: phoneLookupCandidates(phone) } },
     });
-    if (!user || (user.role !== "CLIENT" && user.role !== "PROFESSIONAL")) {
-      return safe(
-        "This phone number is not registered. Please check your number or sign up first.",
-        404,
-      );
-    }
-    if (!user.isActive) {
-      return safe(DISABLED_ACCOUNT_MESSAGE, 403);
+    const genericPhoneResponse = {
+      success: true,
+      message: "If an account exists with that phone number, a verification code has been sent.",
+    };
+    if (!user || !user.isActive || (user.role !== "CLIENT" && user.role !== "PROFESSIONAL")) {
+      return NextResponse.json(genericPhoneResponse, { status: 200 });
     }
     const result = await requestPhoneOtp(user.phone ?? phone, user.role);
     if (!result.ok) return safe(result.error, result.status);
-    return NextResponse.json({
-      success: true,
-      message: "Verification code sent to your registered phone number.",
-    });
+    return NextResponse.json(genericPhoneResponse, { status: 200 });
   }
   if (action === "verify-forgot-password-phone") {
     const parsed = z
