@@ -1,6 +1,14 @@
 import "server-only";
 import { db } from "@/lib/db";
 import { removeProjectFile } from "@/lib/project-file-storage";
+import {
+  UserDeletionBlockedError,
+  evaluateUserDeletionBlockers,
+  isProjectActiveForDeletion,
+  type UserDeletionBlockers,
+} from "@/lib/user-deletion-guards";
+
+export { UserDeletionBlockedError, type UserDeletionBlockers };
 
 export type UserDeletionPreview = {
   user: {
@@ -38,6 +46,9 @@ export type UserDeletionPreview = {
     savedItems: number;
     storedFiles: number;
     sessions: number;
+    openDisputes: number;
+    pendingWithdrawals: number;
+    fundedEscrowPayments: number;
   };
   financials: {
     walletBalance: number;
@@ -48,6 +59,7 @@ export type UserDeletionPreview = {
     jobTitles: string[];
     projectTitles: string[];
   };
+  deletionBlockers: UserDeletionBlockers;
 };
 
 async function collectUserDeletionScope(userId: number) {
@@ -257,6 +269,8 @@ export async function getUserDeletionPreview(userId: number): Promise<UserDeleti
     favJobs,
     savedPros,
     sessions,
+    openDisputes,
+    pendingWithdrawals,
   ] = await Promise.all([
     jobIds.length > 0 ? db.clientJobAttachment.count({ where: { jobId: { in: jobIds } } }) : 0,
     db.projectMilestone.count({
@@ -339,11 +353,35 @@ export async function getUserDeletionPreview(userId: number): Promise<UserDeleti
       where: { OR: [{ userId }, { professionalId: userId }] },
     }),
     db.session.count({ where: { userId } }),
+    disputeIds.length > 0
+      ? db.projectDispute.count({
+          where: { id: { in: disputeIds }, status: { not: "RESOLVED" } },
+        })
+      : 0,
+    db.projectWithdrawal.count({
+      where: {
+        status: "PENDING",
+        OR: [
+          { professionalId: userId },
+          ...(paymentIds.length > 0 ? [{ paymentId: { in: paymentIds } }] : []),
+        ],
+      },
+    }),
   ]);
 
-  const activeProjects = trackings.filter(
-    (t) => !["COMPLETED", "CLOSED", "CANCELLED"].includes(t.status.toUpperCase()),
-  ).length;
+  const activeProjects = trackings.filter((t) => isProjectActiveForDeletion(t.status)).length;
+  const escrowPayments = relatedPayments.filter(
+    (p) => p.status === "FUNDED" || p.status === "AWAITING_ADMIN_APPROVAL",
+  );
+  const fundedEscrowCount = escrowPayments.length;
+  const fundedEscrowAmount = escrowPayments.reduce((sum, p) => sum + (p.amount ?? 0), 0);
+  const deletionBlockers = evaluateUserDeletionBlockers({
+    activeProjects,
+    fundedEscrowCount,
+    fundedEscrowAmount,
+    openDisputes,
+    pendingWithdrawals,
+  });
 
   const completedPaymentsTotal = relatedPayments
     .filter((p) => p.status === "COMPLETED")
@@ -385,6 +423,9 @@ export async function getUserDeletionPreview(userId: number): Promise<UserDeleti
       savedItems: favJobs + savedPros,
       storedFiles: storedFileIds.length,
       sessions,
+      openDisputes,
+      pendingWithdrawals,
+      fundedEscrowPayments: fundedEscrowCount,
     },
     financials: {
       walletBalance: userWallet?.balance ?? 0,
@@ -399,6 +440,7 @@ export async function getUserDeletionPreview(userId: number): Promise<UserDeleti
         .map((t) => `${t.job?.title?.trim() || `Project #${t.id}`} (${t.status})`)
         .slice(0, 5),
     },
+    deletionBlockers,
   };
 }
 
@@ -421,6 +463,65 @@ export async function deleteUserAndAllRelatedData(userId: number, adminActorId: 
   } = scope;
 
   await db.$transaction(async (tx) => {
+    // 0. Safety block: never delete a user with active projects, held escrow,
+    // open disputes, or pending withdrawals. Check fresh state inside the tx.
+    const [txActiveProjects, txEscrowPayments, txOpenDisputes, txPendingWithdrawals] =
+      await Promise.all([
+        tx.projectTracking.count({
+          where: {
+            OR: [
+              { clientId: userId },
+              { professionalId: userId },
+              ...(jobIds.length > 0 ? [{ jobId: { in: jobIds } }] : []),
+            ],
+            status: { notIn: ["COMPLETED", "CLOSED", "CANCELLED"] },
+          },
+        }),
+        tx.payment.findMany({
+          where: {
+            status: { in: ["FUNDED", "AWAITING_ADMIN_APPROVAL"] },
+            OR: [
+              { clientId: userId },
+              { professionalId: userId },
+              ...(jobIds.length > 0 ? [{ jobId: { in: jobIds } }] : []),
+              ...(trackingIds.length > 0 ? [{ projectTrackingId: { in: trackingIds } }] : []),
+            ],
+          },
+          select: { amount: true },
+        }),
+        tx.projectDispute.count({
+          where: {
+            status: { not: "RESOLVED" },
+            OR: [
+              { clientId: userId },
+              { professionalId: userId },
+              { reporterId: userId },
+              ...(trackingIds.length > 0 ? [{ trackingId: { in: trackingIds } }] : []),
+            ],
+          },
+        }),
+        tx.projectWithdrawal.count({
+          where: {
+            status: "PENDING",
+            OR: [
+              { professionalId: userId },
+              ...(paymentIds.length > 0 ? [{ paymentId: { in: paymentIds } }] : []),
+            ],
+          },
+        }),
+      ]);
+
+    const blockers = evaluateUserDeletionBlockers({
+      activeProjects: txActiveProjects,
+      fundedEscrowCount: txEscrowPayments.length,
+      fundedEscrowAmount: txEscrowPayments.reduce((sum, p) => sum + (p.amount ?? 0), 0),
+      openDisputes: txOpenDisputes,
+      pendingWithdrawals: txPendingWithdrawals,
+    });
+    if (blockers.blocked) {
+      throw new UserDeletionBlockedError(blockers);
+    }
+
     // 1. Disputes & dispute messages (ProjectDispute has onDelete: Restrict on users/trackings/milestones)
     await tx.projectDisputeMessage.deleteMany({
       where: {

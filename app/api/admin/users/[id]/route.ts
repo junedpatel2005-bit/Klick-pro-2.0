@@ -4,6 +4,7 @@ import { db } from "@/lib/db";
 import { sessionCookie, verifySession } from "@/lib/auth";
 import { encryptRouteToken, resolveRouteEntityId } from "@/lib/secure-link";
 import {
+  UserDeletionBlockedError,
   deleteUserAndAllRelatedData,
   getUserDeletionPreview,
 } from "@/lib/admin-user-deletion";
@@ -105,6 +106,12 @@ export async function DELETE(
     }
     return NextResponse.json({ ok: true, deleted });
   } catch (error) {
+    if (error instanceof UserDeletionBlockedError) {
+      return NextResponse.json(
+        { error: error.message, blockers: error.blockers },
+        { status: 409 },
+      );
+    }
     logServerError("admin.user.delete.failed", error, {
       requestId: request.headers.get("x-request-id"),
     });

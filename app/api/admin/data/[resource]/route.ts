@@ -11,6 +11,7 @@ import {
 import { isRazorpayXConfigured } from "@/lib/razorpayx";
 import { maskAccountNumber, maskDestinationString } from "@/lib/account-formatting";
 import { encryptRouteToken } from "@/lib/secure-link";
+import { calculateAdminPaymentSummary } from "@/lib/money-summary";
 
 export async function GET(
   request: NextRequest,
@@ -1050,31 +1051,7 @@ export async function GET(
               adminNetAmount: true,
             },
           })
-          .then((allRows) => {
-            let grossVolume = 0;
-            let proDisbursements = 0;
-            let inEscrow = 0;
-            let platformCommission = 0;
-            for (const row of allRows) {
-              if (row.status === "COMPLETED" || row.status === "FUNDED") {
-                grossVolume += row.amount;
-                if (commissionEnabled) {
-                  platformCommission += row.commissionAmount ?? row.adminNetAmount ?? 0;
-                }
-              }
-              if (row.status === "COMPLETED") {
-                proDisbursements +=
-                  row.professionalPayoutAmount ??
-                  (commissionEnabled
-                    ? Math.max(0, row.baseAmount - (row.commissionAmount ?? 0))
-                    : row.baseAmount || row.amount);
-              }
-              if (row.status === "FUNDED" || row.status === "AWAITING_ADMIN_APPROVAL") {
-                inEscrow += row.amount;
-              }
-            }
-            return { grossVolume, proDisbursements, inEscrow, platformCommission };
-          }),
+          .then((allRows) => calculateAdminPaymentSummary(allRows, commissionEnabled)),
       });
     } catch (err) {
       console.error("Failed to load admin finance data:", err);

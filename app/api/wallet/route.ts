@@ -19,6 +19,7 @@ import {
   emitAdminOverviewUpdate,
 } from "@/lib/realtime";
 import { encryptRouteToken } from "@/lib/secure-link";
+import { calculateProfessionalWalletSummary } from "@/lib/money-summary";
 
 async function sessionFrom(request: NextRequest) {
   const token = request.cookies.get(sessionCookie)?.value;
@@ -131,19 +132,14 @@ export async function GET(request: NextRequest) {
     ]);
 
   const canWithdraw = session.role === "PROFESSIONAL" || session.role === "CLIENT";
-  const rawEarned = earned._sum.amount ?? 0;
-  const rawCommissionDebits = Math.abs(commissionDebits._sum.amount ?? 0);
-  const totalCommission =
-    rawCommissionDebits > 0 ? rawCommissionDebits : (paymentCommission?._sum.commissionAmount ?? 0);
-
-  // If commission was debited as a separate wallet transaction, rawEarned is the gross milestone amount
-  const isGrossEarned = rawCommissionDebits > 0;
-  const totalEarned = isGrossEarned ? Math.max(0, rawEarned - totalCommission) : rawEarned;
-  const grossTotal = isGrossEarned ? rawEarned : totalEarned + totalCommission;
-
-  const rawEarnedMonth = earnedThisMonth._sum.amount ?? 0;
-  const rawCommissionMonth = Math.abs(commissionDebitsThisMonth._sum.amount ?? 0);
-  const thisMonthEarned = Math.max(0, rawEarnedMonth - rawCommissionMonth);
+  const { totalEarned, grossTotal, totalCommission, thisMonthEarned } =
+    calculateProfessionalWalletSummary({
+      totalEarnedRaw: earned._sum.amount ?? 0,
+      totalCommissionRaw: commissionDebits._sum.amount ?? 0,
+      monthEarnedRaw: earnedThisMonth._sum.amount ?? 0,
+      monthCommissionRaw: commissionDebitsThisMonth._sum.amount ?? 0,
+      fallbackPaymentCommission: paymentCommission?._sum.commissionAmount ?? 0,
+    });
 
   const withdrawals = canWithdraw ? wallet.pendingBalance : 0;
   const rawWithdrawals = canWithdraw

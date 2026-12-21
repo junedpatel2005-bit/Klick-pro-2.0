@@ -14,6 +14,7 @@ import { inferLocationFromAddress } from "@/lib/india-locations";
 import { getPlatformSetting, isCommissionEnabled } from "@/lib/platform-settings";
 import { processMilestoneValidityReleases } from "@/lib/milestone-validity";
 import { encryptRouteToken, resolveRouteEntityId, rewriteProjectFileJsonUrls } from "@/lib/secure-link";
+import { deduplicateEarningsTransactions } from "@/lib/money-summary";
 
 async function sessionFromRequest(request: NextRequest) {
   const token = request.cookies.get(sessionCookie)?.value;
@@ -461,42 +462,9 @@ export async function GET(
 
       const commissionOn = await isCommissionEnabled();
 
-      // Track milestone IDs that already have a terminal payout/release transaction so
-      // legacy duplicate WALLET_MILESTONE_PENDING_APPROVAL rows are suppressed.
-      const terminalMilestoneIds = new Set(
-        transactions
-          .filter(
-            (t) =>
-              t.milestoneId !== null &&
-              (t.type === "DISPUTE_PAYOUT" ||
-                t.type === "WALLET_MILESTONE_RELEASED" ||
-                t.type === "WALLET_MILESTONE_COMPLETED"),
-          )
-          .map((t) => t.milestoneId as number),
-      );
+      const dedupedTransactions = deduplicateEarningsTransactions(transactions);
 
-      const disputePayoutMilestoneIds = new Set(
-        transactions
-          .filter((t) => t.milestoneId !== null && t.type === "DISPUTE_PAYOUT")
-          .map((t) => t.milestoneId as number),
-      );
-
-      for (const tx of transactions) {
-        if (tx.type === "PLATFORM_COMMISSION") continue;
-        if (
-          tx.type === "WALLET_MILESTONE_PENDING_APPROVAL" &&
-          tx.milestoneId !== null &&
-          terminalMilestoneIds.has(tx.milestoneId)
-        ) {
-          continue;
-        }
-        if (
-          tx.type === "WALLET_MILESTONE_RELEASED" &&
-          tx.milestoneId !== null &&
-          disputePayoutMilestoneIds.has(tx.milestoneId)
-        ) {
-          continue;
-        }
+      for (const tx of dedupedTransactions) {
 
         const payment = tx.milestoneId ? paymentByMilestone.get(tx.milestoneId) : null;
         const tracking = trackingMap.get(tx.trackingId);

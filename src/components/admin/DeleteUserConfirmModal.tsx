@@ -65,6 +65,16 @@ type PreviewData = {
     jobTitles: string[];
     projectTitles: string[];
   };
+  deletionBlockers?: {
+    blocked: boolean;
+    reasons: string[];
+    message: string;
+    activeProjects: number;
+    fundedEscrowCount: number;
+    fundedEscrowAmount: number;
+    openDisputes: number;
+    pendingWithdrawals: number;
+  };
 };
 
 export type DeleteUserFallback = {
@@ -148,6 +158,7 @@ export function DeleteUserConfirmModal({
   const displayUser = preview?.user ?? user;
   const fullName = capitalizeWords(`${displayUser.firstName} ${displayUser.lastName}`.trim());
   const isPro = displayUser.role === "PROFESSIONAL";
+  const isDeletionBlocked = Boolean(preview?.deletionBlockers?.blocked);
 
   const handleConfirmDelete = async () => {
     setDeleting(true);
@@ -300,44 +311,59 @@ export function DeleteUserConfirmModal({
             </div>
           ) : preview ? (
             <>
-              {(preview.counts.activeProjects > 0 ||
-                preview.financials.walletBalance > 0 ||
-                preview.financials.pendingBalance > 0 ||
-                preview.counts.disputes > 0) && (
-                <div className="rounded-xl border border-amber-300 bg-amber-50 p-3.5 text-xs text-amber-900">
-                  <div className="flex items-center gap-2 font-bold text-amber-900">
-                    <ShieldAlert className="h-4 w-4 text-amber-600 shrink-0" />
-                    High-Impact Account Data Warning
+              {preview.deletionBlockers?.blocked ? (
+                <div className="rounded-xl border border-rose-300 bg-rose-50 p-3.5 text-xs text-rose-900">
+                  <div className="flex items-center gap-2 font-bold text-rose-900">
+                    <ShieldAlert className="h-4 w-4 text-rose-600 shrink-0" />
+                    Deletion Blocked — Safety Guard Active
                   </div>
-                  <ul className="mt-1.5 list-disc space-y-0.5 pl-5">
-                    {preview.counts.activeProjects > 0 && (
-                      <li>
-                        <strong>{preview.counts.activeProjects} active / in-progress</strong>{" "}
-                        project(s) will be permanently removed.
-                      </li>
-                    )}
-                    {(preview.financials.walletBalance > 0 ||
-                      preview.financials.pendingBalance > 0) && (
-                      <li>
-                        Wallet holds{" "}
-                        <strong>
-                          ₹{preview.financials.walletBalance.toLocaleString("en-IN")}
-                        </strong>{" "}
-                        available
-                        {preview.financials.pendingBalance > 0
-                          ? ` and ₹${preview.financials.pendingBalance.toLocaleString("en-IN")} pending`
-                          : ""}
-                        .
-                      </li>
-                    )}
-                    {preview.counts.disputes > 0 && (
-                      <li>
-                        <strong>{preview.counts.disputes} dispute(s)</strong> and all dispute
-                        messages will be deleted.
-                      </li>
-                    )}
+                  <p className="mt-1.5 leading-relaxed text-rose-800">
+                    This user cannot be permanently deleted right now because the following items
+                    are still active:
+                  </p>
+                  <ul className="mt-1.5 list-disc space-y-0.5 pl-5 font-semibold text-rose-900">
+                    {preview.deletionBlockers.reasons.map((reason) => (
+                      <li key={reason}>{reason}</li>
+                    ))}
                   </ul>
+                  <p className="mt-2 text-[11px] text-rose-800">
+                    <strong>Recommended:</strong> Deactivate this account instead to immediately
+                    block login, finish or settle the items above, and delete afterward.
+                  </p>
                 </div>
+              ) : (
+                (preview.financials.walletBalance > 0 ||
+                  preview.financials.pendingBalance > 0 ||
+                  preview.counts.disputes > 0) && (
+                  <div className="rounded-xl border border-amber-300 bg-amber-50 p-3.5 text-xs text-amber-900">
+                    <div className="flex items-center gap-2 font-bold text-amber-900">
+                      <ShieldAlert className="h-4 w-4 text-amber-600 shrink-0" />
+                      High-Impact Account Data Warning
+                    </div>
+                    <ul className="mt-1.5 list-disc space-y-0.5 pl-5">
+                      {(preview.financials.walletBalance > 0 ||
+                        preview.financials.pendingBalance > 0) && (
+                        <li>
+                          Wallet holds{" "}
+                          <strong>
+                            ₹{preview.financials.walletBalance.toLocaleString("en-IN")}
+                          </strong>{" "}
+                          available
+                          {preview.financials.pendingBalance > 0
+                            ? ` and ₹${preview.financials.pendingBalance.toLocaleString("en-IN")} pending`
+                            : ""}
+                          .
+                        </li>
+                      )}
+                      {preview.counts.disputes > 0 && (
+                        <li>
+                          <strong>{preview.counts.disputes} resolved dispute(s)</strong> and all
+                          dispute messages will be deleted.
+                        </li>
+                      )}
+                    </ul>
+                  </div>
+                )
               )}
 
               <div>
@@ -469,14 +495,19 @@ export function DeleteUserConfirmModal({
           </Button>
           <Button
             type="button"
-            disabled={deleting || loadingPreview}
+            disabled={deleting || loadingPreview || isDeletionBlocked}
             onClick={() => void handleConfirmDelete()}
-            className="gap-1.5 bg-rose-600 text-white hover:bg-rose-700"
+            className="gap-1.5 bg-rose-600 text-white hover:bg-rose-700 disabled:cursor-not-allowed disabled:opacity-50"
           >
             {deleting ? (
               <>
                 <Loader2 className="h-4 w-4 animate-spin" />
                 Deleting All Records…
+              </>
+            ) : isDeletionBlocked ? (
+              <>
+                <ShieldAlert className="h-4 w-4" />
+                Delete Blocked (Active Items)
               </>
             ) : (
               <>

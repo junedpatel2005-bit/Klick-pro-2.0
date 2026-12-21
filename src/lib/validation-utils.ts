@@ -16,7 +16,7 @@ export function stripControlChars(raw: string): string {
 }
 
 export function sanitizePersonName(raw: string): string {
-  return stripControlChars(raw)
+  return stripControlChars(stripHtmlTags(raw))
     .replace(/[<>]/g, "")
     .replace(/[^\p{L}\p{M} .'-]/gu, "")
     .replace(/\s+/g, " ")

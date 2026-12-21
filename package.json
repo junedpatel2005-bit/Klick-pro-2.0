@@ -15,6 +15,7 @@
     "lint": "eslint . --cache",
     "openapi:check": "node scripts/check-openapi-coverage.mjs",
     "openapi:sync": "node scripts/check-openapi-coverage.mjs --sync",
+    "test": "tsx --test tests/*.test.ts",
     "test:qa": "node scripts/verify-qa-invariants.mjs",
     "typecheck": "prisma generate && tsc --noEmit",
     "postinstall": "prisma generate",

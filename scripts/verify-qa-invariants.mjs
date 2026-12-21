@@ -90,15 +90,22 @@ check("QA-001", "Ledger prevents cross-key double payout & duplicate milestone r
   assert.match(disputes, /autoReleaseStatus:\s*"RELEASED"/);
 
   const portal = read("app/api/portal/[resource]/route.ts");
-  assert.match(portal, /terminalMilestoneIds/);
-  assert.match(portal, /disputePayoutMilestoneIds/);
+  assert.match(portal, /deduplicateEarningsTransactions/);
+
+  const moneySummary = read("src/lib/money-summary.ts");
+  assert.match(moneySummary, /terminalMilestoneIds/);
+  assert.match(moneySummary, /disputePayoutMilestoneIds/);
 });
 
 check("QA-015", "Dispute CLIENT_WINS blocks refunding already-released payments", () => {
   const disputes = read("app/api/admin/disputes/[id]/route.ts");
-  assert.match(disputes, /isAlreadyReleased/);
-  assert.match(disputes, /payment\.status !== "COMPLETED"/);
-  assert.match(disputes, /status:\s*409/);
+  assert.match(disputes, /validateDisputeSettlementState/);
+  assert.match(disputes, /resolveDisputePaymentNextStatus/);
+
+  const guards = read("src/lib/dispute-guards.ts");
+  assert.match(guards, /isAlreadyReleased/);
+  assert.match(guards, /currentStatus === "COMPLETED"\) return null/);
+  assert.match(guards, /status:\s*409/);
 
   const notifications = read("src/lib/marketplace-notifications.ts");
   assert.match(notifications, /Client Wins \(Revision required\)/);
@@ -110,7 +117,9 @@ check("QA-016", "Dispute resolve requires decision, reason, and non-zero partial
   assert.match(disputes, /\.superRefine\(/);
   assert.match(disputes, /A decision is required when resolving a dispute\./);
   assert.match(disputes, /A resolution reason is required when deciding a dispute\./);
-  assert.match(disputes, /requestedTotal <= 0/);
+
+  const guards = read("src/lib/dispute-guards.ts");
+  assert.match(guards, /requestedTotal <= 0/);
 });
 
 check("QA-002", "Money totals use consistent sources without 200-row truncation", () => {
@@ -118,6 +127,7 @@ check("QA-002", "Money totals use consistent sources without 200-row truncation"
   assert.match(dashboard, /db\.payment\.aggregate\(/);
 
   const adminData = read("app/api/admin/data/[resource]/route.ts");
+  assert.match(adminData, /calculateAdminPaymentSummary/);
   assert.match(adminData, /summaryTotals:/);
   assert.match(adminData, /DISPUTE_REFUND_DEBIT/);
   assert.match(adminData, /DISPUTE_PAYOUT_DEBIT/);
@@ -128,6 +138,7 @@ check("QA-002", "Money totals use consistent sources without 200-row truncation"
 
 check("QA-003", "Professional 'This month' earnings read from WalletTransaction", () => {
   const walletRoute = read("app/api/wallet/route.ts");
+  assert.match(walletRoute, /calculateProfessionalWalletSummary/);
   assert.match(walletRoute, /thisMonth:\s*thisMonthEarned/);
   assert.match(walletRoute, /earnedThisMonth/);
 

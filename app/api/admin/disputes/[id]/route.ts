@@ -14,6 +14,11 @@ import {
 import { getPlatformCommissionRate, getPlatformSetting } from "@/lib/platform-settings";
 import { emitRealtimeProjectUpdate } from "@/lib/realtime";
 import { processMilestoneValidityReleases } from "@/lib/milestone-validity";
+import {
+  isClientWinsRevisionDecision,
+  resolveDisputePaymentNextStatus,
+  validateDisputeSettlementState,
+} from "@/lib/dispute-guards";
 
 const patchSchema = z
   .object({
@@ -145,57 +150,26 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
           });
 
       const isFunded = payment?.status === "FUNDED";
-      const isAlreadyReleased =
-        payment?.status === "COMPLETED" || milestone?.autoReleaseStatus === "RELEASED";
       const escrowBalance = isFunded ? (payment?.amount ?? 0) : 0;
 
-      const isClientWinsRevision =
-        decision === "CLIENT_WINS" &&
-        (parsed.data.clientAction === "REVISION" ||
-          (!parsed.data.clientAction &&
-            ["QUALITY_OF_WORK", "MISSED_DEADLINE", "SCOPE_DISAGREEMENT", "POOR_QUALITY"].includes(
-              dispute.issueType,
-            ) &&
-            (!refundAmount || refundAmount === 0)));
+      const isClientWinsRevision = isClientWinsRevisionDecision({
+        decision,
+        clientAction: parsed.data.clientAction,
+        issueType: dispute.issueType,
+        refundAmount,
+      });
 
-      if (decision === "CLIENT_WINS" && !isClientWinsRevision && isAlreadyReleased) {
-        return NextResponse.json(
-          {
-            error:
-              "This milestone payment has already been released to the professional. A refund cannot be issued via dispute resolution without a separate payout reversal.",
-          },
-          { status: 409 },
-        );
-      }
-
-      if (decision === "PARTIAL_SETTLEMENT") {
-        if (!isFunded) {
-          return NextResponse.json(
-            {
-              error: isAlreadyReleased
-                ? "Cannot execute partial escrow settlement because this milestone payment has already been released."
-                : "Cannot execute partial escrow settlement on an unfunded milestone.",
-            },
-            { status: isAlreadyReleased ? 409 : 400 },
-          );
-        }
-        const requestedTotal = (refundAmount ?? 0) + (payoutAmount ?? 0);
-        if (requestedTotal <= 0) {
-          return NextResponse.json(
-            {
-              error: "Enter a refund and/or payout amount greater than ₹0 for partial settlement.",
-            },
-            { status: 400 },
-          );
-        }
-        if (requestedTotal > escrowBalance) {
-          return NextResponse.json(
-            {
-              error: `Total split (₹${requestedTotal.toLocaleString("en-IN")}) exceeds the funded escrow amount (₹${escrowBalance.toLocaleString("en-IN")}).`,
-            },
-            { status: 400 },
-          );
-        }
+      const settlementCheck = validateDisputeSettlementState({
+        decision,
+        isRevision: isClientWinsRevision,
+        paymentStatus: payment?.status,
+        milestoneAutoReleaseStatus: milestone?.autoReleaseStatus,
+        refundAmount,
+        payoutAmount,
+        escrowBalance,
+      });
+      if (!settlementCheck.ok) {
+        return NextResponse.json({ error: settlementCheck.error }, { status: settlementCheck.status });
       }
 
       const updatedDispute = await db.$transaction(async (tx) => {
@@ -272,11 +246,14 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
               });
             }
 
-            if (payment && payment.status !== "COMPLETED") {
-              await tx.payment.update({
-                where: { id: payment.id },
-                data: { status: isFunded ? "REFUNDED" : "CANCELLED" },
-              });
+            if (payment) {
+              const nextPaymentStatus = resolveDisputePaymentNextStatus(payment.status, isFunded);
+              if (nextPaymentStatus) {
+                await tx.payment.update({
+                  where: { id: payment.id },
+                  data: { status: nextPaymentStatus },
+                });
+              }
             }
 
             if (targetMilestoneId) {
