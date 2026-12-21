@@ -1276,10 +1276,10 @@ export async function POST(
       if (existingEmailUser && existingEmailUser.id !== user.id) {
         return NextResponse.json(
           {
-            error: "This email address is already registered.",
-            fields: { email: "Email is already registered." },
+            error: "Unable to use this email address. Please try a different email.",
+            fields: { email: "Unable to use this email address." },
           },
-          { status: 409 },
+          { status: 400 },
         );
       }
       const raw = randomBytes(32).toString("hex");
