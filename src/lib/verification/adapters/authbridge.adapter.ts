@@ -537,17 +537,25 @@ export class AuthBridgeAdapter {
         message: "Aadhaar verified via DigiLocker.",
       };
     }
+    const rawMsg = typeof decoded.msg === "string" ? decoded.msg.trim() : "";
+    const isGenericStatusMsg =
+      !rawMsg || /^digilocker\s+status\s+api$/i.test(rawMsg);
+
     if (finalStatus === "failed" || finalStatus === "rejected" || finalStatus === "expired") {
       return {
         inquiryId: cleanId,
         status: "failed",
-        message: decoded.msg || "DigiLocker verification did not complete.",
+        message: isGenericStatusMsg
+          ? "Verification wasn't completed. Please try again."
+          : rawMsg,
       };
     }
     return {
       inquiryId: cleanId,
       status: "pending",
-      message: decoded.msg || "DigiLocker verification is still in progress.",
+      message: isGenericStatusMsg
+        ? "Waiting for DigiLocker verification. Complete OTP in the other tab, then check status again."
+        : rawMsg,
     };
   }
 

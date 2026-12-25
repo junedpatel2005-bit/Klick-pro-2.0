@@ -211,8 +211,8 @@ export default function Verification() {
           });
           if (data.status !== "approved") {
             setAuthBridgeFeedback({
-              tone: data.status === "failed" ? "error" : "success",
-              text: data.message ?? "DigiLocker verification status updated.",
+              tone: data.status === "failed" ? "error" : "info",
+              text: data.message ?? "Waiting for DigiLocker verification.",
             });
           } else {
             setAuthBridgeFeedback(null);
@@ -295,7 +295,7 @@ export default function Verification() {
     text: string;
   } | null>(null);
   const [authBridgeFeedback, setAuthBridgeFeedback] = useState<{
-    tone: "success" | "error";
+    tone: "success" | "info" | "error";
     text: string;
   } | null>(null);
   const [bgvFeedback, setBgvFeedback] = useState<{
@@ -429,8 +429,8 @@ export default function Verification() {
       });
       if (data.status !== "approved") {
         setAuthBridgeFeedback({
-          tone: data.status === "failed" ? "error" : "success",
-          text: data.message ?? "DigiLocker status updated.",
+          tone: data.status === "failed" ? "error" : "info",
+          text: data.message ?? "Waiting for DigiLocker verification.",
         });
       } else {
         setAuthBridgeFeedback(null);
@@ -836,7 +836,9 @@ export default function Verification() {
                       className={`rounded-lg border px-2.5 py-2 text-xs leading-snug ${
                         authBridgeFeedback.tone === "error"
                           ? "border-rose-200 bg-rose-50 text-rose-700"
-                          : "border-emerald-200 bg-emerald-50 text-emerald-700"
+                          : authBridgeFeedback.tone === "info"
+                            ? "border-amber-200 bg-amber-50 text-amber-800"
+                            : "border-emerald-200 bg-emerald-50 text-emerald-700"
                       }`}
                     >
                       {authBridgeFeedback.text}
