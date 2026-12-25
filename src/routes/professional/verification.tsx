@@ -33,7 +33,48 @@ type PersonaState = {
   enabled: boolean;
   message?: string;
   providerStatus?: string;
+  adminStatus?: string;
   inquiryId?: string;
+  documentType?: string | null;
+  maskedDocument?: string | null;
+  registeredName?: string | null;
+  nameMatchScore?: number | null;
+  rejectionReason?: string | null;
+  providers?: {
+    persona?: {
+      enabled: boolean;
+      configured: boolean;
+      latest?: {
+        inquiryId: string;
+        providerStatus: string;
+        adminStatus: string;
+      } | null;
+    };
+    authBridge?: {
+      enabled: boolean;
+      configured: boolean;
+      mode?: string;
+      latest?: {
+        inquiryId: string;
+        providerStatus: string;
+        adminStatus: string;
+        documentType?: string | null;
+        maskedDocument?: string | null;
+        registeredName?: string | null;
+        nameMatchScore?: number | null;
+        rejectionReason?: string | null;
+      } | null;
+    };
+    springVerify?: {
+      enabled: boolean;
+      configured: boolean;
+      latest?: {
+        inquiryId: string;
+        providerStatus: string;
+        adminStatus: string;
+      } | null;
+    };
+  };
 };
 
 const items: {
@@ -113,17 +154,103 @@ export default function Verification() {
       })
       .finally(() => setLoading(false));
   }, []);
+  async function refreshPersonaStatus() {
+    const response = await fetch("/api/verification/persona/status", { cache: "no-store" });
+    if (!response.ok) return null;
+    const data = (await response.json()) as PersonaState | null;
+    setPersona(data);
+    const abLatest = data?.providers?.authBridge?.latest;
+    if (abLatest?.documentType === "DIGILOCKER" || abLatest?.documentType === "AADHAAR") {
+      if (abLatest.documentType === "DIGILOCKER") {
+        setActiveDigiLockerId(abLatest.inquiryId);
+      }
+      if (abLatest.providerStatus === "approved") {
+        setAadhaarResult({
+          maskedAadhaar: abLatest.maskedDocument ?? undefined,
+          registeredName: abLatest.registeredName ?? undefined,
+          status: "approved",
+          message: "Aadhaar verified via DigiLocker.",
+        });
+      }
+    } else if (abLatest?.documentType === "PAN" && abLatest.providerStatus === "approved") {
+      setPanResult({
+        maskedPan: abLatest.maskedDocument ?? undefined,
+        registeredName: abLatest.registeredName ?? undefined,
+        status: "approved",
+      });
+    } else if (abLatest?.documentType === "DL" && abLatest.providerStatus === "approved") {
+      setDlResult({
+        maskedLicense: abLatest.maskedDocument ?? undefined,
+        registeredName: abLatest.registeredName ?? undefined,
+        status: "approved",
+      });
+    }
+    return data;
+  }
   useEffect(() => {
-    void fetch("/api/verification/persona/status", { cache: "no-store" })
-      .then((response) => (response.ok ? response.json() : null))
-      .then((data: PersonaState | null) => setPersona(data));
+    void refreshPersonaStatus();
+  }, []);
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const abFlag = params.get("authbridge");
+    const inquiryId = params.get("inquiryId") || params.get("ts_trans_id") || "";
+    if (!abFlag && !inquiryId) return;
+    const query = inquiryId ? `?inquiryId=${encodeURIComponent(inquiryId)}` : "";
+    void fetch(`/api/verification/indian/digilocker/status${query}`, {
+      cache: "no-store",
+    })
+      .then((r) => r.json())
+      .then((data: { success?: boolean; maskedAadhaar?: string; registeredName?: string; status?: string; message?: string; error?: string }) => {
+        if (data.success) {
+          setAadhaarResult({
+            maskedAadhaar: data.maskedAadhaar,
+            registeredName: data.registeredName,
+            status: data.status,
+            message: data.message,
+          });
+          if (data.status !== "approved") {
+            setAuthBridgeFeedback({
+              tone: data.status === "failed" ? "error" : "success",
+              text: data.message ?? "DigiLocker verification status updated.",
+            });
+          } else {
+            setAuthBridgeFeedback(null);
+          }
+          void refreshPersonaStatus();
+        } else if (data.error) {
+          setAuthBridgeFeedback({ tone: "error", text: data.error });
+        }
+      })
+      .catch(() => {});
   }, []);
   const uploaded = useMemo(
     () => items.filter((item) => Boolean(values[item.field])).length,
     [values],
   );
   const completion = Math.round((uploaded / items.length) * 100);
-  const status = verification?.status ?? "NOT_STARTED";
+  const autoStatuses = [
+    persona?.providers?.persona?.latest?.adminStatus,
+    persona?.providers?.authBridge?.latest?.adminStatus,
+    persona?.providers?.springVerify?.latest?.adminStatus,
+  ].filter((value): value is string => Boolean(value));
+  const autoAdminStatus = autoStatuses.includes("APPROVED")
+    ? "APPROVED"
+    : autoStatuses.includes("PENDING")
+      ? "PENDING"
+      : autoStatuses.includes("REJECTED")
+        ? "REJECTED"
+        : (persona?.adminStatus ?? null);
+  const status =
+    verification?.status && verification.status !== "NOT_STARTED"
+      ? verification.status
+      : autoAdminStatus === "APPROVED"
+        ? "APPROVED"
+        : autoAdminStatus === "REJECTED"
+          ? "REJECTED"
+          : autoAdminStatus === "PENDING"
+            ? "PENDING"
+            : "NOT_STARTED";
   async function upload(field: Field, file: File) {
     setMessage("");
     const form = new FormData();
@@ -163,8 +290,22 @@ export default function Verification() {
       setSaving(false);
     }
   }
+  const [personaFeedback, setPersonaFeedback] = useState<{
+    tone: "success" | "error";
+    text: string;
+  } | null>(null);
+  const [authBridgeFeedback, setAuthBridgeFeedback] = useState<{
+    tone: "success" | "error";
+    text: string;
+  } | null>(null);
+  const [bgvFeedback, setBgvFeedback] = useState<{
+    tone: "success" | "error";
+    text: string;
+  } | null>(null);
+
   async function startPersona() {
     setStartingPersona(true);
+    setPersonaFeedback(null);
     try {
       const response = await fetch("/api/verification/persona/start", { method: "POST" });
       const data = (await response.json()) as PersonaState & { hostedUrl?: string; error?: string };
@@ -172,12 +313,16 @@ export default function Verification() {
       setPersona(data);
       if (data.hostedUrl) window.location.assign(data.hostedUrl);
       else {
-        setMessageTone("error");
-        setMessage(data.message ?? "Persona flow is not currently available.");
+        setPersonaFeedback({
+          tone: "error",
+          text: data.message ?? "Persona flow is not currently available.",
+        });
       }
     } catch (error) {
-      setMessageTone("error");
-      setMessage(error instanceof Error ? error.message : "Unable to start verification.");
+      setPersonaFeedback({
+        tone: "error",
+        text: error instanceof Error ? error.message : "Unable to start verification.",
+      });
     } finally {
       setStartingPersona(false);
     }
@@ -199,7 +344,20 @@ export default function Verification() {
     message?: string;
   } | null>(null);
 
-  const [indianDocType, setIndianDocType] = useState<"PAN" | "AADHAAR">("PAN");
+  const [indianDocType, setIndianDocType] = useState<"PAN" | "AADHAAR" | "DL">("AADHAAR");
+  const [kycConsent, setKycConsent] = useState(false);
+  const [startingDigiLocker, setStartingDigiLocker] = useState(false);
+  const [checkingDigiLocker, setCheckingDigiLocker] = useState(false);
+  const [activeDigiLockerId, setActiveDigiLockerId] = useState<string | null>(null);
+  const [dlNumber, setDlNumber] = useState("");
+  const [dlDob, setDlDob] = useState("");
+  const [verifyingDl, setVerifyingDl] = useState(false);
+  const [dlResult, setDlResult] = useState<{
+    maskedLicense?: string;
+    registeredName?: string;
+    status?: string;
+    message?: string;
+  } | null>(null);
   const [aadhaarNumber, setAadhaarNumber] = useState("");
   const [verifyingAadhaar, setVerifyingAadhaar] = useState(false);
   const [aadhaarResult, setAadhaarResult] = useState<{
@@ -210,46 +368,182 @@ export default function Verification() {
   } | null>(null);
 
   async function submitPan() {
-    if (!panNumber.trim()) return;
+    if (!panNumber.trim() || !kycConsent) return;
     setVerifyingPan(true);
-    setMessage("");
+    setAuthBridgeFeedback(null);
     try {
       const response = await fetch("/api/verification/indian/pan", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ panNumber }),
+        body: JSON.stringify({ panNumber, consent: kycConsent }),
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error ?? "PAN verification failed.");
       setPanResult(data);
-      setMessageTone("success");
-      setMessage(data.message ?? "PAN submitted successfully.");
+      if (data.status !== "approved") {
+        setAuthBridgeFeedback({
+          tone: data.status === "failed" ? "error" : "success",
+          text: data.message ?? "PAN submitted successfully.",
+        });
+      } else {
+        setAuthBridgeFeedback(null);
+      }
+      void refreshPersonaStatus();
     } catch (err) {
-      setMessageTone("error");
-      setMessage(err instanceof Error ? err.message : "PAN verification failed.");
+      setAuthBridgeFeedback({
+        tone: "error",
+        text: err instanceof Error ? err.message : "PAN verification failed.",
+      });
     } finally {
       setVerifyingPan(false);
     }
   }
 
+  async function checkDigiLockerStatus(inquiryIdOverride?: string) {
+    const id = inquiryIdOverride ?? activeDigiLockerId ?? undefined;
+    setCheckingDigiLocker(true);
+    setAuthBridgeFeedback(null);
+    try {
+      const query = id ? `?inquiryId=${encodeURIComponent(id)}` : "";
+      const response = await fetch(`/api/verification/indian/digilocker/status${query}`, {
+        cache: "no-store",
+      });
+      const data = (await response.json()) as {
+        success?: boolean;
+        inquiryId?: string;
+        maskedAadhaar?: string;
+        registeredName?: string;
+        status?: string;
+        message?: string;
+        error?: string;
+      };
+      if (!response.ok) {
+        throw new Error(data.error ?? "Unable to check DigiLocker status.");
+      }
+      if (data.inquiryId) setActiveDigiLockerId(data.inquiryId);
+      setAadhaarResult({
+        maskedAadhaar: data.maskedAadhaar,
+        registeredName: data.registeredName,
+        status: data.status,
+        message: data.message,
+      });
+      if (data.status !== "approved") {
+        setAuthBridgeFeedback({
+          tone: data.status === "failed" ? "error" : "success",
+          text: data.message ?? "DigiLocker status updated.",
+        });
+      } else {
+        setAuthBridgeFeedback(null);
+      }
+      void refreshPersonaStatus();
+    } catch (err) {
+      setAuthBridgeFeedback({
+        tone: "error",
+        text: err instanceof Error ? err.message : "Unable to check DigiLocker status.",
+      });
+    } finally {
+      setCheckingDigiLocker(false);
+    }
+  }
+
+  async function startDigiLocker() {
+    if (!kycConsent) return;
+    setStartingDigiLocker(true);
+    setAuthBridgeFeedback(null);
+    try {
+      const response = await fetch("/api/verification/indian/digilocker/start", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ consent: kycConsent }),
+      });
+      const data = (await response.json()) as {
+        redirectionUrl?: string;
+        inquiryId?: string;
+        error?: string;
+      };
+      if (!response.ok || !data.redirectionUrl) {
+        throw new Error(data.error ?? "Unable to start DigiLocker verification.");
+      }
+      if (data.inquiryId) setActiveDigiLockerId(data.inquiryId);
+      void refreshPersonaStatus();
+      const popup = window.open(data.redirectionUrl, "_blank", "noopener,noreferrer");
+      if (!popup) {
+        window.location.assign(data.redirectionUrl);
+        return;
+      }
+      setAuthBridgeFeedback({
+        tone: "success",
+        text: "DigiLocker opened in a new tab. Once you see 'Thank You', click 'Check DigiLocker Status' below.",
+      });
+    } catch (err) {
+      setAuthBridgeFeedback({
+        tone: "error",
+        text: err instanceof Error ? err.message : "Unable to start DigiLocker verification.",
+      });
+    } finally {
+      setStartingDigiLocker(false);
+    }
+  }
+
+  async function submitDl() {
+    if (!dlNumber.trim() || !dlDob.trim() || !kycConsent) return;
+    setVerifyingDl(true);
+    setAuthBridgeFeedback(null);
+    try {
+      const response = await fetch("/api/verification/indian/dl", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ dlNumber, dob: dlDob, consent: kycConsent }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error ?? "Driving licence verification failed.");
+      setDlResult(data);
+      if (data.status !== "approved") {
+        setAuthBridgeFeedback({
+          tone: data.status === "failed" ? "error" : "success",
+          text: data.message ?? "Driving licence submitted successfully.",
+        });
+      } else {
+        setAuthBridgeFeedback(null);
+      }
+      void refreshPersonaStatus();
+    } catch (err) {
+      setAuthBridgeFeedback({
+        tone: "error",
+        text: err instanceof Error ? err.message : "Driving licence verification failed.",
+      });
+    } finally {
+      setVerifyingDl(false);
+    }
+  }
+
   async function submitAadhaar() {
-    if (!aadhaarNumber.trim()) return;
+    if (!aadhaarNumber.trim() || !kycConsent) return;
     setVerifyingAadhaar(true);
-    setMessage("");
+    setAuthBridgeFeedback(null);
     try {
       const response = await fetch("/api/verification/indian/aadhaar", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ aadhaarNumber }),
+        body: JSON.stringify({ aadhaarNumber, consent: kycConsent }),
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error ?? "Aadhaar verification failed.");
       setAadhaarResult(data);
-      setMessageTone("success");
-      setMessage(data.message ?? "Aadhaar submitted successfully.");
+      if (data.status !== "approved") {
+        setAuthBridgeFeedback({
+          tone: data.status === "failed" ? "error" : "success",
+          text: data.message ?? "Aadhaar submitted successfully.",
+        });
+      } else {
+        setAuthBridgeFeedback(null);
+      }
+      void refreshPersonaStatus();
     } catch (err) {
-      setMessageTone("error");
-      setMessage(err instanceof Error ? err.message : "Aadhaar verification failed.");
+      setAuthBridgeFeedback({
+        tone: "error",
+        text: err instanceof Error ? err.message : "Aadhaar verification failed.",
+      });
     } finally {
       setVerifyingAadhaar(false);
     }
@@ -257,7 +551,7 @@ export default function Verification() {
 
   async function startBgv() {
     setStartingBgv(true);
-    setMessage("");
+    setBgvFeedback(null);
     try {
       const response = await fetch("/api/verification/springverify/start", {
         method: "POST",
@@ -265,15 +559,40 @@ export default function Verification() {
       const data = await response.json();
       if (!response.ok) throw new Error(data.error ?? "Failed to start background check.");
       setBgvResult(data);
-      setMessageTone("success");
-      setMessage(data.message ?? "SpringVerify background check initiated.");
+      setBgvFeedback({
+        tone: "success",
+        text: data.message ?? "SpringVerify background check initiated.",
+      });
+      void refreshPersonaStatus();
     } catch (err) {
-      setMessageTone("error");
-      setMessage(err instanceof Error ? err.message : "Unable to initiate background check.");
+      setBgvFeedback({
+        tone: "error",
+        text: err instanceof Error ? err.message : "Unable to initiate background check.",
+      });
     } finally {
       setStartingBgv(false);
     }
   }
+  const abLatest = persona?.providers?.authBridge?.latest;
+  const isAadhaarVerified =
+    aadhaarResult?.status === "approved" &&
+    !(
+      abLatest?.adminStatus === "REJECTED" &&
+      (abLatest.documentType === "DIGILOCKER" || abLatest.documentType === "AADHAAR")
+    );
+  const isPanVerified =
+    panResult?.status === "approved" &&
+    !(abLatest?.adminStatus === "REJECTED" && abLatest.documentType === "PAN");
+  const isDlVerified =
+    dlResult?.status === "approved" &&
+    !(abLatest?.adminStatus === "REJECTED" && abLatest.documentType === "DL");
+  const isActiveDocVerified =
+    indianDocType === "AADHAAR"
+      ? isAadhaarVerified
+      : indianDocType === "PAN"
+        ? isPanVerified
+        : isDlVerified;
+
   return (
     <div className="space-y-7">
       <section className="relative overflow-hidden rounded-3xl bg-[linear-gradient(120deg,var(--color-ink),var(--color-primary))] px-6 py-7 text-white shadow-card sm:px-8">
@@ -314,8 +633,8 @@ export default function Verification() {
                 Automated Identity & Background Verification
               </h2>
               <p className="mt-1 text-sm text-muted-foreground">
-                Verify your identity instantly with Persona, validate your PAN with AuthBridge, or
-                run a comprehensive background check with SpringVerify.
+                Verify your identity instantly with Persona, verify your Aadhaar, PAN, or Driving
+                Licence with AuthBridge, or run a comprehensive background check with SpringVerify.
               </p>
             </div>
 
@@ -336,13 +655,25 @@ export default function Verification() {
                     Global passport, national ID, or driver’s license scan with 3D facial
                     biometrics.
                   </p>
-                  {persona?.providerStatus && (
+                  {persona?.providers?.persona?.latest?.providerStatus && (
                     <span className="mt-3 inline-block rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-semibold text-primary">
-                      Status: {persona.providerStatus}
+                      Status: {formatReadableLabel(persona.providers.persona.latest.providerStatus)}
                     </span>
                   )}
                 </div>
-                <div className="mt-4">
+                <div className="mt-4 space-y-2">
+                  {personaFeedback && (
+                    <div
+                      role={personaFeedback.tone === "error" ? "alert" : "status"}
+                      className={`rounded-lg border px-2.5 py-2 text-xs leading-snug ${
+                        personaFeedback.tone === "error"
+                          ? "border-rose-200 bg-rose-50 text-rose-700"
+                          : "border-emerald-200 bg-emerald-50 text-emerald-700"
+                      }`}
+                    >
+                      {personaFeedback.text}
+                    </div>
+                  )}
                   <Button
                     size="sm"
                     className="w-full"
@@ -369,37 +700,69 @@ export default function Verification() {
                     </div>
                   </div>
 
-                  {/* Toggle between PAN and Aadhaar */}
+                  {/* Toggle between PAN, Aadhaar DigiLocker, and Driving Licence */}
                   <div className="mt-3 flex rounded-lg bg-muted p-1 text-xs font-semibold">
                     <button
                       type="button"
-                      onClick={() => setIndianDocType("PAN")}
+                      onClick={() => {
+                        setIndianDocType("PAN");
+                        setAuthBridgeFeedback(null);
+                      }}
                       className={`flex-1 rounded-md py-1 transition ${
                         indianDocType === "PAN"
                           ? "bg-white text-slate-900 shadow-2xs font-bold"
                           : "text-muted-foreground hover:text-foreground"
                       }`}
                     >
-                      PAN Card
+                      PAN
                     </button>
                     <button
                       type="button"
-                      onClick={() => setIndianDocType("AADHAAR")}
+                      onClick={() => {
+                        setIndianDocType("AADHAAR");
+                        setAuthBridgeFeedback(null);
+                      }}
                       className={`flex-1 rounded-md py-1 transition ${
                         indianDocType === "AADHAAR"
                           ? "bg-white text-slate-900 shadow-2xs font-bold"
                           : "text-muted-foreground hover:text-foreground"
                       }`}
                     >
-                      Aadhaar Card
+                      Aadhaar
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIndianDocType("DL");
+                        setAuthBridgeFeedback(null);
+                      }}
+                      className={`flex-1 rounded-md py-1 transition ${
+                        indianDocType === "DL"
+                          ? "bg-white text-slate-900 shadow-2xs font-bold"
+                          : "text-muted-foreground hover:text-foreground"
+                      }`}
+                    >
+                      DL
                     </button>
                   </div>
 
                   <p className="mt-2 text-xs text-muted-foreground leading-relaxed">
                     {indianDocType === "PAN"
-                      ? "Instant PAN card validation via NSDL / Income Tax Department."
-                      : "Direct Aadhaar verification with masked identity safeguard."}
+                      ? "Instant PAN card validation & name match via AuthBridge TruthScreen."
+                      : indianDocType === "AADHAAR"
+                        ? "Verified eAadhaar via DigiLocker with masked identity safeguard."
+                        : "Instant Driving Licence verification via AuthBridge TruthScreen."}
                   </p>
+
+                  {persona?.providers?.authBridge?.latest?.adminStatus === "REJECTED" &&
+                    persona.providers.authBridge.latest.rejectionReason && (
+                      <div className="mt-2 rounded-lg bg-rose-50 p-2 text-xs text-rose-800 border border-rose-200">
+                        <p className="font-bold">Last review rejected:</p>
+                        <p className="mt-0.5 text-[11px]">
+                          {persona.providers.authBridge.latest.rejectionReason}
+                        </p>
+                      </div>
+                    )}
 
                   {/* PAN Verification Result */}
                   {indianDocType === "PAN" && panResult && (
@@ -413,65 +776,182 @@ export default function Verification() {
                           Name: {capitalizeWords(panResult.registeredName)}
                         </p>
                       )}
+                      {persona?.providers?.authBridge?.latest?.documentType === "PAN" &&
+                        persona.providers.authBridge.latest.adminStatus === "PENDING" && (
+                          <p className="text-[11px] text-amber-700 mt-0.5 font-medium">
+                            Awaiting admin review
+                          </p>
+                        )}
                     </div>
                   )}
 
                   {/* Aadhaar Verification Result */}
-                  {indianDocType === "AADHAAR" && aadhaarResult && (
+                  {indianDocType === "AADHAAR" && aadhaarResult && aadhaarResult.status === "approved" && (
                     <div className="mt-3 rounded-lg bg-emerald-50 p-2 text-xs text-emerald-800 border border-emerald-200">
                       <p className="font-bold flex items-center gap-1">
                         <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
-                        Verified: {aadhaarResult.maskedAadhaar}
+                        Verified: {aadhaarResult.maskedAadhaar ?? "DigiLocker"}
                       </p>
                       {aadhaarResult.registeredName && (
                         <p className="text-[11px] text-emerald-700 mt-0.5">
                           Name: {capitalizeWords(aadhaarResult.registeredName)}
                         </p>
                       )}
+                      {persona?.providers?.authBridge?.latest?.adminStatus === "PENDING" &&
+                        (persona.providers.authBridge.latest.documentType === "DIGILOCKER" ||
+                          persona.providers.authBridge.latest.documentType === "AADHAAR") && (
+                          <p className="text-[11px] text-amber-700 mt-0.5 font-medium">
+                            Awaiting admin review
+                          </p>
+                        )}
+                    </div>
+                  )}
+
+                  {/* DL Verification Result */}
+                  {indianDocType === "DL" && dlResult && (
+                    <div className="mt-3 rounded-lg bg-emerald-50 p-2 text-xs text-emerald-800 border border-emerald-200">
+                      <p className="font-bold flex items-center gap-1">
+                        <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
+                        Verified: {dlResult.maskedLicense}
+                      </p>
+                      {dlResult.registeredName && (
+                        <p className="text-[11px] text-emerald-700 mt-0.5">
+                          Name: {capitalizeWords(dlResult.registeredName)}
+                        </p>
+                      )}
+                      {persona?.providers?.authBridge?.latest?.documentType === "DL" &&
+                        persona.providers.authBridge.latest.adminStatus === "PENDING" && (
+                          <p className="text-[11px] text-amber-700 mt-0.5 font-medium">
+                            Awaiting admin review
+                          </p>
+                        )}
                     </div>
                   )}
                 </div>
 
                 <div className="mt-4 space-y-2">
-                  {indianDocType === "PAN" ? (
+                  {authBridgeFeedback && (
+                    <div
+                      role={authBridgeFeedback.tone === "error" ? "alert" : "status"}
+                      className={`rounded-lg border px-2.5 py-2 text-xs leading-snug ${
+                        authBridgeFeedback.tone === "error"
+                          ? "border-rose-200 bg-rose-50 text-rose-700"
+                          : "border-emerald-200 bg-emerald-50 text-emerald-700"
+                      }`}
+                    >
+                      {authBridgeFeedback.text}
+                    </div>
+                  )}
+                  {!isActiveDocVerified && (
                     <>
-                      <Input
-                        placeholder="Enter PAN (e.g. ABCDE1234F)"
-                        value={panNumber}
-                        maxLength={10}
-                        onChange={(e) => setPanNumber(e.target.value.toUpperCase())}
-                        className="text-xs font-mono uppercase"
-                      />
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        className="w-full border-indigo-200 text-indigo-700 hover:bg-indigo-50"
-                        disabled={verifyingPan || panNumber.trim().length !== 10}
-                        onClick={() => void submitPan()}
-                      >
-                        {verifyingPan ? "Verifying PAN…" : "Verify PAN"}
-                      </Button>
-                    </>
-                  ) : (
-                    <>
-                      <Input
-                        placeholder="Enter 12-digit Aadhaar (e.g. 1234 5678 9012)"
-                        value={aadhaarNumber}
-                        maxLength={14}
-                        onChange={(e) => setAadhaarNumber(e.target.value)}
-                        className="text-xs font-mono"
-                      />
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        className="w-full border-indigo-200 text-indigo-700 hover:bg-indigo-50"
-                        disabled={
-                          verifyingAadhaar || aadhaarNumber.replace(/[\s-]+/g, "").length !== 12
-                        }
-                        onClick={() => void submitAadhaar()}
-                      >
-                        {verifyingAadhaar ? "Verifying Aadhaar…" : "Verify Aadhaar"}
-                      </Button>
+                      <label className="flex items-start gap-2 text-[11px] text-muted-foreground leading-snug cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={kycConsent}
+                          onChange={(e) => setKycConsent(e.target.checked)}
+                          className="mt-0.5 h-3.5 w-3.5 rounded border-slate-300"
+                        />
+                        <span>
+                          I consent to verifying my identity via AuthBridge (TruthScreen). Only
+                          masked ID details are stored.
+                        </span>
+                      </label>
+                      {indianDocType === "PAN" ? (
+                        <>
+                          <Input
+                            placeholder="Enter PAN (e.g. ABCDE1234F)"
+                            value={panNumber}
+                            maxLength={10}
+                            onChange={(e) => setPanNumber(e.target.value.toUpperCase())}
+                            className="text-xs font-mono uppercase"
+                          />
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="w-full border-indigo-200 text-indigo-700 hover:bg-indigo-50"
+                            disabled={verifyingPan || !kycConsent || panNumber.trim().length !== 10}
+                            onClick={() => void submitPan()}
+                          >
+                            {verifyingPan ? "Verifying PAN…" : "Verify PAN"}
+                          </Button>
+                        </>
+                      ) : indianDocType === "AADHAAR" ? (
+                        <div className="space-y-2">
+                          <Button
+                            size="sm"
+                            className="w-full bg-indigo-600 text-white hover:bg-indigo-700"
+                            disabled={startingDigiLocker || !kycConsent}
+                            onClick={() => void startDigiLocker()}
+                          >
+                            {startingDigiLocker ? "Opening DigiLocker…" : "Verify via DigiLocker"}
+                          </Button>
+                          {activeDigiLockerId && (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="w-full border-emerald-200 text-emerald-700 hover:bg-emerald-50"
+                              disabled={checkingDigiLocker}
+                              onClick={() => void checkDigiLockerStatus()}
+                            >
+                              {checkingDigiLocker ? "Checking status…" : "Check DigiLocker Status"}
+                            </Button>
+                          )}
+                          {persona?.providers?.authBridge?.mode === "mock" && (
+                            <>
+                              <Input
+                                placeholder="Mock Aadhaar (12 digits)"
+                                value={aadhaarNumber}
+                                maxLength={14}
+                                onChange={(e) => setAadhaarNumber(e.target.value)}
+                                className="text-xs font-mono"
+                              />
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                className="w-full border-indigo-200 text-indigo-700 hover:bg-indigo-50"
+                                disabled={
+                                  verifyingAadhaar ||
+                                  !kycConsent ||
+                                  aadhaarNumber.replace(/[\s-]+/g, "").length !== 12
+                                }
+                                onClick={() => void submitAadhaar()}
+                              >
+                                {verifyingAadhaar ? "Verifying…" : "Verify Aadhaar (Mock)"}
+                              </Button>
+                            </>
+                          )}
+                        </div>
+                      ) : (
+                        <>
+                          <Input
+                            placeholder="Licence No (e.g. DL1420110012345)"
+                            value={dlNumber}
+                            onChange={(e) => setDlNumber(e.target.value.toUpperCase())}
+                            className="text-xs font-mono uppercase"
+                          />
+                          <Input
+                            placeholder="DOB (DD-MM-YYYY)"
+                            value={dlDob}
+                            maxLength={10}
+                            onChange={(e) => setDlDob(e.target.value)}
+                            className="text-xs font-mono"
+                          />
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="w-full border-indigo-200 text-indigo-700 hover:bg-indigo-50"
+                            disabled={
+                              verifyingDl ||
+                              !kycConsent ||
+                              dlNumber.trim().length < 6 ||
+                              !/^\d{2}-\d{2}-\d{4}$/.test(dlDob.trim())
+                            }
+                            onClick={() => void submitDl()}
+                          >
+                            {verifyingDl ? "Verifying DL…" : "Verify Driving Licence"}
+                          </Button>
+                        </>
+                      )}
                     </>
                   )}
                 </div>
@@ -492,13 +972,30 @@ export default function Verification() {
                   <p className="mt-2 text-xs text-muted-foreground leading-relaxed">
                     Court record verification, criminal background check, and police registry scan.
                   </p>
-                  {bgvResult && (
+                  {(persona?.providers?.springVerify?.latest?.providerStatus || bgvResult) && (
                     <span className="mt-3 inline-block rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-semibold text-indigo-700 border border-indigo-200">
-                      Background Verification Active
+                      Status:{" "}
+                      {formatReadableLabel(
+                        persona?.providers?.springVerify?.latest?.providerStatus ??
+                          bgvResult?.status ??
+                          "pending",
+                      )}
                     </span>
                   )}
                 </div>
-                <div className="mt-4">
+                <div className="mt-4 space-y-2">
+                  {bgvFeedback && (
+                    <div
+                      role={bgvFeedback.tone === "error" ? "alert" : "status"}
+                      className={`rounded-lg border px-2.5 py-2 text-xs leading-snug ${
+                        bgvFeedback.tone === "error"
+                          ? "border-rose-200 bg-rose-50 text-rose-700"
+                          : "border-emerald-200 bg-emerald-50 text-emerald-700"
+                      }`}
+                    >
+                      {bgvFeedback.text}
+                    </div>
+                  )}
                   <Button
                     size="sm"
                     variant="outline"

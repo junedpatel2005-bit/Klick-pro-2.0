@@ -12,6 +12,22 @@ export type VerificationInquirySession = {
   hostedUrl: string | null;
 };
 
+export type ProviderAvailability = {
+  enabled: boolean;
+  configured: boolean;
+  mode?: string;
+  latest?: {
+    inquiryId: string;
+    providerStatus: string;
+    adminStatus: string;
+    documentType?: string | null;
+    maskedDocument?: string | null;
+    registeredName?: string | null;
+    nameMatchScore?: number | null;
+    rejectionReason?: string | null;
+  } | null;
+};
+
 export type VerificationStatusResponse = {
   enabled: boolean;
   providerStatus?: string;
@@ -19,6 +35,16 @@ export type VerificationStatusResponse = {
   adminStatus?: string;
   message?: string;
   provider?: string;
+  documentType?: string | null;
+  maskedDocument?: string | null;
+  registeredName?: string | null;
+  nameMatchScore?: number | null;
+  rejectionReason?: string | null;
+  providers?: {
+    persona: ProviderAvailability;
+    authBridge: ProviderAvailability;
+    springVerify: ProviderAvailability;
+  };
 };
 
 export type NormalizedWebhookPayload = {
@@ -40,8 +66,13 @@ export type PersonaConfig = {
   webhookSecret: string;
 };
 
+export type AuthBridgeMode = "mock" | "sandbox" | "production";
+
 export type AuthBridgeConfig = {
   enabled: boolean;
+  mode: AuthBridgeMode;
+  apiUrl: string;
+  username: string;
   apiKey: string;
   clientId: string;
   webhookSecret: string;
@@ -69,6 +100,34 @@ export type AadhaarVerificationResult = {
   status: "approved" | "failed";
   maskedAadhaar: string;
   registeredName?: string;
+  message?: string;
+};
+
+export type DrivingLicenseVerificationResult = {
+  inquiryId: string;
+  status: "approved" | "failed";
+  maskedLicense: string;
+  registeredName?: string;
+  message?: string;
+};
+
+export type DigiLockerStatusResult = {
+  inquiryId: string;
+  status: "pending" | "approved" | "failed";
+  maskedAadhaar?: string;
+  registeredName?: string;
+  message?: string;
+};
+
+export type OcrDocumentType = "AADHAAR" | "PAN" | "DL" | "PASSPORT";
+
+export type OcrVerificationResult = {
+  inquiryId: string;
+  documentType: OcrDocumentType;
+  status: "approved" | "failed";
+  maskedDocument?: string;
+  extractedName?: string;
+  dob?: string;
   message?: string;
 };
 

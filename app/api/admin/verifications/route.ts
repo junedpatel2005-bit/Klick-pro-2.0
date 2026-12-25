@@ -27,7 +27,8 @@ export async function GET(request: NextRequest) {
         orderBy: { updatedAt: "desc" },
       }),
       db.personaVerification.findMany({
-        where: { adminStatus: "PENDING" },
+        orderBy: { updatedAt: "desc" },
+        take: 100,
         include: {
           user: {
             select: {
@@ -39,7 +40,6 @@ export async function GET(request: NextRequest) {
             },
           },
         },
-        orderBy: { updatedAt: "desc" },
       }),
     ]);
     const reviews = await db.verificationDocumentReview.findMany({
@@ -69,6 +69,7 @@ export async function PATCH(request: NextRequest) {
       userId: z.number().int().positive(),
       status: z.enum(["APPROVED", "REJECTED"]),
       providerInquiryId: z.string().optional(),
+      rejectionReason: z.string().trim().max(500).optional(),
       documentKey: z
         .enum(["governmentIdUrl", "licenseUrl", "certificationsJson", "insuranceUrl", "selfieUrl"])
         .optional(),
@@ -81,6 +82,7 @@ export async function PATCH(request: NextRequest) {
       providerInquiryId: parsed.data.providerInquiryId,
       adminId: currentAdmin.userId,
       status: parsed.data.status,
+      rejectionReason: parsed.data.rejectionReason,
     });
     return NextResponse.json({ personaVerification: result });
   }

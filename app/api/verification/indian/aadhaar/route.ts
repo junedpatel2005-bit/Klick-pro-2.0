@@ -1,13 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { sessionCookie, verifySession } from "@/lib/auth";
+import { rateLimit } from "@/lib/rate-limit";
+import { AuthBridgeError } from "@/lib/verification/adapters/authbridge.adapter";
 import { verificationService } from "@/services/verification.service";
 
 const AadhaarInputSchema = z.object({
   aadhaarNumber: z
-    .string()
+    .string({ error: "Aadhaar number is required." })
     .trim()
     .regex(/^[\d\s-]{12,16}$/, "Invalid Aadhaar format. Must be a 12-digit number."),
+  consent: z.boolean().optional().default(true),
 });
 
 async function getAuthenticatedProfessional(request: NextRequest) {
@@ -27,6 +30,13 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Professional sign-in is required." }, { status: 401 });
   }
 
+  if (!rateLimit(`verify-aadhaar:${current.userId}`, 5, 15 * 60_000)) {
+    return NextResponse.json(
+      { error: "Too many Aadhaar verification attempts. Please try again shortly." },
+      { status: 429 },
+    );
+  }
+
   const rawJson = (await request.json().catch(() => null)) as unknown;
   const parsed = AadhaarInputSchema.safeParse(rawJson);
 
@@ -35,10 +45,18 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: firstIssue }, { status: 400 });
   }
 
+  if (!parsed.data.consent) {
+    return NextResponse.json(
+      { error: "Please accept the identity verification consent to proceed." },
+      { status: 400 },
+    );
+  }
+
   try {
     const result = await verificationService.verifyIndianAadhaar(
       current.userId,
       parsed.data.aadhaarNumber,
+      parsed.data.consent,
     );
     return NextResponse.json({
       success: true,
@@ -49,6 +67,9 @@ export async function POST(request: NextRequest) {
       message: result.message,
     });
   } catch (error) {
+    if (error instanceof AuthBridgeError) {
+      return NextResponse.json({ error: error.message }, { status: error.httpStatus });
+    }
     console.error("verification.aadhaar.failed", {
       userId: current.userId,
       error: error instanceof Error ? error.message : "Unknown error",

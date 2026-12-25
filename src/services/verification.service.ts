@@ -19,9 +19,14 @@ import {
   SpringVerifyAdapter,
   springVerifyAdapter,
 } from "@/lib/verification/adapters/springverify.adapter";
+import { capitalizeWords } from "@/lib/utils";
 import type {
   AadhaarVerificationResult,
   BgvCheckSession,
+  DigiLockerStatusResult,
+  DrivingLicenseVerificationResult,
+  OcrDocumentType,
+  OcrVerificationResult,
   PanVerificationResult,
   VerificationInquirySession,
   VerificationStatusResponse,
@@ -149,7 +154,11 @@ export class VerificationService {
 
   // --- AuthBridge Indian Verification (PAN / Aadhaar) ---
 
-  public async verifyIndianPan(userId: number, panNumber: string): Promise<PanVerificationResult> {
+  public async verifyIndianPan(
+    userId: number,
+    panNumber: string,
+    consentAccepted = true,
+  ): Promise<PanVerificationResult> {
     const user = await db.user.findUnique({
       where: { id: userId },
       select: {
@@ -171,21 +180,28 @@ export class VerificationService {
     };
 
     const result = await this.authBridge.verifyPan(verificationUser, panNumber);
+    const displayName = capitalizeWords(`${user.firstName} ${user.lastName}`.trim());
 
-    // Save verification record
+    // Save verification metadata (never store raw PAN)
     await db.personaVerification.create({
       data: {
         userId: user.id,
         provider: "authbridge",
         providerInquiryId: result.inquiryId,
         providerStatus: result.status,
+        documentType: "PAN",
+        maskedDocument: result.maskedPan,
+        registeredName: result.registeredName ?? null,
+        nameMatchScore: result.nameMatchScore ?? null,
+        consentAcceptedAt: consentAccepted ? new Date() : null,
         adminStatus: "PENDING",
+        submittedAt: new Date(),
       },
     });
 
     emitAdminNotification({
       title: "PAN Verification Submitted",
-      description: `${user.firstName} ${user.lastName} submitted PAN (${result.maskedPan}) for verification review.`,
+      description: `${displayName} submitted PAN (${result.maskedPan}) for verification review.`,
       href: "/admin/verifications",
       type: "VERIFICATION_SUBMITTED",
     });
@@ -199,6 +215,7 @@ export class VerificationService {
   public async verifyIndianAadhaar(
     userId: number,
     aadhaarNumber: string,
+    consentAccepted = true,
   ): Promise<AadhaarVerificationResult> {
     const user = await db.user.findUnique({
       where: { id: userId },
@@ -221,21 +238,27 @@ export class VerificationService {
     };
 
     const result = await this.authBridge.verifyAadhaar(verificationUser, aadhaarNumber);
+    const displayName = capitalizeWords(`${user.firstName} ${user.lastName}`.trim());
 
-    // Save verification record
+    // Save verification metadata (never store raw 12-digit Aadhaar)
     await db.personaVerification.create({
       data: {
         userId: user.id,
         provider: "authbridge",
         providerInquiryId: result.inquiryId,
         providerStatus: result.status,
+        documentType: "AADHAAR",
+        maskedDocument: result.maskedAadhaar,
+        registeredName: result.registeredName ?? null,
+        consentAcceptedAt: consentAccepted ? new Date() : null,
         adminStatus: "PENDING",
+        submittedAt: new Date(),
       },
     });
 
     emitAdminNotification({
       title: "Aadhaar Verification Submitted",
-      description: `${user.firstName} ${user.lastName} submitted Aadhaar (${result.maskedAadhaar}) for verification review.`,
+      description: `${displayName} submitted Aadhaar (${result.maskedAadhaar}) for verification review.`,
       href: "/admin/verifications",
       type: "VERIFICATION_SUBMITTED",
     });
@@ -246,9 +269,57 @@ export class VerificationService {
     return result;
   }
 
+  public async verifyIndianDrivingLicense(
+    userId: number,
+    dlNumber: string,
+    dobDdMmYyyy: string,
+    consentAccepted = true,
+  ): Promise<DrivingLicenseVerificationResult> {
+    const user = await db.user.findUnique({
+      where: { id: userId },
+      select: { id: true, firstName: true, lastName: true, isActive: true },
+    });
+
+    if (!user || !user.isActive) {
+      throw new Error("Active user account not found.");
+    }
+
+    const result = await this.authBridge.verifyDrivingLicense(user, dlNumber, dobDdMmYyyy);
+    const displayName = capitalizeWords(`${user.firstName} ${user.lastName}`.trim());
+
+    await db.personaVerification.create({
+      data: {
+        userId: user.id,
+        provider: "authbridge",
+        providerInquiryId: result.inquiryId,
+        providerStatus: result.status,
+        documentType: "DL",
+        maskedDocument: result.maskedLicense,
+        registeredName: result.registeredName ?? null,
+        consentAcceptedAt: consentAccepted ? new Date() : null,
+        adminStatus: "PENDING",
+        submittedAt: new Date(),
+      },
+    });
+
+    emitAdminNotification({
+      title: "Driving Licence Verification Submitted",
+      description: `${displayName} submitted Driving Licence (${result.maskedLicense}) for verification review.`,
+      href: "/admin/verifications",
+      type: "VERIFICATION_SUBMITTED",
+    });
+
+    emitAdminVerificationsUpdate({ userId: user.id });
+    await notifyVerificationSubmitted({ userId: user.id, provider: "Driving Licence" });
+
+    return result;
+  }
+
   public async initiateAuthBridgeAadhaar(
     userId: number,
     returnUrl: string,
+    callbackUrl?: string,
+    consentAccepted = true,
   ): Promise<{ enabled: boolean; inquiryId: string; redirectionUrl: string }> {
     const user = await db.user.findUnique({
       where: { id: userId },
@@ -259,7 +330,7 @@ export class VerificationService {
       throw new Error("Active user account not found.");
     }
 
-    const session = await this.authBridge.initiateAadhaarDigiLocker(user, returnUrl);
+    const session = await this.authBridge.initiateAadhaarDigiLocker(user, returnUrl, callbackUrl);
 
     await db.personaVerification.create({
       data: {
@@ -267,7 +338,10 @@ export class VerificationService {
         provider: "authbridge",
         providerInquiryId: session.inquiryId,
         providerStatus: session.status,
+        documentType: "DIGILOCKER",
+        consentAcceptedAt: consentAccepted ? new Date() : null,
         adminStatus: "PENDING",
+        submittedAt: new Date(),
       },
     });
 
@@ -278,6 +352,92 @@ export class VerificationService {
       inquiryId: session.inquiryId,
       redirectionUrl: session.redirectionUrl,
     };
+  }
+
+  public async syncAuthBridgeDigiLockerStatus(
+    userId: number,
+    inquiryId?: string,
+  ): Promise<DigiLockerStatusResult> {
+    const existing = await db.personaVerification.findFirst({
+      where: {
+        userId,
+        provider: "authbridge",
+        ...(inquiryId
+          ? { providerInquiryId: inquiryId }
+          : { documentType: "DIGILOCKER" }),
+      },
+      orderBy: { createdAt: "desc" },
+    });
+    if (!existing) {
+      throw new Error("DigiLocker verification session not found.");
+    }
+
+    const result = await this.authBridge.fetchAadhaarDigiLockerStatus(existing.providerInquiryId);
+
+    await db.personaVerification.update({
+      where: { id: existing.id },
+      data: {
+        providerStatus: result.status,
+        maskedDocument: result.maskedAadhaar ?? existing.maskedDocument,
+        registeredName: result.registeredName ?? existing.registeredName,
+        lastProviderEventAt: new Date(),
+      },
+    });
+
+    if (result.status === "approved") {
+      emitAdminVerificationsUpdate({ userId });
+    }
+
+    return result;
+  }
+
+  public async verifyDocumentOcr(input: {
+    userId: number;
+    documentType: OcrDocumentType;
+    frontImage: Uint8Array;
+    frontFileName: string;
+    frontMimeType: string;
+    backImage?: Uint8Array;
+    backFileName?: string;
+    backMimeType?: string;
+    consentAccepted?: boolean;
+  }): Promise<OcrVerificationResult> {
+    const user = await db.user.findUnique({
+      where: { id: input.userId },
+      select: { id: true, firstName: true, lastName: true, isActive: true },
+    });
+    if (!user || !user.isActive) {
+      throw new Error("Active user account not found.");
+    }
+
+    const result = await this.authBridge.verifyDocumentOcr({
+      user,
+      documentType: input.documentType,
+      frontImage: input.frontImage,
+      frontFileName: input.frontFileName,
+      frontMimeType: input.frontMimeType,
+      backImage: input.backImage,
+      backFileName: input.backFileName,
+      backMimeType: input.backMimeType,
+    });
+
+    await db.personaVerification.create({
+      data: {
+        userId: user.id,
+        provider: "authbridge",
+        providerInquiryId: result.inquiryId,
+        providerStatus: result.status,
+        documentType: `OCR_${result.documentType}`,
+        maskedDocument: result.maskedDocument ?? null,
+        registeredName: result.extractedName ?? null,
+        consentAcceptedAt: input.consentAccepted === false ? null : new Date(),
+        adminStatus: "PENDING",
+        submittedAt: new Date(),
+      },
+    });
+
+    emitAdminVerificationsUpdate({ userId: user.id });
+    return result;
   }
 
   // --- SpringVerify Background Check (BGV) ---
@@ -325,30 +485,73 @@ export class VerificationService {
   // --- Status & Reviews ---
 
   public async getVerificationStatus(userId: number): Promise<VerificationStatusResponse> {
-    const latest = await db.personaVerification.findFirst({
+    const records = await db.personaVerification.findMany({
       where: { userId },
       orderBy: { createdAt: "desc" },
+      take: 25,
       select: {
         provider: true,
         providerStatus: true,
         providerInquiryId: true,
         adminStatus: true,
+        documentType: true,
+        maskedDocument: true,
+        registeredName: true,
+        nameMatchScore: true,
+        rejectionReason: true,
       },
     });
 
+    const latest = records[0] ?? null;
+    const latestByProvider = (provider: string) => {
+      const match = records.find((r) => r.provider === provider);
+      if (!match) return null;
+      return {
+        inquiryId: match.providerInquiryId,
+        providerStatus: match.providerStatus,
+        adminStatus: match.adminStatus,
+        documentType: match.documentType,
+        maskedDocument: match.maskedDocument,
+        registeredName: match.registeredName,
+        nameMatchScore: match.nameMatchScore,
+        rejectionReason: match.rejectionReason,
+      };
+    };
+
+    const abConfig = this.authBridge.getConfig();
+    const personaEnabled = this.persona.isConfigured();
+    const authBridgeConfigured = this.authBridge.isConfigured();
+    const springVerifyConfigured = this.springVerify.isConfigured();
+
     return {
-      enabled:
-        this.persona.isConfigured() ||
-        (this.authBridge.getConfig().isDevelopment
-          ? this.authBridge.getConfig().enabled
-          : this.authBridge.isConfigured()) ||
-        (this.springVerify.getConfig().isDevelopment
-          ? this.springVerify.getConfig().enabled
-          : this.springVerify.isConfigured()),
-      provider: latest?.provider ?? "persona",
+      enabled: personaEnabled || authBridgeConfigured || springVerifyConfigured,
+      provider: latest?.provider ?? (authBridgeConfigured ? "authbridge" : "persona"),
       providerStatus: latest?.providerStatus,
       inquiryId: latest?.providerInquiryId,
       adminStatus: latest?.adminStatus,
+      documentType: latest?.documentType,
+      maskedDocument: latest?.maskedDocument,
+      registeredName: latest?.registeredName,
+      nameMatchScore: latest?.nameMatchScore,
+      rejectionReason: latest?.rejectionReason,
+      providers: {
+        persona: {
+          enabled: this.persona.getConfig().enabled,
+          configured: personaEnabled,
+          latest: latestByProvider("persona"),
+        },
+        authBridge: {
+          enabled: abConfig.enabled,
+          configured: authBridgeConfigured,
+          mode: abConfig.mode,
+          latest: latestByProvider("authbridge"),
+        },
+        springVerify: {
+          enabled: this.springVerify.getConfig().enabled,
+          configured: springVerifyConfigured,
+          latest: latestByProvider("springverify"),
+        },
+      },
     };
   }
 
@@ -494,8 +697,9 @@ export class VerificationService {
     providerInquiryId: string;
     adminId: number;
     status: "APPROVED" | "REJECTED";
+    rejectionReason?: string;
   }) {
-    const { providerInquiryId, adminId, status } = params;
+    const { providerInquiryId, adminId, status, rejectionReason } = params;
 
     const existing = await db.personaVerification.findUnique({
       where: { providerInquiryId },
@@ -507,12 +711,14 @@ export class VerificationService {
     }
 
     const isApproved = status === "APPROVED";
+    const cleanReason = !isApproved && rejectionReason?.trim() ? rejectionReason.trim() : null;
 
     const [updatedVerification] = await db.$transaction([
       db.personaVerification.update({
         where: { providerInquiryId },
         data: {
           adminStatus: status,
+          rejectionReason: cleanReason,
           reviewedBy: adminId,
           reviewedAt: new Date(),
         },
@@ -531,9 +737,11 @@ export class VerificationService {
           entityId: providerInquiryId,
           metadata: {
             provider: existing.provider,
+            documentType: existing.documentType,
             adminStatus: status,
             userId: existing.userId,
             providerStatus: existing.providerStatus,
+            ...(cleanReason ? { rejectionReason: cleanReason } : {}),
           },
         },
       }),
@@ -552,6 +760,7 @@ export class VerificationService {
       userId: existing.userId,
       provider: existing.provider,
       isApproved,
+      ...(cleanReason ? { rejectionReason: cleanReason } : {}),
     });
 
     emitAdminVerificationsUpdate({ userId: existing.userId, status });

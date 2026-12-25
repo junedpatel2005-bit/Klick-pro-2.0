@@ -21,13 +21,19 @@ export async function GET(request: NextRequest) {
     });
     const adminIds = allAdmins.map((a) => a.id);
 
-    const [newUsers, verification, jobs, notifications, messages, payouts] = await Promise.all([
+    const [newUsers, manualVerification, automatedVerification, jobs, notifications, messages, payouts] = await Promise.all([
       db.userNotification.count({
         where: { userId: session.userId, type: "NEW_ACCOUNT", readAt: null },
       }),
       db.professionalVerification.count({
         where: {
           status: "PENDING",
+          ...(verificationsDate ? { updatedAt: { gt: verificationsDate } } : {}),
+        },
+      }),
+      db.personaVerification.count({
+        where: {
+          adminStatus: "PENDING",
           ...(verificationsDate ? { updatedAt: { gt: verificationsDate } } : {}),
         },
       }),
@@ -63,6 +69,7 @@ export async function GET(request: NextRequest) {
       db.socketMessage.count({ where: { receiverId: { in: adminIds }, readAt: null } }),
       db.projectWithdrawal.count({ where: { status: "PENDING" } }),
     ]);
+    const verification = manualVerification + automatedVerification;
     return NextResponse.json({ newUsers, verification, jobs, notifications, messages, payouts });
   } catch {
     return NextResponse.json({ error: "Unable to load sidebar counts." }, { status: 500 });
