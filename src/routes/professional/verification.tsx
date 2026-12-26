@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   BadgeCheck,
   Camera,
@@ -154,7 +154,7 @@ export default function Verification() {
       })
       .finally(() => setLoading(false));
   }, []);
-  async function refreshPersonaStatus() {
+  const refreshPersonaStatus = useCallback(async () => {
     const response = await fetch("/api/verification/persona/status", { cache: "no-store" });
     if (!response.ok) return null;
     const data = (await response.json()) as PersonaState | null;
@@ -186,10 +186,10 @@ export default function Verification() {
       });
     }
     return data;
-  }
+  }, []);
   useEffect(() => {
     void refreshPersonaStatus();
-  }, []);
+  }, [refreshPersonaStatus]);
   useEffect(() => {
     if (typeof window === "undefined") return;
     const params = new URLSearchParams(window.location.search);
@@ -223,7 +223,7 @@ export default function Verification() {
         }
       })
       .catch(() => {});
-  }, []);
+  }, [refreshPersonaStatus]);
   const uploaded = useMemo(
     () => items.filter((item) => Boolean(values[item.field])).length,
     [values],
@@ -349,6 +349,8 @@ export default function Verification() {
   const [startingDigiLocker, setStartingDigiLocker] = useState(false);
   const [checkingDigiLocker, setCheckingDigiLocker] = useState(false);
   const [activeDigiLockerId, setActiveDigiLockerId] = useState<string | null>(null);
+  const [waitingForDigiLocker, setWaitingForDigiLocker] = useState(false);
+  const digiLockerPollInFlightRef = useRef(false);
   const [dlNumber, setDlNumber] = useState("");
   const [dlDob, setDlDob] = useState("");
   const [verifyingDl, setVerifyingDl] = useState(false);
@@ -428,11 +430,13 @@ export default function Verification() {
         message: data.message,
       });
       if (data.status !== "approved") {
+        if (data.status === "failed") setWaitingForDigiLocker(false);
         setAuthBridgeFeedback({
           tone: data.status === "failed" ? "error" : "info",
           text: data.message ?? "Waiting for DigiLocker verification.",
         });
       } else {
+        setWaitingForDigiLocker(false);
         setAuthBridgeFeedback(null);
       }
       void refreshPersonaStatus();
@@ -450,6 +454,14 @@ export default function Verification() {
     if (!kycConsent) return;
     setStartingDigiLocker(true);
     setAuthBridgeFeedback(null);
+    // Open the tab synchronously inside the click gesture (without "noopener",
+    // which forces window.open to return null per HTML spec and caused double-open).
+    const popup = window.open("", "_blank");
+    if (popup && popup.document) {
+      popup.document.title = "Opening DigiLocker…";
+      popup.document.body.innerHTML =
+        '<p style="font-family:system-ui,sans-serif;padding:2rem;color:#334155;">Redirecting to DigiLocker…</p>';
+    }
     try {
       const response = await fetch("/api/verification/indian/digilocker/start", {
         method: "POST",
@@ -466,16 +478,23 @@ export default function Verification() {
       }
       if (data.inquiryId) setActiveDigiLockerId(data.inquiryId);
       void refreshPersonaStatus();
-      const popup = window.open(data.redirectionUrl, "_blank", "noopener,noreferrer");
-      if (!popup) {
-        window.location.assign(data.redirectionUrl);
+      if (popup && !popup.closed) {
+        popup.location.replace(data.redirectionUrl);
+        try {
+          popup.opener = null;
+        } catch {
+          // Cross-origin access may be blocked after navigation starts.
+        }
+        setWaitingForDigiLocker(true);
+        setAuthBridgeFeedback({
+          tone: "info",
+          text: "DigiLocker opened in a new tab. Once you finish, this page updates automatically.",
+        });
         return;
       }
-      setAuthBridgeFeedback({
-        tone: "success",
-        text: "DigiLocker opened in a new tab. Once you see 'Thank You', click 'Check DigiLocker Status' below.",
-      });
+      window.location.assign(data.redirectionUrl);
     } catch (err) {
+      if (popup && !popup.closed) popup.close();
       setAuthBridgeFeedback({
         tone: "error",
         text: err instanceof Error ? err.message : "Unable to start DigiLocker verification.",
@@ -592,6 +611,101 @@ export default function Verification() {
       : indianDocType === "PAN"
         ? isPanVerified
         : isDlVerified;
+
+  const pollDigiLockerSilently = useCallback(
+    async (inquiryId: string) => {
+      if (digiLockerPollInFlightRef.current) return;
+      digiLockerPollInFlightRef.current = true;
+      try {
+        const response = await fetch(
+          `/api/verification/indian/digilocker/status?inquiryId=${encodeURIComponent(inquiryId)}`,
+          { cache: "no-store" },
+        );
+        if (!response.ok) return;
+        const data = (await response.json()) as {
+          inquiryId?: string;
+          maskedAadhaar?: string;
+          registeredName?: string;
+          status?: string;
+          message?: string;
+        };
+        if (data.status === "approved") {
+          setAadhaarResult({
+            maskedAadhaar: data.maskedAadhaar,
+            registeredName: data.registeredName,
+            status: "approved",
+            message: data.message,
+          });
+          setWaitingForDigiLocker(false);
+          setAuthBridgeFeedback(null);
+          void refreshPersonaStatus();
+        } else if (data.status === "failed") {
+          setAadhaarResult({
+            maskedAadhaar: data.maskedAadhaar,
+            registeredName: data.registeredName,
+            status: "failed",
+            message: data.message,
+          });
+          setWaitingForDigiLocker(false);
+          setAuthBridgeFeedback({
+            tone: "error",
+            text: data.message ?? "Verification wasn't completed. Please try again.",
+          });
+          void refreshPersonaStatus();
+        }
+      } catch {
+        // Keep silent during background polling; user can still click manual check.
+      } finally {
+        digiLockerPollInFlightRef.current = false;
+      }
+    },
+    [refreshPersonaStatus],
+  );
+
+  useEffect(() => {
+    if (!activeDigiLockerId || isAadhaarVerified) return;
+    if (abLatest?.inquiryId === activeDigiLockerId && abLatest?.adminStatus === "REJECTED") {
+      return;
+    }
+
+    const checkIfVisible = () => {
+      if (document.visibilityState === "visible") {
+        void pollDigiLockerSilently(activeDigiLockerId);
+      }
+    };
+
+    window.addEventListener("focus", checkIfVisible);
+    document.addEventListener("visibilitychange", checkIfVisible);
+
+    let intervalId: number | undefined;
+    if (waitingForDigiLocker) {
+      let attempts = 0;
+      const MAX_ATTEMPTS = 38; // ~2.5 minutes at 4s intervals
+      intervalId = window.setInterval(() => {
+        if (document.visibilityState !== "visible") return;
+        attempts += 1;
+        if (attempts > MAX_ATTEMPTS) {
+          if (intervalId !== undefined) window.clearInterval(intervalId);
+          setWaitingForDigiLocker(false);
+          return;
+        }
+        void pollDigiLockerSilently(activeDigiLockerId);
+      }, 4000);
+    }
+
+    return () => {
+      window.removeEventListener("focus", checkIfVisible);
+      document.removeEventListener("visibilitychange", checkIfVisible);
+      if (intervalId !== undefined) window.clearInterval(intervalId);
+    };
+  }, [
+    activeDigiLockerId,
+    isAadhaarVerified,
+    waitingForDigiLocker,
+    abLatest?.inquiryId,
+    abLatest?.adminStatus,
+    pollDigiLockerSilently,
+  ]);
 
   return (
     <div className="space-y-7">
@@ -1138,6 +1252,59 @@ export default function Verification() {
             </Button>
           </section>
         </>
+      )}
+      {(startingDigiLocker || waitingForDigiLocker) && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="digilocker-wait-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs"
+        >
+          <div className="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-xl">
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-indigo-50 text-indigo-600">
+              <Loader2 className="h-6 w-6 animate-spin" />
+            </div>
+            <h2
+              id="digilocker-wait-title"
+              className="mt-4 font-display text-lg font-semibold text-slate-900"
+            >
+              {startingDigiLocker
+                ? "Opening DigiLocker…"
+                : "Verification in progress"}
+            </h2>
+            <p className="mt-2 text-sm leading-relaxed text-slate-600">
+              {startingDigiLocker
+                ? "Please wait while we connect securely to AuthBridge DigiLocker."
+                : "Complete Aadhaar OTP in the DigiLocker tab. This page will unlock and update automatically once finished."}
+            </p>
+            {waitingForDigiLocker && !startingDigiLocker && (
+              <div className="mt-5 flex flex-col gap-2">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="w-full"
+                  disabled={checkingDigiLocker}
+                  onClick={() => void checkDigiLockerStatus()}
+                >
+                  {checkingDigiLocker ? "Checking status…" : "Check status now"}
+                </Button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setWaitingForDigiLocker(false);
+                    setAuthBridgeFeedback({
+                      tone: "info",
+                      text: "Stopped auto-checking. You can click 'Check DigiLocker Status' anytime once you finish.",
+                    });
+                  }}
+                  className="text-xs font-medium text-slate-500 transition-colors hover:text-slate-800"
+                >
+                  Cancel waiting
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
       )}
     </div>
   );

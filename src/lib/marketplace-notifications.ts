@@ -228,7 +228,7 @@ async function projectEmailDetails(projectId: number): Promise<{
     },
   });
   if (!project) return { details: [], variables: {} };
-  const [job, request, latestMilestone] = await Promise.all([
+  const [job, request] = await Promise.all([
     db.clientJob
       .findUnique({
         where: { id: project.jobId },
@@ -250,23 +250,7 @@ async function projectEmailDetails(projectId: number): Promise<{
           })
           .catch(() => null)
       : Promise.resolve(null),
-    db.projectMilestone
-      .findFirst({
-        where: { trackingId: projectId },
-        orderBy: { updatedAt: "desc" },
-        select: { id: true, title: true, amount: true, status: true },
-      })
-      .catch(() => null),
   ]);
-  const safeDate = (value: unknown) => {
-    if (!value) return "Not specified";
-    try {
-      const d = value instanceof Date ? value : new Date(String(value));
-      return isNaN(d.getTime()) ? "Not specified" : d.toLocaleDateString("en-IN");
-    } catch {
-      return "Not specified";
-    }
-  };
   const clientName = capitalizeWords(
     [project.client?.firstName, project.client?.lastName].filter(Boolean).join(" ").trim() ||
       "Client",
@@ -279,29 +263,12 @@ async function projectEmailDetails(projectId: number): Promise<{
   );
   const projectTitle = job?.title?.trim() || "Marketplace Project";
   const amountStr =
-    request?.bidAmount != null ? `₹${request.bidAmount.toLocaleString("en-IN")}` : "Not specified";
-  const milestoneAmountStr =
-    latestMilestone?.amount != null
-      ? `₹${latestMilestone.amount.toLocaleString("en-IN")}`
-      : amountStr;
+    request?.bidAmount != null ? `₹${request.bidAmount.toLocaleString("en-IN")}` : "";
 
-  const details = [
+  const details: Array<{ label: string; value: string }> = [
     { label: "Project", value: projectTitle },
-    { label: "Project amount", value: amountStr },
-    { label: "Project timeline", value: request?.duration?.trim() || "Not specified" },
-    { label: "Status", value: formatReadableLabel(project.status) },
-    { label: "Progress", value: `${project.progress}%` },
-    { label: "Current stage", value: project.currentStage?.trim() || "Not specified" },
-    { label: "Preferred job date", value: safeDate(job?.jobDate) },
-    { label: "Deadline", value: safeDate(job?.deadline) },
-    { label: "Started", value: safeDate(project.startedAt) },
-    { label: "Completed", value: safeDate(project.completedAt) },
+    ...(amountStr ? [{ label: "Project amount", value: amountStr }] : []),
   ];
-
-  if (latestMilestone?.title) {
-    details.splice(2, 0, { label: "Milestone", value: latestMilestone.title });
-    details.splice(3, 0, { label: "Milestone amount", value: milestoneAmountStr });
-  }
 
   const variables: Record<string, string | number> = {
     client_name: clientName,
@@ -313,15 +280,21 @@ async function projectEmailDetails(projectId: number): Promise<{
     category_name: job?.category || "Services",
     project_id: projectId,
     job_id: project.jobId,
-    bid_amount: amountStr,
-    accepted_amount: amountStr,
-    agreed_amount: amountStr,
-    amount: amountStr,
-    budget: amountStr,
-    delivery_time: request?.duration || "As scheduled",
-    timeline: request?.duration || "As scheduled",
-    milestone_title: latestMilestone?.title || "Project Milestone",
-    milestone_amount: milestoneAmountStr,
+    ...(amountStr
+      ? {
+          bid_amount: amountStr,
+          accepted_amount: amountStr,
+          agreed_amount: amountStr,
+          amount: amountStr,
+          budget: amountStr,
+        }
+      : {}),
+    ...(request?.duration?.trim()
+      ? {
+          delivery_time: request.duration.trim(),
+          timeline: request.duration.trim(),
+        }
+      : {}),
   };
 
   return { details, variables };
@@ -397,7 +370,18 @@ export async function notifyRole(
         ? await jobEmailDetails(Number(jobIdMatch))
         : { details: [], variables: {} };
 
-    const emailDetails = [...contextualInfo.details, ...(notification.emailDetails ?? [])];
+  const hasExplicitDetails = Boolean(notification.emailDetails && notification.emailDetails.length > 0);
+  const emailDetails = hasExplicitDetails
+    ? [
+        ...(contextualInfo.variables.project_title &&
+        !notification.emailDetails!.some((d) =>
+          ["project", "job", "job title"].includes(d.label.trim().toLowerCase()),
+        )
+          ? [{ label: "Project", value: String(contextualInfo.variables.project_title) }]
+          : []),
+        ...notification.emailDetails!,
+      ]
+    : contextualInfo.details;
     const templateVariables = {
       ...contextualInfo.variables,
       ...(notification.templateVariables ?? {}),
@@ -607,7 +591,10 @@ export async function notifyUsers(userIds: number[], notification: BroadcastNoti
       ? notification.href.match(/\/jobs?\/(\d+)/)?.[1] || notification.href.match(/job=(\d+)/)?.[1]
       : null;
 
-    const contextualInfo = projectIdMatch
+    const contextualInfo: {
+      details: Array<{ label: string; value: string }>;
+      variables: Record<string, string | number>;
+    } = projectIdMatch
       ? await projectEmailDetails(Number(projectIdMatch)).catch(() => ({
           details: [],
           variables: {},
@@ -616,7 +603,20 @@ export async function notifyUsers(userIds: number[], notification: BroadcastNoti
         ? await jobEmailDetails(Number(jobIdMatch)).catch(() => ({ details: [], variables: {} }))
         : { details: [], variables: {} };
 
-    const emailDetails = [...contextualInfo.details, ...(notification.emailDetails ?? [])];
+    const hasExplicitDetails = Boolean(
+      notification.emailDetails && notification.emailDetails.length > 0,
+    );
+    const emailDetails = hasExplicitDetails
+      ? [
+          ...(contextualInfo.variables.project_title &&
+          !notification.emailDetails!.some((d) =>
+            ["project", "job", "job title"].includes(d.label.trim().toLowerCase()),
+          )
+            ? [{ label: "Project", value: String(contextualInfo.variables.project_title) }]
+            : []),
+          ...notification.emailDetails!,
+        ]
+      : contextualInfo.details;
     const templateVariables = {
       ...contextualInfo.variables,
       ...(notification.templateVariables ?? {}),
@@ -887,7 +887,7 @@ export async function notifyMilestoneFunded(input: {
   await notifyUsers([input.professionalId], {
     type: "MILESTONE_FUNDED",
     title: "Milestone funded",
-    description: `${input.milestoneTitle} is funded for ${amount}. Your payout is waiting for admin approval.`,
+    description: `${input.milestoneTitle} is funded for ${amount}. You can begin work now.`,
     href,
     templateVariables: {
       milestone_title: input.milestoneTitle,
@@ -1268,6 +1268,10 @@ export async function notifyJobPosted(job: {
     where: { id: job.userId },
     select: { firstName: true, lastName: true },
   });
+  const jobRecord = await db.clientJob
+    .findUnique({ where: { id: job.id }, select: { locationLabel: true } })
+    .catch(() => null);
+  const jobLocation = jobRecord?.locationLabel?.trim() || "Remote";
   const clientName = clientUser
     ? capitalizeWords(`${clientUser.firstName} ${clientUser.lastName}`.trim())
     : "Client";
@@ -1329,12 +1333,21 @@ export async function notifyJobPosted(job: {
     await notifyUsers(targetProIds, {
       type: "NEW_JOB",
       title: `New job available · ${jobTitle}`,
-      description: `A new job matching your expertise was posted: "${jobTitle}" (${categoryLabel}). Submit a proposal now.`,
+      description: `A new job matching your expertise was posted: "${jobTitle}" (${categoryLabel}).`,
       href: `/job/${job.id}`,
       templateVariables: {
         job_title: jobTitle,
         category_name: categoryLabel,
+        budget: budgetStr,
+        job_location: jobLocation,
+        job_id: job.id,
       },
+      emailDetails: [
+        { label: "Job", value: jobTitle },
+        { label: "Category", value: categoryLabel },
+        { label: "Budget", value: budgetStr },
+        ...(jobLocation ? [{ label: "Location", value: jobLocation }] : []),
+      ],
     });
   }
 }

@@ -17,6 +17,22 @@ export function escapeHtml(value: string | null | undefined): string {
   );
 }
 
+const NAME_PLACEHOLDER_KEYS = new Set([
+  "user_name",
+  "client_name",
+  "professional_name",
+  "prof_name",
+]);
+
+function sanitizeDisplayName(raw: string): string {
+  return raw
+    .replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1>/gi, "")
+    .replace(/<[^>]+>/g, "")
+    .replace(/[<>]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 /**
  * Safely replaces {{key}} placeholders in template text with data dictionary values.
  */
@@ -28,12 +44,21 @@ export function interpolateVariables(
   return text.replace(/\{\{\s*([a-zA-Z0-9_]+)\s*\}\}/g, (match, key: string) => {
     const val = variables[key];
     if (val !== undefined && val !== null && String(val).trim() !== "") {
-      return String(val);
+      const strVal = String(val);
+      if (NAME_PLACEHOLDER_KEYS.has(key)) {
+        const cleaned = sanitizeDisplayName(strVal);
+        if (cleaned) return cleaned;
+      } else {
+        return strVal;
+      }
     }
     // Clean fallbacks so raw {{tokens}} are never sent to recipient inboxes
-    if (key === "client_name") return String(variables["user_name"] || "Client");
-    if (key === "professional_name" || key === "prof_name")
-      return String(variables["user_name"] || "Professional");
+    if (key === "client_name") {
+      return sanitizeDisplayName(String(variables["user_name"] || "")) || "Client";
+    }
+    if (key === "professional_name" || key === "prof_name") {
+      return sanitizeDisplayName(String(variables["user_name"] || "")) || "Professional";
+    }
     if (key === "user_name") return "there";
     if (key === "project_title" || key === "job_title")
       return String(variables["title"] || "your project");
@@ -86,7 +111,9 @@ export function renderEmailHtml(input: {
   // Clean flat metadata rows inside the single outer card (no nested double box border)
   const seenDetailLabels = new Set<string>();
   const details = (input.details ?? []).filter((d) => {
-    if (!d || !d.label || !d.value || !String(d.value).trim()) return false;
+    if (!d || !d.label || !d.value) return false;
+    const valNorm = String(d.value).trim();
+    if (!valNorm || /^(?:not specified|n\/a|none|-|—)$/i.test(valNorm)) return false;
     const normLabel = d.label.trim().toLowerCase();
     if (/(?:\b|^)(?:job|project|user|client|pro|professional|case|dispute|proposal|milestone|withdrawal|ledger)\s*id(?:\b|$)/i.test(normLabel)) {
       return false;
@@ -100,14 +127,7 @@ export function renderEmailHtml(input: {
         ${details
           .map(
             (detail, idx) =>
-              `<tr>
-                <td class="info-label" style="width: 36%; padding: 10px 4px 10px 0; border-bottom: ${idx === details.length - 1 ? "none" : "1px solid #f1f5f9"}; vertical-align: top; font-size: 12px; font-weight: 700; color: #64748b; text-transform: uppercase; letter-spacing: 0.4px;">
-                  ${escapeHtml(detail.label)}
-                </td>
-                <td style="padding: 10px 0 10px 12px; border-bottom: ${idx === details.length - 1 ? "none" : "1px solid #f1f5f9"}; vertical-align: top; font-size: 14px; color: #0f172a; line-height: 1.5; font-weight: 600; white-space: pre-line;">
-                  ${escapeHtml(String(detail.value))}
-                </td>
-              </tr>`,
+              `<tr><td class="info-label" width="36%" valign="top" style="width: 36%; padding: 12px 12px 12px 0; border-bottom: ${idx === details.length - 1 ? "none" : "1px solid #f1f5f9"}; vertical-align: top; font-size: 12px; font-weight: 600; line-height: 20px; color: #64748b; text-transform: uppercase; letter-spacing: 0.4px;">${escapeHtml(detail.label.trim())}</td><td width="64%" valign="top" style="width: 64%; padding: 12px 0; border-bottom: ${idx === details.length - 1 ? "none" : "1px solid #f1f5f9"}; vertical-align: top; font-size: 14px; color: #0f172a; line-height: 20px; font-weight: 600; font-variant-numeric: tabular-nums;">${escapeHtml(String(detail.value).trim()).replace(/\n/g, "<br>")}</td></tr>`,
           )
           .join("")}
       </table>`

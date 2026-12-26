@@ -323,11 +323,16 @@ export function resolveNotificationTemplate(
     case "REQUEST_DECLINED":
       return "client_job_posted";
     case "MILESTONE_SUBMITTED":
+      return isProf ? undefined : "client_milestone_submitted";
     case "PROJECT_COMPLETED":
-    case "PROJECT_REOPENED":
-    case "PROJECT_REOPEN_REQUESTED":
     case "PROJECT_REQUEST":
-      return isProf ? "prof_proposal_accepted" : "client_milestone_submitted";
+      return undefined;
+    case "PROJECT_REOPEN_REQUESTED":
+      return "prof_project_reopen_requested";
+    case "PROJECT_REOPENED":
+      return "project_reopened";
+    case "PROJECT_REOPEN_DECLINED":
+      return "project_reopen_declined";
     case "MILESTONE_FUNDED":
     case "WALLET_MILESTONE_FUNDED":
       if (isAdmin) return undefined;
@@ -355,7 +360,7 @@ export function resolveNotificationTemplate(
     case "DISPUTE_UPDATED":
     case "DISPUTE_RESOLVED":
     case "DISPUTE_DECIDED":
-      return "client_dispute_resolved";
+      return isProf ? undefined : "client_dispute_resolved";
     case "DISPUTE_MESSAGE":
       return isProf ? "prof_dispute_opened" : "client_dispute_opened";
     case "REFUND_PROCESSED":
@@ -481,9 +486,15 @@ export async function sendNotificationEmail(input: {
         const recipientFallback = input.recipientName || "there";
 
         const mergedVariables: Record<string, string | number | undefined | null> = {
-          client_name: input.recipientName || "Client",
-          professional_name: input.recipientName || "Professional",
-          prof_name: input.recipientName || "Professional",
+          client_name: input.audience === "CLIENT" ? input.recipientName || "Client" : "Client",
+          professional_name:
+            input.audience === "PROFESSIONAL"
+              ? input.recipientName || "Professional"
+              : "Professional",
+          prof_name:
+            input.audience === "PROFESSIONAL"
+              ? input.recipientName || "Professional"
+              : "Professional",
           user_name: recipientFallback,
           project_title: detailVariables.project_title || input.title || "Project",
           job_title: detailVariables.job_title || input.title || "Job",

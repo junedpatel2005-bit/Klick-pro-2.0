@@ -183,11 +183,24 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
 
     if (assignPreviousPro && previousPro) {
       const jobTitle = job.title?.trim() || "Reopened Job";
+      const offeredAmount = `₹${amount.toLocaleString("en-IN")}`;
+      const reopenSummary = `${reasonLabel}: ${workDescription.slice(0, 140)}`;
       await notifyUsers([previousPro.id], {
-        type: "HIRE_OFFER_RECEIVED",
+        type: "PROJECT_REOPEN_REQUESTED",
         title: `${jobTitle} · Reopened with work request`,
-        description: `Client requested ${reasonLabel.toLowerCase()} (₹${amount.toLocaleString("en-IN")}): "${workDescription.slice(0, 100)}". Review and negotiate.`,
+        description: `Client requested ${reasonLabel.toLowerCase()} (${offeredAmount}): "${workDescription.slice(0, 100)}". Review and negotiate.`,
         href: `/job/${job.id}`,
+        templateVariables: {
+          project_title: jobTitle,
+          amount: offeredAmount,
+          reopen_reason: reopenSummary,
+          job_id: job.id,
+        },
+        emailDetails: [
+          { label: "Project", value: jobTitle },
+          { label: "Offered Amount", value: offeredAmount },
+          { label: "Reason & Scope", value: reopenSummary },
+        ],
       });
 
       emitRealtimeProposalNew([clientId, previousPro.id], { jobId });

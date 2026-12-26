@@ -554,10 +554,10 @@ export const EMAIL_TEMPLATE_REGISTRY: Record<string, EmailTemplateDefinition> = 
     description: "Sent to professional when their ID and credentials pass admin verification.",
     audience: "PROFESSIONAL",
     category: "Account & Auth",
-    defaultSubject: "Congratulations! Your Klick-Pro profile has been verified",
-    defaultHeading: "You are now a Verified Klick-Pro Professional",
+    defaultSubject: "Verification approved on Klick-Pro",
+    defaultHeading: "Your profile is now verified",
     defaultBodyText:
-      "Hello {{prof_name}},\n\nGreat news! Our compliance team has reviewed and approved your verification credentials.\n\nYour profile now displays the official Klick-Pro Verified badge. You have full access to bid on exclusive jobs and submit client proposals without restrictions.",
+      "Hello {{prof_name}},\n\nYour verification has been approved. Your profile now shows the Klick-Pro Verified badge, so you can apply to jobs and send proposals.",
     defaultActionText: "Explore Available Jobs",
     defaultActionUrl: "/professional/my-jobs",
     variables: [
@@ -579,10 +579,10 @@ export const EMAIL_TEMPLATE_REGISTRY: Record<string, EmailTemplateDefinition> = 
     description: "Sent when an admin needs corrections or resubmission of verification documents.",
     audience: "PROFESSIONAL",
     category: "Account & Auth",
-    defaultSubject: "Action Required: Update your verification documents",
-    defaultHeading: "Verification review update",
+    defaultSubject: "Action required: Update your verification",
+    defaultHeading: "Verification needs an update",
     defaultBodyText:
-      'Hello {{prof_name}},\n\nOur team reviewed your recent verification submission, but was unable to approve it due to the following reason:\n\n"{{rejection_reason}}"\n\nPlease review the feedback, take a clear photo or scan of your document, and re-upload it via your verification dashboard.',
+      "Hello {{prof_name}},\n\nWe could not approve your recent verification submission. Please review the reason below and resubmit a clear valid document.",
     defaultActionText: "Resubmit Documents",
     defaultActionUrl: "/verification",
     variables: [
@@ -611,10 +611,10 @@ export const EMAIL_TEMPLATE_REGISTRY: Record<string, EmailTemplateDefinition> = 
     description: "Sent to professionals when a new job matching their trade or skills is posted.",
     audience: "PROFESSIONAL",
     category: "Jobs & Proposals",
-    defaultSubject: "New job match in {{category_name}}: {{job_title}}",
-    defaultHeading: "A new job matching your expertise is open",
+    defaultSubject: "New job in {{category_name}}: {{job_title}}",
+    defaultHeading: "New matching job posted",
     defaultBodyText:
-      "Hello {{prof_name}},\n\nA new job has just been posted that matches your skills:\n\nJob: {{job_title}}\nLocation: {{job_location}}\nClient Budget: {{budget}}\n\nBe among the first professionals to submit a proposal to increase your chances of being hired.",
+      "Hello {{prof_name}},\n\nA new job matching your skills is open for proposals. Review the key details below and submit your quote.",
     defaultActionText: "View Job & Submit Proposal",
     defaultActionUrl: "/professional/jobs/{{job_id}}",
     variables: [
@@ -661,10 +661,10 @@ export const EMAIL_TEMPLATE_REGISTRY: Record<string, EmailTemplateDefinition> = 
     description: "Sent to professional when a client accepts their proposal.",
     audience: "PROFESSIONAL",
     category: "Jobs & Proposals",
-    defaultSubject: "Congratulations! {{client_name}} accepted your proposal for {{job_title}}",
-    defaultHeading: "Your proposal has been accepted!",
+    defaultSubject: "Proposal accepted: {{job_title}}",
+    defaultHeading: "Your proposal was accepted",
     defaultBodyText:
-      'Hello {{prof_name}},\n\nFantastic news! {{client_name}} has accepted your proposal for "{{job_title}}" at {{accepted_amount}}.\n\nThe project workspace is now active. Once the client funds the first milestone, you can begin work with guaranteed escrow payment protection.',
+      'Hello {{prof_name}},\n\n{{client_name}} accepted your proposal for "{{job_title}}". Once the first milestone is funded, you can start work.',
     defaultActionText: "Open Project Workspace",
     defaultActionUrl: "/project/{{project_id}}/tracking",
     variables: [
@@ -709,10 +709,10 @@ export const EMAIL_TEMPLATE_REGISTRY: Record<string, EmailTemplateDefinition> = 
     description: "Sent to professional when client deposits escrow funds for a milestone.",
     audience: "PROFESSIONAL",
     category: "Projects & Milestones",
-    defaultSubject: "Milestone Funded: {{milestone_title}} on {{project_title}}",
-    defaultHeading: "Escrow funded - You are authorized to begin work",
+    defaultSubject: "Milestone funded: {{milestone_title}}",
+    defaultHeading: "Milestone funded — ready to start",
     defaultBodyText:
-      'Hello {{prof_name}},\n\n{{client_name}} has deposited {{milestone_amount}} into Klick-Pro Escrow for milestone "{{milestone_title}}".\n\nYour funds are safely held and protected. You may now start executing this milestone according to your agreed timeline.',
+      'Hello {{prof_name}},\n\n{{client_name}} funded "{{milestone_title}}" on "{{project_title}}" for {{milestone_amount}}. You can begin work now.',
     defaultActionText: "View Milestone Requirements",
     defaultActionUrl: "/project/{{project_id}}/tracking",
     variables: [
@@ -764,10 +764,10 @@ export const EMAIL_TEMPLATE_REGISTRY: Record<string, EmailTemplateDefinition> = 
     description: "Sent to professional when milestone payment is credited to their wallet balance.",
     audience: "PROFESSIONAL",
     category: "Financial & Payments",
-    defaultSubject: "Payout Receipt {{receipt_no}}: {{payout_amount}} credited to your wallet",
-    defaultHeading: "Milestone Payout Receipt",
+    defaultSubject: "Payout credited: {{payout_amount}} ({{receipt_no}})",
+    defaultHeading: "Milestone payout credited",
     defaultBodyText:
-      'Hello {{prof_name}},\n\nPayment for milestone "{{milestone_title}}" on project "{{project_title}}" has been approved and credited to your wallet.\n\nReceipt No: {{receipt_no}}\nPayout Credited: {{payout_amount}}\nUpdated Wallet Balance: {{updated_balance}}\n\nYou can request a withdrawal to your verified bank account or UPI at any time from your wallet.',
+      'Hello {{prof_name}},\n\nYour payout for "{{milestone_title}}" on "{{project_title}}" has been credited to your wallet. See the summary below.',
     defaultActionText: "View Earnings & Withdraw",
     defaultActionUrl: "/earnings",
     variables: [
@@ -824,10 +824,10 @@ export const EMAIL_TEMPLATE_REGISTRY: Record<string, EmailTemplateDefinition> = 
     description: "Sent to professional when a client requests revisions on submitted milestone work.",
     audience: "PROFESSIONAL",
     category: "Projects & Milestones",
-    defaultSubject: 'Revision Requested: Milestone "{{milestone_title}}" on {{project_title}}',
-    defaultHeading: "Client requested revisions on your milestone",
+    defaultSubject: "Revision requested: {{milestone_title}}",
+    defaultHeading: "Revision requested on your milestone",
     defaultBodyText:
-      'Hello {{prof_name}},\n\n{{client_name}} reviewed your submission for milestone "{{milestone_title}}" on "{{project_title}}" and requested revisions.\n\nClient Notes: {{description}}\n\nPlease review the feedback in your project workspace and submit the updated deliverables.',
+      'Hello {{prof_name}},\n\n{{client_name}} requested changes on "{{milestone_title}}" for "{{project_title}}":\n\n{{description}}\n\nPlease review the feedback and resubmit.',
     defaultActionText: "Review Feedback & Resubmit",
     defaultActionUrl: "/project/{{project_id}}/tracking",
     variables: [
@@ -854,10 +854,10 @@ export const EMAIL_TEMPLATE_REGISTRY: Record<string, EmailTemplateDefinition> = 
     description: "Sent to professional when client files a dispute on their project.",
     audience: "PROFESSIONAL",
     category: "Disputes & Support",
-    defaultSubject: "Action Required: Dispute raised on project {{project_title}}",
-    defaultHeading: "Dispute claim opened by client",
+    defaultSubject: "Dispute opened: {{project_title}}",
+    defaultHeading: "Dispute raised on your project",
     defaultBodyText:
-      'Hello {{prof_name}},\n\n{{client_name}} has raised a dispute regarding project "{{project_title}}".\n\nIssue Type: {{issue_type}}\nMessage: "{{dispute_message}}"\n\nPlease review the claim in the Dispute Center. You can accept the claim or submit your counter-evidence and documentation within 72 hours.',
+      'Hello {{prof_name}},\n\n{{client_name}} raised a dispute on "{{project_title}}". Please review the claim and respond within 72 hours.',
     defaultActionText: "Open Dispute Center",
     defaultActionUrl: "/project/{{project_id}}/tracking",
     variables: [
@@ -899,6 +899,90 @@ export const EMAIL_TEMPLATE_REGISTRY: Record<string, EmailTemplateDefinition> = 
       project_title: "E-Commerce Web Portal",
       issue_type: "Delay & Incomplete Deliverables",
       dispute_message: "The required responsive layouts were not implemented as specified.",
+      project_id: "419",
+    },
+  },
+
+  prof_project_reopen_requested: {
+    key: "prof_project_reopen_requested",
+    name: "Job Reopen Request",
+    description: "Sent to a professional when a client requests to reopen a completed job or project.",
+    audience: "PROFESSIONAL",
+    category: "Projects & Milestones",
+    defaultSubject: "Reopen request: {{project_title}}",
+    defaultHeading: "Client requested to reopen a job",
+    defaultBodyText:
+      'Hello {{prof_name}},\n\n{{client_name}} requested to reopen "{{project_title}}". Review the scope and offered amount below to accept, decline, or counter.',
+    defaultActionText: "Review Reopen Request",
+    defaultActionUrl: "/project/{{project_id}}/tracking",
+    variables: [
+      { key: "prof_name", label: "Professional Name", description: "Name of professional", sample: "Vikram Mehta" },
+      { key: "client_name", label: "Client Name", description: "Name of client", sample: "Sarah Jenkins" },
+      { key: "project_title", label: "Project", description: "Job or project title", sample: "E-Commerce Web Portal" },
+      { key: "amount", label: "Offered Amount", description: "Offered amount for reopened work", sample: "₹5,000" },
+      { key: "reopen_reason", label: "Reason & Scope", description: "Requested work summary", sample: "Additional work: Add mobile filter drawer." },
+      { key: "project_id", label: "Project ID", description: "Project tracking ID", sample: "419" },
+    ],
+    sampleData: {
+      prof_name: "Vikram Mehta",
+      client_name: "Sarah Jenkins",
+      project_title: "E-Commerce Web Portal",
+      amount: "₹5,000",
+      reopen_reason: "Additional work: Add mobile filter drawer.",
+      project_id: "419",
+    },
+  },
+
+  project_reopened: {
+    key: "project_reopened",
+    name: "Job Reopen Accepted",
+    description: "Sent when a reopen request is accepted and work resumes.",
+    audience: "SYSTEM",
+    category: "Projects & Milestones",
+    defaultSubject: "Job reopened: {{project_title}}",
+    defaultHeading: "Reopen request accepted",
+    defaultBodyText:
+      'Hello {{user_name}},\n\nThe reopen request for "{{project_title}}" has been accepted. Work is now active in your project workspace.',
+    defaultActionText: "Open Project Workspace",
+    defaultActionUrl: "/project/{{project_id}}/tracking",
+    variables: [
+      { key: "user_name", label: "Recipient Name", description: "Recipient name", sample: "Sarah Jenkins" },
+      { key: "project_title", label: "Project", description: "Job or project title", sample: "E-Commerce Web Portal" },
+      { key: "amount", label: "Agreed Amount", description: "Final agreed amount", sample: "₹5,000" },
+      { key: "project_id", label: "Project ID", description: "Project tracking ID", sample: "419" },
+    ],
+    sampleData: {
+      user_name: "Sarah Jenkins",
+      project_title: "E-Commerce Web Portal",
+      amount: "₹5,000",
+      project_id: "419",
+    },
+  },
+
+  project_reopen_declined: {
+    key: "project_reopen_declined",
+    name: "Job Reopen Declined / Cancelled",
+    description: "Sent when a reopen request is declined or cancelled.",
+    audience: "SYSTEM",
+    category: "Projects & Milestones",
+    defaultSubject: "Reopen update: {{project_title}}",
+    defaultHeading: "Reopen request update",
+    defaultBodyText:
+      'Hello {{user_name}},\n\n{{description}}',
+    defaultActionText: "View Project",
+    defaultActionUrl: "/project/{{project_id}}/tracking",
+    variables: [
+      { key: "user_name", label: "Recipient Name", description: "Recipient name", sample: "Sarah Jenkins" },
+      { key: "project_title", label: "Project", description: "Job or project title", sample: "E-Commerce Web Portal" },
+      { key: "status_label", label: "Status", description: "Declined or Cancelled", sample: "Declined" },
+      { key: "description", label: "Summary", description: "Outcome summary", sample: "The request to reopen was declined." },
+      { key: "project_id", label: "Project ID", description: "Project tracking ID", sample: "419" },
+    ],
+    sampleData: {
+      user_name: "Sarah Jenkins",
+      project_title: "E-Commerce Web Portal",
+      status_label: "Declined",
+      description: "The request to reopen was declined.",
       project_id: "419",
     },
   },

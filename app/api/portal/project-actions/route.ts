@@ -1475,11 +1475,24 @@ export async function POST(request: NextRequest) {
       );
 
       const jobTitle = project.job?.title?.trim() || "Project Contract";
+      const offeredAmount = `₹${input.amount.toLocaleString("en-IN")}`;
+      const reopenSummary = `${reasonLabel}: ${input.workDescription.slice(0, 140)}`;
       await notifyUsers([project.professionalId], {
         type: "PROJECT_REOPEN_REQUESTED",
         title: `${jobTitle} · Reopen Request from Client`,
-        description: `Client requested ${reasonLabel.toLowerCase()} (₹${input.amount.toLocaleString("en-IN")}): "${input.workDescription.slice(0, 100)}". Review to Accept, Reject, or Negotiate.`,
+        description: `Client requested ${reasonLabel.toLowerCase()} (${offeredAmount}): "${input.workDescription.slice(0, 100)}". Review to Accept, Reject, or Negotiate.`,
         href: `/project/${project.id}/tracking`,
+        templateVariables: {
+          project_title: jobTitle,
+          amount: offeredAmount,
+          reopen_reason: reopenSummary,
+          project_id: project.id,
+        },
+        emailDetails: [
+          { label: "Project", value: jobTitle },
+          { label: "Offered Amount", value: offeredAmount },
+          { label: "Reason & Scope", value: reopenSummary },
+        ],
       });
 
       emitRealtimeProjectUpdate([project.clientId, project.professionalId], {
@@ -1568,11 +1581,21 @@ export async function POST(request: NextRequest) {
           { progress: 0, stage: finalTitle },
         );
         const notifyTarget = isProfessional ? project.clientId : project.professionalId;
+        const agreedAmount = `₹${finalAmount.toLocaleString("en-IN")}`;
         await notifyUsers([notifyTarget], {
           type: "PROJECT_REOPENED",
           title: `${jobTitle} · Reopen Accepted! Work in Progress`,
-          description: `The reopen request was accepted (₹${finalAmount.toLocaleString("en-IN")}). Deliverables and work are active.`,
+          description: `The reopen request was accepted (${agreedAmount}). Deliverables and work are active.`,
           href: `/project/${project.id}/tracking`,
+          templateVariables: {
+            project_title: jobTitle,
+            amount: agreedAmount,
+            project_id: project.id,
+          },
+          emailDetails: [
+            { label: "Project", value: jobTitle },
+            { label: "Agreed Amount", value: agreedAmount },
+          ],
         });
         emitRealtimeProjectUpdate([project.clientId, project.professionalId], {
           projectId: project.id,
@@ -1608,8 +1631,9 @@ export async function POST(request: NextRequest) {
           { progress: 100, stage: "Completed" },
         );
         const notifyTarget = isProfessional ? project.clientId : project.professionalId;
+        const statusLabel = isCancelling ? "Cancelled" : "Declined";
         await notifyUsers([notifyTarget], {
-          type: isCancelling ? "PROJECT_REOPEN_DECLINED" : "PROJECT_REOPEN_DECLINED",
+          type: "PROJECT_REOPEN_DECLINED",
           title: isCancelling
             ? `${jobTitle} · Reopen Request Cancelled`
             : `${jobTitle} · Reopen Request Declined`,
@@ -1617,6 +1641,15 @@ export async function POST(request: NextRequest) {
             ? "The client cancelled their request to reopen this project."
             : "The request to reopen was declined. You can discuss further or raise a dispute if needed.",
           href: `/project/${project.id}/tracking`,
+          templateVariables: {
+            project_title: jobTitle,
+            status_label: statusLabel,
+            project_id: project.id,
+          },
+          emailDetails: [
+            { label: "Project", value: jobTitle },
+            { label: "Status", value: statusLabel },
+          ],
         });
         emitRealtimeProjectUpdate([project.clientId, project.professionalId], {
           projectId: project.id,
