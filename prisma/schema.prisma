@@ -158,6 +158,7 @@ model User {
   hiringNeedsJson                     String?                   @map("hiring_needs_json")
   authProvider                        String                    @default("LOCAL") @map("auth_provider")
   isActive                            Boolean                   @default(true) @map("is_active")
+  deleteUser                          Int                       @default(0) @map("delete_user")
   lastLoginAt                         DateTime?                 @map("last_login_at")
   failedLoginAttempts                 Int                       @default(0) @map("failed_login_attempts")
   lockedUntil                         DateTime?                 @map("locked_until")
@@ -208,6 +209,7 @@ model User {
   @@index([professionalState, professionalDistrict])
   @@index([professionalCategoryId])
   @@index([razorpayContactId])
+  @@index([deleteUser])
   @@map("users")
 }
 

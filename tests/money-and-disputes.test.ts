@@ -328,4 +328,20 @@ describe("user-deletion-guards (safety block)", () => {
     assert.match(result.message, /3 pending withdrawals/);
     assert.match(result.message, /deactivate/i);
   });
+
+  it("blocks deletion when client or professional has wallet balance or pending balance", () => {
+    const result = evaluateUserDeletionBlockers({
+      activeProjects: 0,
+      fundedEscrowCount: 0,
+      fundedEscrowAmount: 0,
+      openDisputes: 0,
+      pendingWithdrawals: 0,
+      walletBalance: 500,
+      pendingBalance: 250,
+    });
+    assert.equal(result.blocked, true);
+    assert.equal(result.reasons.length, 2);
+    assert.match(result.message, /₹500 in wallet balance/);
+    assert.match(result.message, /₹250 in pending wallet balance/);
+  });
 });

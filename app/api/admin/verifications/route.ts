@@ -12,7 +12,10 @@ export async function GET(request: NextRequest) {
     if (!auth.ok) return auth.response;
     const [verifications, personaVerifications] = await Promise.all([
       db.professionalVerification.findMany({
-        where: { status: { in: ["PENDING", "REJECTED"] } },
+        where: {
+          status: { in: ["PENDING", "REJECTED"] },
+          user: { deleteUser: 0 },
+        },
         include: {
           user: {
             select: {
@@ -27,6 +30,7 @@ export async function GET(request: NextRequest) {
         orderBy: { updatedAt: "desc" },
       }),
       db.personaVerification.findMany({
+        where: { user: { deleteUser: 0 } },
         orderBy: { updatedAt: "desc" },
         take: 100,
         include: {

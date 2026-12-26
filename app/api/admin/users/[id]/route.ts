@@ -29,8 +29,8 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
         { status: 400 },
       );
     }
-    const targetUser = await db.user.findUnique({
-      where: { id: targetUserId },
+    const targetUser = await db.user.findFirst({
+      where: { id: targetUserId, deleteUser: 0 },
       select: { id: true, role: true },
     });
     if (!targetUser) {
@@ -87,8 +87,8 @@ export async function DELETE(
         { status: 400 },
       );
     }
-    const targetUser = await db.user.findUnique({
-      where: { id: userId },
+    const targetUser = await db.user.findFirst({
+      where: { id: userId, deleteUser: 0 },
       select: { id: true, role: true },
     });
     if (!targetUser) {

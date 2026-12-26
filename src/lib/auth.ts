@@ -52,6 +52,7 @@ export const verifySession = cache(async (token: string) => {
           id: true,
           role: true,
           isActive: true,
+          deleteUser: true,
           emailVerifiedAt: true,
           firstName: true,
           lastName: true,
@@ -64,7 +65,8 @@ export const verifySession = cache(async (token: string) => {
   if (!session || session.revokedAt || session.expiresAt <= new Date())
     throw new Error("Inactive session.");
   const user = session.user;
-  if (user.id !== userId || !user.isActive) throw new Error("Inactive session user.");
+  if (user.id !== userId || !user.isActive || user.deleteUser !== 0)
+    throw new Error("Inactive session user.");
   return {
     userId: user.id,
     role: user.role,

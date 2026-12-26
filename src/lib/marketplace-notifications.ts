@@ -396,7 +396,7 @@ export async function notifyRole(
     };
 
     const recipients = await db.user.findMany({
-      where: { role, isActive: true },
+      where: { role, isActive: true, deleteUser: 0 },
       select: {
         id: true,
         firstName: true,
@@ -1310,6 +1310,7 @@ export async function notifyJobPosted(job: {
       where: {
         role: "PROFESSIONAL",
         isActive: true,
+        deleteUser: 0,
         id: { not: job.userId },
         ...(job.category
           ? {

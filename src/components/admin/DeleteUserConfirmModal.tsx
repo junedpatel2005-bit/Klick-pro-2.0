@@ -213,7 +213,7 @@ export function DeleteUserConfirmModal({
                 Delete User &amp; All Related Data?
               </h2>
               <p className="mt-0.5 text-xs text-rose-700 font-medium">
-                Permanent action — every record, file, project, and transaction tied to this user will be wiped.
+                Removes this user and their related data from Admin and the website.
               </p>
             </div>
           </div>
@@ -263,7 +263,6 @@ export function DeleteUserConfirmModal({
                   </>
                 )}
               </div>
-              <span className="text-xs font-mono text-slate-400">User #{displayUser.id}</span>
             </div>
 
             <div className="mt-2.5 flex flex-wrap gap-x-4 gap-y-1.5 text-xs text-slate-600">
@@ -318,7 +317,7 @@ export function DeleteUserConfirmModal({
                     Deletion Blocked — Safety Guard Active
                   </div>
                   <p className="mt-1.5 leading-relaxed text-rose-800">
-                    This user cannot be permanently deleted right now because the following items
+                    This user cannot be deleted right now because the following items
                     are still active:
                   </p>
                   <ul className="mt-1.5 list-disc space-y-0.5 pl-5 font-semibold text-rose-900">
@@ -466,12 +465,6 @@ export function DeleteUserConfirmModal({
                   )}
                 </div>
               )}
-
-              <p className="text-[11px] text-slate-500">
-                Service categories in the marketplace catalog remain intact and untouched. Also clears{" "}
-                {preview.counts.servicesListed} service listing(s) and {preview.counts.savedItems}{" "}
-                saved bookmark(s).
-              </p>
             </>
           ) : null}
 

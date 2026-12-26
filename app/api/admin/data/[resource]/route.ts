@@ -29,6 +29,11 @@ export async function GET(
     return NextResponse.json({ error: "Admin access required." }, { status: 403 });
   const { resource } = await params;
   if (resource === "overview") {
+    const deletedUsers = await db.user.findMany({
+      where: { deleteUser: 1 },
+      select: { id: true },
+    });
+    const deletedUserIds = deletedUsers.map((u) => u.id);
     const [
       clients,
       professionals,
@@ -40,16 +45,33 @@ export async function GET(
       newJobs,
       newDisputes,
     ] = await Promise.all([
-      db.user.count({ where: { role: "CLIENT" } }),
-      db.user.count({ where: { role: "PROFESSIONAL" } }),
-      db.professionalVerification.count({ where: { status: "PENDING" } }),
-      db.clientJob.count(),
-      db.projectDispute.count({
-        where: { status: { in: ["OPEN", "WAITING_RESPONSE", "UNDER_ADMIN_REVIEW"] } },
+      db.user.count({ where: { role: "CLIENT", deleteUser: 0 } }),
+      db.user.count({ where: { role: "PROFESSIONAL", deleteUser: 0 } }),
+      db.professionalVerification.count({
+        where: { status: "PENDING", user: { deleteUser: 0 } },
       }),
-      db.projectTransaction.aggregate({ where: { status: "COMPLETED" }, _sum: { amount: true } }),
+      db.clientJob.count({ where: { user: { deleteUser: 0 } } }),
+      db.projectDispute.count({
+        where: {
+          status: { in: ["OPEN", "WAITING_RESPONSE", "UNDER_ADMIN_REVIEW"] },
+          client: { deleteUser: 0 },
+          professional: { deleteUser: 0 },
+        },
+      }),
+      db.projectTransaction.aggregate({
+        where: {
+          status: "COMPLETED",
+          ...(deletedUserIds.length > 0
+            ? {
+                clientId: { notIn: deletedUserIds },
+                professionalId: { notIn: deletedUserIds },
+              }
+            : {}),
+        },
+        _sum: { amount: true },
+      }),
       db.user.findMany({
-        where: { role: { in: ["CLIENT", "PROFESSIONAL"] } },
+        where: { role: { in: ["CLIENT", "PROFESSIONAL"] }, deleteUser: 0 },
         select: {
           id: true,
           firstName: true,
@@ -62,6 +84,7 @@ export async function GET(
         take: 5,
       }),
       db.clientJob.findMany({
+        where: { user: { deleteUser: 0 } },
         select: {
           id: true,
           title: true,
@@ -74,6 +97,10 @@ export async function GET(
         take: 5,
       }),
       db.projectDispute.findMany({
+        where: {
+          client: { deleteUser: 0 },
+          professional: { deleteUser: 0 },
+        },
         select: { id: true, issueType: true, priority: true, status: true, createdAt: true },
         orderBy: { createdAt: "desc" },
         take: 5,
@@ -100,7 +127,7 @@ export async function GET(
         .catch(() => [] as Array<{ clientId: number | null; professionalId: number | null; status: string }>);
 
       const rawUsers = await db.user.findMany({
-        where: { role: { in: ["CLIENT", "PROFESSIONAL"] } },
+        where: { role: { in: ["CLIENT", "PROFESSIONAL"] }, deleteUser: 0 },
         select: {
           id: true,
           username: true,
@@ -296,18 +323,31 @@ export async function GET(
     const [jobs, disputes, totalJobs, scheduledJobs, openJobs, runningProjectTrackings] =
       await Promise.all([
         db.clientJob.findMany({
+          where: { user: { deleteUser: 0 } },
           include: { user: { select: { id: true, firstName: true, lastName: true, email: true } } },
           orderBy: { createdAt: "desc" },
           take: 200,
         }),
-        db.projectDispute.findMany({ orderBy: { createdAt: "desc" }, take: 50 }),
-        db.clientJob.count(),
-        db.clientJob.count({ where: { status: "OPEN", jobDate: { gt: now } } }),
+        db.projectDispute.findMany({
+          where: { client: { deleteUser: 0 }, professional: { deleteUser: 0 } },
+          orderBy: { createdAt: "desc" },
+          take: 50,
+        }),
+        db.clientJob.count({ where: { user: { deleteUser: 0 } } }),
         db.clientJob.count({
-          where: { status: "OPEN", OR: [{ jobDate: null }, { jobDate: { lte: now } }] },
+          where: { status: "OPEN", jobDate: { gt: now }, user: { deleteUser: 0 } },
+        }),
+        db.clientJob.count({
+          where: {
+            status: "OPEN",
+            user: { deleteUser: 0 },
+            OR: [{ jobDate: null }, { jobDate: { lte: now } }],
+          },
         }),
         db.projectTracking.findMany({
           where: {
+            client: { deleteUser: 0 },
+            professional: { deleteUser: 0 },
             AND: [
               { status: { notIn: ["COMPLETED", "CLOSED", "CANCELLED"] } },
               { completedAt: null },
@@ -617,6 +657,11 @@ export async function GET(
   }
   if (resource === "finance") {
     try {
+      const deletedUsers = await db.user.findMany({
+        where: { deleteUser: 1 },
+        select: { id: true },
+      });
+      const deletedUserIds = deletedUsers.map((u) => u.id);
       const [
         transactions,
         withdrawals,
@@ -627,9 +672,24 @@ export async function GET(
         commissionEnabled,
         commissionRate,
       ] = await Promise.all([
-          db.projectTransaction.findMany({ orderBy: { createdAt: "desc" }, take: 100 }),
-          db.projectWithdrawal.findMany({ orderBy: { createdAt: "desc" }, take: 100 }),
+          db.projectTransaction.findMany({
+            where:
+              deletedUserIds.length > 0
+                ? {
+                    clientId: { notIn: deletedUserIds },
+                    professionalId: { notIn: deletedUserIds },
+                  }
+                : undefined,
+            orderBy: { createdAt: "desc" },
+            take: 100,
+          }),
+          db.projectWithdrawal.findMany({
+            where: { professional: { deleteUser: 0 } },
+            orderBy: { createdAt: "desc" },
+            take: 100,
+          }),
           db.payment.findMany({
+            where: { client: { deleteUser: 0 }, professional: { deleteUser: 0 } },
             orderBy: { createdAt: "desc" },
             take: 200,
             include: {
@@ -713,7 +773,7 @@ export async function GET(
             },
           }),
           db.walletTransaction.findMany({
-            where: { type: "WALLET_TOP_UP" },
+            where: { type: "WALLET_TOP_UP", wallet: { user: { deleteUser: 0 } } },
             orderBy: { createdAt: "desc" },
             take: 100,
             include: { wallet: { select: { userId: true } } },

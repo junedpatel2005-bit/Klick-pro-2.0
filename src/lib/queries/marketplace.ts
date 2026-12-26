@@ -231,6 +231,7 @@ export async function listCategories(): Promise<MarketplaceCategory[]> {
       where: {
         role: "PROFESSIONAL",
         isActive: true,
+        deleteUser: 0,
       },
       select: {
         id: true,
@@ -282,7 +283,7 @@ export async function listCategories(): Promise<MarketplaceCategory[]> {
 
 export async function listProfessionals(): Promise<MarketplaceProfessional[]> {
   const professionals = await db.user.findMany({
-    where: { role: "PROFESSIONAL", isActive: true },
+    where: { role: "PROFESSIONAL", isActive: true, deleteUser: 0 },
     select: {
       id: true,
       firstName: true,
@@ -331,7 +332,7 @@ export async function listOpenJobs(): Promise<MarketplaceJob[]> {
   const jobs = await db.clientJob.findMany({
     where: {
       status: "OPEN",
-      user: { isActive: true },
+      user: { isActive: true, deleteUser: 0 },
       AND: [
         { OR: [{ jobDate: null }, { jobDate: { lte: new Date() } }] },
         { OR: [{ deadline: null }, { deadline: { gte: startOfTodayUtc } }] },
@@ -425,7 +426,7 @@ export async function listOpenJobs(): Promise<MarketplaceJob[]> {
 
 export async function getProfessional(id: number): Promise<MarketplaceProfessional | null> {
   const professional = await db.user.findFirst({
-    where: { id, role: "PROFESSIONAL", isActive: true },
+    where: { id, role: "PROFESSIONAL", isActive: true, deleteUser: 0 },
     select: {
       id: true,
       firstName: true,
@@ -447,7 +448,7 @@ export async function getProfessional(id: number): Promise<MarketplaceProfession
 
 export async function getDetailedProfessional(id: number): Promise<DetailedProfessional | null> {
   const professional = await db.user.findFirst({
-    where: { id, role: "PROFESSIONAL", isActive: true },
+    where: { id, role: "PROFESSIONAL", isActive: true, deleteUser: 0 },
     select: {
       id: true,
       firstName: true,
@@ -876,7 +877,7 @@ export async function getOpenJob(
  */
 export async function getPublicClientProfile(id: number): Promise<PublicClientProfile | null> {
   const user = await db.user.findFirst({
-    where: { id },
+    where: { id, deleteUser: 0 },
     select: {
       id: true,
       role: true,

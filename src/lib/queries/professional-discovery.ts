@@ -122,6 +122,7 @@ async function buildSearchWhere(filter: ProfessionalDiscoveryFilter) {
   const where: Prisma.UserWhereInput = {
     role: "PROFESSIONAL",
     isActive: true,
+    deleteUser: 0,
   };
   if (filter.verified === true) {
     where.isVerified = true;

@@ -4,6 +4,8 @@ export type UserDeletionBlockerCounts = {
   fundedEscrowAmount: number;
   openDisputes: number;
   pendingWithdrawals: number;
+  walletBalance?: number;
+  pendingBalance?: number;
 };
 
 export type UserDeletionBlockers = UserDeletionBlockerCounts & {
@@ -17,9 +19,9 @@ export function isProjectActiveForDeletion(status: string): boolean {
 }
 
 /**
- * Pure safety-block check executed before permanently deleting a user account.
- * Prevents wiping running projects, orphaned escrow funds, open disputes,
- * or pending withdrawal requests.
+ * Pure safety-block check executed before deleting a user account.
+ * Prevents hiding running projects, orphaned escrow funds, open disputes,
+ * pending withdrawal requests, or positive wallet balances.
  */
 export function evaluateUserDeletionBlockers(
   counts: UserDeletionBlockerCounts,
@@ -44,10 +46,18 @@ export function evaluateUserDeletionBlockers(
       `${counts.pendingWithdrawals} pending withdrawal${counts.pendingWithdrawals === 1 ? "" : "s"}`,
     );
   }
+  const walletBalance = Math.max(0, counts.walletBalance ?? 0);
+  const pendingBalance = Math.max(0, counts.pendingBalance ?? 0);
+  if (walletBalance > 0) {
+    reasons.push(`₹${walletBalance.toLocaleString("en-IN")} in wallet balance`);
+  }
+  if (pendingBalance > 0) {
+    reasons.push(`₹${pendingBalance.toLocaleString("en-IN")} in pending wallet balance`);
+  }
 
   const blocked = reasons.length > 0;
   const message = blocked
-    ? `Cannot permanently delete this user yet because they have ${reasons.join(", ")}. Please deactivate the account to block sign-in, finish or settle these items first, then delete.`
+    ? `Cannot delete this user yet because they have ${reasons.join(", ")}. Please deactivate the account to block sign-in, settle or refund these items first, then delete.`
     : "";
 
   return {

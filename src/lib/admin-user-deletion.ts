@@ -73,8 +73,8 @@ async function collectUserDeletionScope(userId: number) {
     socketConvs,
     ownedStoredFiles,
   ] = await Promise.all([
-    db.user.findUnique({
-      where: { id: userId },
+    db.user.findFirst({
+      where: { id: userId, deleteUser: 0 },
       select: {
         id: true,
         firstName: true,
@@ -381,6 +381,8 @@ export async function getUserDeletionPreview(userId: number): Promise<UserDeleti
     fundedEscrowAmount,
     openDisputes,
     pendingWithdrawals,
+    walletBalance: userWallet?.balance ?? 0,
+    pendingBalance: userWallet?.pendingBalance ?? 0,
   });
 
   const completedPaymentsTotal = relatedPayments
@@ -453,19 +455,15 @@ export async function deleteUserAndAllRelatedData(userId: number, adminActorId: 
     jobIds,
     requestIds,
     trackingIds,
-    userWallet,
     paymentIds,
     disputeIds,
-    conversationIds,
-    socketConversationIds,
     storedFileIds,
-    storageKeys,
   } = scope;
 
-  await db.$transaction(async (tx) => {
+  const softDeleted = await db.$transaction(async (tx) => {
     // 0. Safety block: never delete a user with active projects, held escrow,
     // open disputes, or pending withdrawals. Check fresh state inside the tx.
-    const [txActiveProjects, txEscrowPayments, txOpenDisputes, txPendingWithdrawals] =
+    const [txActiveProjects, txEscrowPayments, txOpenDisputes, txPendingWithdrawals, txWallet] =
       await Promise.all([
         tx.projectTracking.count({
           where: {
@@ -509,6 +507,10 @@ export async function deleteUserAndAllRelatedData(userId: number, adminActorId: 
             ],
           },
         }),
+        tx.wallet.findUnique({
+          where: { userId },
+          select: { balance: true, pendingBalance: true },
+        }),
       ]);
 
     const blockers = evaluateUserDeletionBlockers({
@@ -517,280 +519,63 @@ export async function deleteUserAndAllRelatedData(userId: number, adminActorId: 
       fundedEscrowAmount: txEscrowPayments.reduce((sum, p) => sum + (p.amount ?? 0), 0),
       openDisputes: txOpenDisputes,
       pendingWithdrawals: txPendingWithdrawals,
+      walletBalance: txWallet?.balance ?? 0,
+      pendingBalance: txWallet?.pendingBalance ?? 0,
     });
     if (blockers.blocked) {
       throw new UserDeletionBlockedError(blockers);
     }
 
-    // 1. Disputes & dispute messages (ProjectDispute has onDelete: Restrict on users/trackings/milestones)
-    await tx.projectDisputeMessage.deleteMany({
-      where: {
-        OR: [
-          { senderId: userId },
-          { recipientId: userId },
-          ...(disputeIds.length > 0 ? [{ disputeId: { in: disputeIds } }] : []),
-        ],
-      },
-    });
-    if (disputeIds.length > 0) {
-      await tx.projectDispute.deleteMany({
-        where: { id: { in: disputeIds } },
-      });
-    }
-
-    // 2. Financial dependents (Invoice, ProjectWithdrawal, WalletTransaction, Payment, Wallet)
-    await tx.invoice.deleteMany({
-      where: {
-        OR: [
-          { clientId: userId },
-          { professionalId: userId },
-          ...(paymentIds.length > 0 ? [{ paymentId: { in: paymentIds } }] : []),
-        ],
-      },
-    });
-    await tx.projectWithdrawal.deleteMany({
-      where: {
-        OR: [
-          { professionalId: userId },
-          ...(paymentIds.length > 0 ? [{ paymentId: { in: paymentIds } }] : []),
-        ],
-      },
-    });
-    if (userWallet || paymentIds.length > 0) {
-      await tx.walletTransaction.deleteMany({
-        where: {
-          OR: [
-            ...(userWallet ? [{ walletId: userWallet.id }] : []),
-            ...(paymentIds.length > 0 ? [{ paymentId: { in: paymentIds } }] : []),
-          ],
-        },
-      });
-    }
-    if (paymentIds.length > 0) {
-      await tx.payment.deleteMany({
-        where: { id: { in: paymentIds } },
-      });
-    }
-    if (userWallet) {
-      await tx.wallet.deleteMany({ where: { id: userWallet.id } });
-    }
-
-    // 3. Project tracking dependents
-    if (trackingIds.length > 0) {
-      await tx.projectWorkUpload.deleteMany({
-        where: { trackingId: { in: trackingIds } },
-      });
-    }
-    await tx.projectTimelineEvent.deleteMany({
-      where: {
-        OR: [
-          { actorId: userId },
-          ...(trackingIds.length > 0 ? [{ trackingId: { in: trackingIds } }] : []),
-        ],
-      },
-    });
-    await tx.projectCompletionRequest.deleteMany({
-      where: {
-        OR: [
-          { clientId: userId },
-          { professionalId: userId },
-          ...(trackingIds.length > 0 ? [{ trackingId: { in: trackingIds } }] : []),
-        ],
-      },
-    });
-    await tx.projectRevisionRequest.deleteMany({
-      where: {
-        OR: [
-          { clientId: userId },
-          { professionalId: userId },
-          ...(trackingIds.length > 0 ? [{ trackingId: { in: trackingIds } }] : []),
-        ],
-      },
-    });
-    await tx.projectReviewRequest.deleteMany({
-      where: {
-        OR: [
-          { clientId: userId },
-          { professionalId: userId },
-          ...(trackingIds.length > 0 ? [{ trackingId: { in: trackingIds } }] : []),
-        ],
-      },
-    });
-    await tx.projectReview.deleteMany({
-      where: {
-        OR: [
-          { clientId: userId },
-          { professionalId: userId },
-          ...(trackingIds.length > 0 ? [{ trackingId: { in: trackingIds } }] : []),
-        ],
-      },
-    });
-    await tx.projectTransaction.deleteMany({
-      where: {
-        OR: [
-          { clientId: userId },
-          { professionalId: userId },
-          ...(trackingIds.length > 0 ? [{ trackingId: { in: trackingIds } }] : []),
-        ],
-      },
-    });
-    await tx.projectMilestone.deleteMany({
-      where: {
-        OR: [
-          { clientId: userId },
-          { professionalId: userId },
-          ...(trackingIds.length > 0 ? [{ trackingId: { in: trackingIds } }] : []),
-        ],
-      },
-    });
-    await tx.projectNegotiation.deleteMany({
-      where: {
-        OR: [
-          { clientId: userId },
-          { professionalId: userId },
-          { senderId: userId },
-          ...(requestIds.length > 0 ? [{ requestId: { in: requestIds } }] : []),
-          ...(jobIds.length > 0 ? [{ jobId: { in: jobIds } }] : []),
-        ],
-      },
-    });
-
-    if (trackingIds.length > 0) {
-      await tx.projectTracking.deleteMany({
-        where: { id: { in: trackingIds } },
-      });
-    }
-    if (requestIds.length > 0) {
-      await tx.projectRequest.deleteMany({
-        where: { id: { in: requestIds } },
-      });
-    }
-
-    // 4. Client jobs & saved/favorite relationships
-    await tx.favoriteJob.deleteMany({
-      where: {
-        OR: [{ userId }, ...(jobIds.length > 0 ? [{ jobId: { in: jobIds } }] : [])],
-      },
-    });
-    await tx.savedProfessional.deleteMany({
-      where: { OR: [{ userId }, { professionalId: userId }] },
-    });
-    if (jobIds.length > 0) {
-      await tx.clientJobAttachment.deleteMany({ where: { jobId: { in: jobIds } } });
-      await tx.clientJobMilestone.deleteMany({ where: { jobId: { in: jobIds } } });
-      await tx.clientJob.deleteMany({ where: { id: { in: jobIds } } });
-    }
-
-    // 5. Messaging & Calls
-    await tx.callSession.deleteMany({
-      where: {
-        OR: [
-          { startedBy: userId },
-          ...(socketConversationIds.length > 0
-            ? [{ conversationId: { in: socketConversationIds } }]
-            : []),
-        ],
-      },
-    });
-    await tx.socketMessage.deleteMany({
-      where: {
-        OR: [
-          { senderId: userId },
-          { receiverId: userId },
-          ...(socketConversationIds.length > 0
-            ? [{ conversationId: { in: socketConversationIds } }]
-            : []),
-        ],
-      },
-    });
-    await tx.socketConversationClear.deleteMany({
-      where: {
-        OR: [
-          { userId },
-          ...(socketConversationIds.length > 0
-            ? [{ conversationId: { in: socketConversationIds } }]
-            : []),
-        ],
-      },
-    });
-    if (socketConversationIds.length > 0) {
-      await tx.socketConversation.deleteMany({
-        where: { id: { in: socketConversationIds } },
-      });
-    }
-    await tx.message.deleteMany({
-      where: {
-        OR: [
-          { senderId: userId },
-          ...(conversationIds.length > 0 ? [{ conversationId: { in: conversationIds } }] : []),
-        ],
-      },
-    });
-    if (conversationIds.length > 0) {
-      await tx.messageConversation.deleteMany({
-        where: { id: { in: conversationIds } },
-      });
-    }
-
-    // 6. Notifications, tokens, verification, profile, services, files & audit logs
+    // Soft delete: mark delete_user = 1, deactivate account, and revoke all active sessions.
+    // Zero rows or stored files are removed from PostgreSQL or disk; all data stays preserved
+    // in the database while hidden everywhere on Admin and the public website.
     // NOTE: ServiceCategory is NEVER modified or deleted (AGENTS.md Rule 7).
-    await tx.userNotification.deleteMany({ where: { userId } });
-    await tx.userNotificationState.deleteMany({ where: { userId } });
-    await tx.apiToken.deleteMany({ where: { userId } });
-    await tx.browserSubscription.deleteMany({ where: { userId } });
-    if (targetUser.phone) {
-      await tx.otpCode.deleteMany({ where: { phone: targetUser.phone } });
-    }
-    await tx.verificationDocumentReview.deleteMany({ where: { userId } });
-    await tx.personaVerification.deleteMany({ where: { userId } });
-    await tx.professionalVerification.deleteMany({ where: { userId } });
-    await tx.service.deleteMany({ where: { professionalId: userId } });
-    await tx.clientProfile.deleteMany({ where: { userId } });
-    await tx.userLinkedAccount.deleteMany({ where: { userId } });
-    await tx.session.deleteMany({ where: { userId } });
-    if (storedFileIds.length > 0) {
-      await tx.storedFile.deleteMany({ where: { id: { in: storedFileIds } } });
-    }
-    await tx.auditLog.deleteMany({
-      where: {
-        OR: [
-          { actorId: userId },
-          { entityType: "USER", entityId: String(userId) },
-        ],
+    const updated = await tx.user.updateMany({
+      where: { id: userId, deleteUser: 0 },
+      data: {
+        deleteUser: 1,
+        isActive: false,
       },
     });
+    if (updated.count === 0) {
+      return null;
+    }
 
-    // 7. Delete user root row & record admin audit log
-    await tx.user.delete({ where: { id: userId } });
+    await tx.session.updateMany({
+      where: { userId, revokedAt: null },
+      data: { revokedAt: new Date() },
+    });
 
     await tx.auditLog.create({
       data: {
         actorId: adminActorId,
-        action: "ADMIN_DELETE_USER",
+        action: "ADMIN_SOFT_DELETE_USER",
         entityType: "USER",
         entityId: String(userId),
         metadata: {
+          softDeleted: true,
+          deleteUser: 1,
           deletedEmail: targetUser.email,
           deletedRole: targetUser.role,
-          jobsDeleted: jobIds.length,
-          projectsDeleted: trackingIds.length,
-          paymentsDeleted: paymentIds.length,
-          filesDeleted: storedFileIds.length,
+          jobsAffected: jobIds.length,
+          projectsAffected: trackingIds.length,
+          paymentsAffected: paymentIds.length,
+          filesPreserved: storedFileIds.length,
         },
       },
     });
+    return true;
   });
 
-  // Remove physical stored files outside the database transaction
-  if (storageKeys.length > 0) {
-    await Promise.allSettled(storageKeys.map((key) => removeProjectFile(key)));
-  }
+  if (!softDeleted) return null;
 
   return {
     deletedUserId: userId,
+    softDeleted: true,
+    deleteUser: 1,
     jobsDeleted: jobIds.length,
     projectsDeleted: trackingIds.length,
     paymentsDeleted: paymentIds.length,
-    filesDeleted: storageKeys.length,
+    filesDeleted: 0,
   };
 }

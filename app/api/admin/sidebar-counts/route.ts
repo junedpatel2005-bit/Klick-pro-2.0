@@ -28,18 +28,22 @@ export async function GET(request: NextRequest) {
       db.professionalVerification.count({
         where: {
           status: "PENDING",
+          user: { deleteUser: 0 },
           ...(verificationsDate ? { updatedAt: { gt: verificationsDate } } : {}),
         },
       }),
       db.personaVerification.count({
         where: {
           adminStatus: "PENDING",
+          user: { deleteUser: 0 },
           ...(verificationsDate ? { updatedAt: { gt: verificationsDate } } : {}),
         },
       }),
       db.projectDispute.count({
         where: {
           status: { in: ["OPEN", "WAITING_RESPONSE", "UNDER_ADMIN_REVIEW"] },
+          client: { deleteUser: 0 },
+          professional: { deleteUser: 0 },
           ...(operationsDate ? { updatedAt: { gt: operationsDate } } : {}),
         },
       }),
@@ -67,7 +71,9 @@ export async function GET(request: NextRequest) {
         },
       }),
       db.socketMessage.count({ where: { receiverId: { in: adminIds }, readAt: null } }),
-      db.projectWithdrawal.count({ where: { status: "PENDING" } }),
+      db.projectWithdrawal.count({
+        where: { status: "PENDING", professional: { deleteUser: 0 } },
+      }),
     ]);
     const verification = manualVerification + automatedVerification;
     return NextResponse.json({ newUsers, verification, jobs, notifications, messages, payouts });
