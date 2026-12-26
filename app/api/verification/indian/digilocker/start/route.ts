@@ -6,7 +6,9 @@ import { AuthBridgeError } from "@/lib/verification/adapters/authbridge.adapter"
 import { verificationService } from "@/services/verification.service";
 
 const DigiLockerStartSchema = z.object({
-  consent: z.boolean().optional().default(true),
+  consent: z.literal(true, {
+    error: "You must consent to DigiLocker verification before continuing.",
+  }),
 });
 
 export async function POST(request: NextRequest) {

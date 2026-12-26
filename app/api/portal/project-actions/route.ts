@@ -486,6 +486,12 @@ export async function POST(request: NextRequest) {
       });
     }
     if (input.action === "create-milestone") {
+      if (["COMPLETED", "CLOSED", "CANCELLED", "REOPEN_REQUESTED"].includes(project.status)) {
+        return NextResponse.json(
+          { error: "Cannot add milestones to a completed, closed, or reopen-pending project." },
+          { status: 409 },
+        );
+      }
       const projectRequest = await db.projectRequest.findUnique({
         where: { id: project.requestId },
         select: { bidAmount: true },
@@ -561,6 +567,12 @@ export async function POST(request: NextRequest) {
       );
     }
     if (input.action === "create-milestones") {
+      if (["COMPLETED", "CLOSED", "CANCELLED", "REOPEN_REQUESTED"].includes(project.status)) {
+        return NextResponse.json(
+          { error: "Cannot add milestones to a completed, closed, or reopen-pending project." },
+          { status: 409 },
+        );
+      }
       const projectRequest = await db.projectRequest.findUnique({
         where: { id: project.requestId },
         select: { bidAmount: true },
@@ -1909,6 +1921,9 @@ export async function POST(request: NextRequest) {
           const disputeCount = await tx.projectDispute.count({
             where: { trackingId: project.id },
           });
+          if (disputeCount >= disputeLimit) {
+            throw new Error("DISPUTE_LIMIT_REACHED");
+          }
           const existingActiveDispute = await tx.projectDispute.findFirst({
             where: { trackingId: project.id, status: { not: "RESOLVED" } },
           });
@@ -1962,6 +1977,12 @@ export async function POST(request: NextRequest) {
           return { id: created.id, disputeRound };
         });
       } catch (err) {
+        if (err instanceof Error && err.message === "DISPUTE_LIMIT_REACHED") {
+          return NextResponse.json(
+            { error: `Maximum limit of ${disputeLimit} disputes reached for this contract.` },
+            { status: 409 },
+          );
+        }
         if (err instanceof Error && err.message === "ACTIVE_DISPUTE_EXISTS") {
           return NextResponse.json(
             { error: "This project already has an active dispute awaiting resolution." },
@@ -2487,16 +2508,32 @@ export async function POST(request: NextRequest) {
         );
       }
 
-      await db.projectDispute.update({
-        where: { id: dispute.id },
-        data: {
-          status: "RESOLVED",
-          decision: "WITHDRAWN_BY_REPORTER",
-          decisionReason:
-            input.reason?.trim() || "Dispute voluntarily withdrawn by the complainant.",
-          decisionAt: new Date(),
-          decidedBy: session.userId,
-        },
+      await db.$transaction(async (tx) => {
+        await tx.projectDispute.update({
+          where: { id: dispute.id },
+          data: {
+            status: "RESOLVED",
+            decision: "WITHDRAWN_BY_REPORTER",
+            decisionReason:
+              input.reason?.trim() || "Dispute voluntarily withdrawn by the complainant.",
+            decisionAt: new Date(),
+            decidedBy: session.userId,
+          },
+        });
+        const remainingOpen = await tx.projectDispute.count({
+          where: { trackingId: project.id, status: { not: "RESOLVED" } },
+        });
+        if (remainingOpen === 0) {
+          await tx.projectMilestone.updateMany({
+            where: {
+              trackingId: project.id,
+              autoReleaseStatus: "PAUSED_DISPUTE",
+            },
+            data: {
+              autoReleaseStatus: "PENDING",
+            },
+          });
+        }
       });
 
       const reporter = await db.user.findUnique({

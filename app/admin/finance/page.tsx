@@ -629,7 +629,7 @@ export default function AdminFinancePage() {
         proEmail: null,
         clientPaid: tx.amount > 0 ? tx.amount : null,
         baseAmount: null,
-        adminNet: tx.amount >= 0 ? tx.amount : null,
+        adminNet: tx.type === "PLATFORM_COMMISSION" && tx.amount > 0 ? tx.amount : null,
         proPayout: tx.amount < 0 ? Math.abs(tx.amount) : null,
         status: tx.status,
         provider: "TREASURY",

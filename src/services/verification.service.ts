@@ -713,6 +713,25 @@ export class VerificationService {
     const isApproved = status === "APPROVED";
     const cleanReason = !isApproved && rejectionReason?.trim() ? rejectionReason.trim() : null;
 
+    const otherApprovedCount = isApproved
+      ? 0
+      : await db.personaVerification.count({
+          where: {
+            userId: existing.userId,
+            providerInquiryId: { not: providerInquiryId },
+            adminStatus: "APPROVED",
+          },
+        });
+    const manualApproved = isApproved
+      ? false
+      : Boolean(
+          await db.professionalVerification.findFirst({
+            where: { userId: existing.userId, status: "APPROVED" },
+            select: { userId: true },
+          }),
+        );
+    const shouldStayVerified = isApproved || otherApprovedCount > 0 || manualApproved;
+
     const [updatedVerification] = await db.$transaction([
       db.personaVerification.update({
         where: { providerInquiryId },
@@ -726,7 +745,7 @@ export class VerificationService {
       db.user.update({
         where: { id: existing.userId },
         data: {
-          isVerified: isApproved,
+          isVerified: shouldStayVerified,
         },
       }),
       db.auditLog.create({

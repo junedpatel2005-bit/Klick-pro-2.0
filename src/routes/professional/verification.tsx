@@ -879,7 +879,7 @@ export default function Verification() {
                     )}
 
                   {/* PAN Verification Result */}
-                  {indianDocType === "PAN" && panResult && (
+                  {indianDocType === "PAN" && panResult && panResult.status === "approved" && (
                     <div className="mt-3 rounded-lg bg-emerald-50 p-2 text-xs text-emerald-800 border border-emerald-200">
                       <p className="font-bold flex items-center gap-1">
                         <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
@@ -922,7 +922,7 @@ export default function Verification() {
                   )}
 
                   {/* DL Verification Result */}
-                  {indianDocType === "DL" && dlResult && (
+                  {indianDocType === "DL" && dlResult && dlResult.status === "approved" && (
                     <div className="mt-3 rounded-lg bg-emerald-50 p-2 text-xs text-emerald-800 border border-emerald-200">
                       <p className="font-bold flex items-center gap-1">
                         <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />

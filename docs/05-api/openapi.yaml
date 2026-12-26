@@ -7979,6 +7979,98 @@ paths:
           description: Invalid PAN format.
         "401":
           description: Professional sign-in required.
+        "403":
+          description: Professional access required.
+  /api/verification/indian/dl:
+    post:
+      tags:
+        - Verification
+      operationId: verifyIndianDrivingLicence
+      summary: Validate a professional's Driving Licence via AuthBridge
+      x-source: app/api/verification/indian/dl/route.ts
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - dlNumber
+                - dob
+                - consent
+              properties:
+                dlNumber:
+                  type: string
+                  example: DL1420110012345
+                dob:
+                  type: string
+                  example: 01-01-1990
+                consent:
+                  type: boolean
+                  example: true
+      responses:
+        "200":
+          description: Driving licence verification result.
+        "400":
+          description: Invalid driving licence input or missing consent.
+        "401":
+          description: Professional sign-in required.
+        "403":
+          description: Professional access required.
+  /api/verification/indian/digilocker/start:
+    post:
+      tags:
+        - Verification
+      operationId: startAadhaarDigiLocker
+      summary: Initiate an AuthBridge TruthScreen eAadhaar DigiLocker session
+      x-source: app/api/verification/indian/digilocker/start/route.ts
+      security:
+        - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - consent
+              properties:
+                consent:
+                  type: boolean
+                  example: true
+      responses:
+        "200":
+          description: DigiLocker redirect URL and inquiry reference.
+        "400":
+          description: Missing consent.
+        "401":
+          description: Professional sign-in required.
+        "403":
+          description: Professional access required.
+  /api/verification/indian/digilocker/status:
+    get:
+      tags:
+        - Verification
+      operationId: getAadhaarDigiLockerStatus
+      summary: Fetch the latest AuthBridge TruthScreen DigiLocker verification status
+      x-source: app/api/verification/indian/digilocker/status/route.ts
+      security:
+        - cookieAuth: []
+      parameters:
+        - name: inquiryId
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        "200":
+          description: DigiLocker status and masked Aadhaar result.
+        "401":
+          description: Professional sign-in required.
+        "403":
+          description: Professional access required.
   /api/verification/springverify/start:
     post:
       tags:

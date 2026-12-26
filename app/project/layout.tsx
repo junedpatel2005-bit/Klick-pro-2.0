@@ -16,6 +16,7 @@ export default async function ProjectLayout({ children }: { children: React.Reac
     session = null;
   }
   if (!session) redirect("/login");
+  if (!session.emailVerifiedAt) redirect("/verify");
 
   return <>{children}</>;
 }

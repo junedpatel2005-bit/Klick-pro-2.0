@@ -137,8 +137,8 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       if (!preview) return NextResponse.json({ error: "User not found." }, { status: 404 });
       return NextResponse.json({ preview });
     }
-    const user = await db.user.findUnique({
-      where: { id: userId },
+    const user = await db.user.findFirst({
+      where: { id: userId, deleteUser: 0 },
       select: {
         id: true,
         firstName: true,

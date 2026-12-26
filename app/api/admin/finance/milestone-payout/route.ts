@@ -101,6 +101,13 @@ export async function POST(request: NextRequest) {
               "Client has insufficient available wallet balance to complete this milestone payout.",
             );
           }
+          const releaseReserved = Math.min(clientWallet.pendingBalance, neededMoney.clientChargeAmount);
+          if (releaseReserved > 0) {
+            await tx.wallet.update({
+              where: { userId: payment.clientId },
+              data: { pendingBalance: { decrement: releaseReserved } },
+            });
+          }
           await fundMilestoneFromWallet(tx, {
             paymentId: payment.id,
             clientId: payment.clientId,
@@ -132,7 +139,7 @@ export async function POST(request: NextRequest) {
         });
         await tx.projectMilestone.update({
           where: { id: milestone.id },
-          data: { status: "APPROVED", approvedAt: new Date() },
+          data: { status: "APPROVED", approvedAt: new Date(), autoReleaseStatus: "RELEASED" },
         });
         await tx.projectTransaction.updateMany({
           where: {

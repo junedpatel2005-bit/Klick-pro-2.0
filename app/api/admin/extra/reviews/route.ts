@@ -29,7 +29,19 @@ export async function GET(request: NextRequest) {
   const query = searchParams.get("query")?.toLowerCase() || "";
 
   try {
+    const deletedUsers = await db.user.findMany({
+      where: { deleteUser: 1 },
+      select: { id: true },
+    });
+    const deletedUserIds = deletedUsers.map((u) => u.id);
     const reviews = await db.projectReview.findMany({
+      where:
+        deletedUserIds.length > 0
+          ? {
+              clientId: { notIn: deletedUserIds },
+              professionalId: { notIn: deletedUserIds },
+            }
+          : undefined,
       orderBy: { createdAt: "desc" },
       take: 100,
     });

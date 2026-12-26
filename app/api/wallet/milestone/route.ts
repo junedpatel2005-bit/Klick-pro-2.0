@@ -343,6 +343,11 @@ export async function POST(request: NextRequest) {
               availableBalance,
             );
           }
+          // Reserve funds in pendingBalance so concurrent approvals cannot double-spend.
+          await tx.wallet.update({
+            where: { userId: project.clientId },
+            data: { pendingBalance: { increment: money.clientChargeAmount } },
+          });
           await tx.payment.update({
             where: { id: payment.id },
             data: {
@@ -493,7 +498,7 @@ export async function POST(request: NextRequest) {
       milestoneAmount: money.baseAmount,
       professionalReceives: money.professionalPayoutAmount,
       remainingBalance: result.remainingBalance,
-      status: "APPROVED",
+      status: result.autopay ? "APPROVED" : "AWAITING_ADMIN_APPROVAL",
       autopay: result.autopay,
       hasValidityHold: result.hasValidityHold,
       validityDays: result.validityDays,

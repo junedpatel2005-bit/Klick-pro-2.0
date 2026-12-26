@@ -543,7 +543,7 @@ export async function getDetailedProfessional(id: number): Promise<DetailedProfe
       },
     }),
     db.user.findMany({
-      where: { id: { in: clientIds } },
+      where: { id: { in: clientIds }, deleteUser: 0 },
       select: {
         id: true,
         firstName: true,
@@ -562,13 +562,15 @@ export async function getDetailedProfessional(id: number): Promise<DetailedProfe
     return {
       id: r.id,
       rating: r.rating ?? 0,
-      comment: r.comment,
+      comment: r.comment ? capitalizeFirst(r.comment) : null,
       createdAt: (r.clientReviewedAt ?? r.createdAt).toISOString(),
-      professionalResponse: r.professionalResponse,
-      projectTitle: t?.job?.title ?? null,
-      reviewerName: c ? `${c.firstName} ${c.lastName?.[0] ?? ""}.`.trim() : "Verified Client",
+      professionalResponse: r.professionalResponse ? capitalizeFirst(r.professionalResponse) : null,
+      projectTitle: t?.job?.title ? capitalizeWords(t.job.title) : null,
+      reviewerName: c
+        ? capitalizeWords(`${c.firstName} ${c.lastName?.[0] ?? ""}.`.trim())
+        : "Verified Client",
       reviewerAvatar: c?.avatarUrl ?? null,
-      reviewerCategory: t?.job?.category ?? null,
+      reviewerCategory: t?.job?.category ? capitalizeWords(t.job.category) : null,
     };
   });
 
@@ -647,7 +649,7 @@ export async function getOpenJob(
   const rawJob = await db.clientJob.findFirst({
     where: {
       id,
-      user: { isActive: true },
+      user: { isActive: true, deleteUser: 0 },
     },
     select: {
       id: true,

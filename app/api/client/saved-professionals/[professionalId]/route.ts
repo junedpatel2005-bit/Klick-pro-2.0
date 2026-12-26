@@ -25,6 +25,9 @@ export async function POST(
   if (!session) {
     return NextResponse.json({ error: "Sign-in required to save professionals." }, { status: 401 });
   }
+  if (session.role !== "CLIENT") {
+    return NextResponse.json({ error: "Client access required." }, { status: 403 });
+  }
 
   const { professionalId: rawId } = await params;
   const professionalId = parseProfessionalId(rawId);
@@ -34,7 +37,7 @@ export async function POST(
 
   // Ensure target professional exists and is a professional
   const pro = await db.user.findFirst({
-    where: { id: professionalId, role: "PROFESSIONAL", isActive: true },
+    where: { id: professionalId, role: "PROFESSIONAL", isActive: true, deleteUser: 0 },
     select: { id: true, firstName: true, lastName: true },
   });
 
@@ -71,6 +74,9 @@ export async function DELETE(
   const session = await getSession(request);
   if (!session) {
     return NextResponse.json({ error: "Sign-in required." }, { status: 401 });
+  }
+  if (session.role !== "CLIENT") {
+    return NextResponse.json({ error: "Client access required." }, { status: 403 });
   }
 
   const { professionalId: rawId } = await params;

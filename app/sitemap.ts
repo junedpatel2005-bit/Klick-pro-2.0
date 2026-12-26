@@ -1,7 +1,7 @@
 import type { MetadataRoute } from "next";
 
 export default function sitemap(): MetadataRoute.Sitemap {
-  const baseUrl = process.env.APP_URL?.trim() || "https://klickpro.com";
+  const baseUrl = process.env.APP_URL?.trim() || "https://klick-pro.com";
   const now = new Date();
 
   const staticRoutes = [

@@ -99,8 +99,8 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Bid amount is too high." }, { status: 400 });
   }
 
-  const professional = await db.user.findUnique({
-    where: { id: professionalId, role: "PROFESSIONAL" },
+  const professional = await db.user.findFirst({
+    where: { id: professionalId, role: "PROFESSIONAL", isActive: true, deleteUser: 0 },
   });
   if (!professional) {
     return NextResponse.json({ error: "Professional not found." }, { status: 404 });

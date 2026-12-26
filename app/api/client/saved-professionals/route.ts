@@ -15,12 +15,18 @@ async function getSession(request: NextRequest) {
 export async function GET(request: NextRequest) {
   const session = await getSession(request);
   if (!session) {
-    return NextResponse.json({ savedIds: [], count: 0 });
+    return NextResponse.json({ error: "Sign-in required." }, { status: 401 });
+  }
+  if (session.role !== "CLIENT") {
+    return NextResponse.json({ error: "Client access required." }, { status: 403 });
   }
 
   try {
     const saved = await db.savedProfessional.findMany({
-      where: { userId: session.userId },
+      where: {
+        userId: session.userId,
+        professional: { isActive: true, deleteUser: 0 },
+      },
       select: { professionalId: true, createdAt: true },
       orderBy: { createdAt: "desc" },
     });

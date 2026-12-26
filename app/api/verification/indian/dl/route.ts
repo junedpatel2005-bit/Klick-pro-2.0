@@ -15,7 +15,9 @@ const DlInputSchema = z.object({
     .string({ error: "Date of birth is required." })
     .trim()
     .regex(/^\d{2}-\d{2}-\d{4}$/, "Date of birth must be in DD-MM-YYYY format."),
-  consent: z.boolean().optional().default(true),
+  consent: z.literal(true, {
+    error: "You must consent to driving licence verification before continuing.",
+  }),
 });
 
 export async function POST(request: NextRequest) {

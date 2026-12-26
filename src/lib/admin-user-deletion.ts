@@ -545,6 +545,10 @@ export async function deleteUserAndAllRelatedData(userId: number, adminActorId: 
       where: { userId, revokedAt: null },
       data: { revokedAt: new Date() },
     });
+    await tx.apiToken.updateMany({
+      where: { userId, usedAt: null },
+      data: { usedAt: new Date() },
+    });
 
     await tx.auditLog.create({
       data: {

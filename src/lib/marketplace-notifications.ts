@@ -525,7 +525,7 @@ export async function notifyUsers(userIds: number[], notification: BroadcastNoti
 
   try {
     recipients = await db.user.findMany({
-      where: { id: { in: ids } },
+      where: { id: { in: ids }, isActive: true, deleteUser: 0 },
       select: {
         id: true,
         firstName: true,
@@ -1340,7 +1340,9 @@ export async function notifyJobPosted(job: {
         job_title: jobTitle,
         category_name: categoryLabel,
         budget: budgetStr,
+        amount: budgetStr,
         job_location: jobLocation,
+        city: jobLocation,
         job_id: job.id,
       },
       emailDetails: [
@@ -1544,6 +1546,7 @@ export async function notifyHireRequestSent(input: {
       budget: offerStr,
       amount: offerStr,
       job_location: "Direct Hire Offer",
+      city: "Direct Hire Offer",
     },
     emailDetails: [
       { label: "Job", value: jobTitle },

@@ -170,6 +170,7 @@ export async function GET(request: NextRequest) {
     const matchingUsers = await db.user.findMany({
       where: {
         role: { not: "ADMIN" },
+        deleteUser: 0,
         OR: [
           { firstName: { contains: searchQuery, mode: "insensitive" } },
           { lastName: { contains: searchQuery, mode: "insensitive" } },
@@ -220,8 +221,8 @@ export async function GET(request: NextRequest) {
   const contacts = await db.user.findMany({
     where:
       session.role === "ADMIN"
-        ? { role: { in: ["CLIENT", "PROFESSIONAL"] } }
-        : { id: { in: allowedContactIds }, isActive: true },
+        ? { role: { in: ["CLIENT", "PROFESSIONAL"] }, deleteUser: 0 }
+        : { id: { in: allowedContactIds }, isActive: true, deleteUser: 0 },
     select: {
       id: true,
       firstName: true,
@@ -534,8 +535,8 @@ export async function POST(request: NextRequest) {
   if (text.length > 5000) {
     return NextResponse.json({ error: "Message cannot exceed 5000 characters." }, { status: 400 });
   }
-  const recipient = await db.user.findUnique({
-    where: { id: recipientId },
+  const recipient = await db.user.findFirst({
+    where: { id: recipientId, isActive: true, deleteUser: 0 },
     select: { id: true, role: true, firstName: true, lastName: true, avatarUrl: true },
   });
   if (!recipient || (recipient.role === "ADMIN" && session.role === "ADMIN")) {
@@ -545,7 +546,7 @@ export async function POST(request: NextRequest) {
   if (session.role !== "ADMIN" && recipient.role !== "ADMIN") {
     activeProject = await db.projectTracking.findFirst({
       where: {
-        status: { not: "COMPLETED" },
+        status: { notIn: ["COMPLETED", "CLOSED", "CANCELLED"] },
         ...(session.role === "CLIENT"
           ? { clientId: session.userId, professionalId: recipientId }
           : { professionalId: session.userId, clientId: recipientId }),
@@ -678,7 +679,7 @@ export async function POST(request: NextRequest) {
     });
   } else {
     await notifyUsers([recipientId], notification);
-    emitRealtimeMessage([session.userId, recipientId, ...adminIds], {
+    emitRealtimeMessage([session.userId, recipientId], {
       ...message,
       conversationId: conversation.id,
     });

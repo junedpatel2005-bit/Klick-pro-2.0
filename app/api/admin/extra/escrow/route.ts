@@ -30,6 +30,12 @@ export async function GET(request: NextRequest) {
     // Query all original milestones and open disputes
     const [milestones, openDisputes] = await Promise.all([
       db.projectMilestone.findMany({
+        where: {
+          tracking: {
+            client: { deleteUser: 0 },
+            professional: { deleteUser: 0 },
+          },
+        },
         orderBy: { createdAt: "desc" },
         take: 150,
         include: {
@@ -46,7 +52,11 @@ export async function GET(request: NextRequest) {
         },
       }),
       db.projectDispute.findMany({
-        where: { status: "OPEN" },
+        where: {
+          status: "OPEN",
+          client: { deleteUser: 0 },
+          professional: { deleteUser: 0 },
+        },
         select: { id: true, trackingId: true, milestoneId: true },
       }),
     ]);

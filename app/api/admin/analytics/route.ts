@@ -33,19 +33,28 @@ export async function GET(request: NextRequest) {
   const [clientSignups, professionalSignups, jobsPosted, proposalsSubmitted, topupAgg] =
     await Promise.all([
       db.user.count({
-        where: { role: "CLIENT", createdAt: { gte: since } },
+        where: { role: "CLIENT", deleteUser: 0, createdAt: { gte: since } },
       }),
       db.user.count({
-        where: { role: "PROFESSIONAL", createdAt: { gte: since } },
+        where: { role: "PROFESSIONAL", deleteUser: 0, createdAt: { gte: since } },
       }),
       db.clientJob.count({
-        where: { status: { not: "DRAFT" }, createdAt: { gte: since } },
+        where: { status: { not: "DRAFT" }, user: { deleteUser: 0 }, createdAt: { gte: since } },
       }),
       db.projectRequest.count({
-        where: { createdAt: { gte: since } },
+        where: {
+          client: { deleteUser: 0 },
+          professional: { deleteUser: 0 },
+          createdAt: { gte: since },
+        },
       }),
       db.walletTransaction.aggregate({
-        where: { type: "WALLET_TOP_UP", status: "COMPLETED", createdAt: { gte: since } },
+        where: {
+          type: "WALLET_TOP_UP",
+          status: "COMPLETED",
+          wallet: { user: { deleteUser: 0 } },
+          createdAt: { gte: since },
+        },
         _count: true,
         _sum: { amount: true },
       }),

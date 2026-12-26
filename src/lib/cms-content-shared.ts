@@ -47,7 +47,7 @@ export const defaultContent: CmsContent = {
       id: "fair-pricing",
       title: "Fair & Transparent Pricing",
       description:
-        "Clear milestones, transparent pricing, and low platform commissions with zero hidden charges or surprise deductions.",
+        "Clear milestones and transparent pricing with zero hidden charges or surprise deductions.",
       icon: "award",
     },
     {

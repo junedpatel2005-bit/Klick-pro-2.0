@@ -140,7 +140,6 @@ export async function sendSms(options: SmsSendOptions): Promise<SmsSendResult> {
       return { ok: true, provider: "noop" };
     } else {
       const vars = {
-        ...(tpl.sampleData || {}),
         ...(options.variables || {}),
       };
       messageBody = interpolateVariables(tpl.bodyText, vars);
@@ -247,7 +246,7 @@ export function resolveSmsTemplate(
     case "DISPUTE_DECIDED":
       return "dispute_resolved";
     case "DISPUTE_UPDATED":
-      return "dispute_resolved";
+      return undefined;
     default:
       return undefined;
   }

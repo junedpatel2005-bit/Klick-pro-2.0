@@ -11,6 +11,7 @@ const ALLOWED_PREFIXES = [
   "/verify",
   "/verify-email",
   "/marketplace",
+  "/post-job",
   "/messages",
   "/wallet",
   "/settings",

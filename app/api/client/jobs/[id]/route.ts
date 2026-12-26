@@ -362,21 +362,47 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     if (isStatusOnly) {
       if (!parsed.data.status)
         return NextResponse.json({ error: "Please review the job details." }, { status: 400 });
+      if (current.status === "CLOSED" && parsed.data.status === "OPEN") {
+        return NextResponse.json(
+          { error: "Closed jobs must be reopened through the Reopen Job workflow." },
+          { status: 409 },
+        );
+      }
+      if (parsed.data.status === "CLOSED") {
+        const activeTrackings = await db.projectTracking.count({
+          where: {
+            jobId: id,
+            status: { notIn: ["COMPLETED", "CLOSED", "CANCELLED"] },
+          },
+        });
+        if (activeTrackings > 0) {
+          return NextResponse.json(
+            {
+              error:
+                "Cannot close a job while an active project contract is running. Complete or cancel the project first.",
+            },
+            { status: 409 },
+          );
+        }
+      }
       const job = await db.clientJob.update({
         where: { id },
         data: { status: parsed.data.status },
       });
-      if (parsed.data.status === "CLOSED") {
-        await db.projectTracking.updateMany({
-          where: { jobId: id, status: { not: "COMPLETED" } },
-          data: { status: "CLOSED" },
-        });
-      }
       return NextResponse.json({ job });
     }
 
     if (current.status === "CLOSED")
       return NextResponse.json({ error: "Closed jobs cannot be changed." }, { status: 409 });
+    const runningForEdit = await db.projectTracking.count({
+      where: { jobId: id, status: { notIn: ["COMPLETED", "CLOSED", "CANCELLED"] } },
+    });
+    if (runningForEdit > 0 && parsed.data.milestones !== undefined) {
+      return NextResponse.json(
+        { error: "Cannot replace job milestones while a project contract is active." },
+        { status: 409 },
+      );
+    }
     const fields = parsed.data.mode === "publish" ? await errors(parsed.data) : {};
     if (Object.keys(fields).length)
       return NextResponse.json(

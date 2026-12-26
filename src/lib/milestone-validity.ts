@@ -8,6 +8,7 @@ import {
 import { getPlatformCommissionRate } from "@/lib/platform-settings";
 import { notifyMilestonePayoutApproved } from "@/lib/marketplace-notifications";
 import { emitRealtimeProjectUpdate } from "@/lib/realtime";
+import { recomputeProjectProgress } from "@/lib/project-progress";
 
 const FUNDED_NON_WALLET_STATUSES = new Set(["FUNDED", "ESCROW", "CAPTURED", "AUTHORIZED_ESCROW"]);
 const SETTLEABLE_PAYMENT_STATUSES = new Set([
@@ -251,6 +252,8 @@ export async function processMilestoneValidityReleases(trackingId?: number) {
               },
             });
           }
+
+          await recomputeProjectProgress(tx, milestone.trackingId);
 
           return {
             paymentId: payment?.id,

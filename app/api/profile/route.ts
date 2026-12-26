@@ -106,7 +106,7 @@ export async function POST(request: NextRequest) {
   const data = parsed.data;
   if (data.phone && data.phone !== user.phone) {
     const duplicate = await db.user.findFirst({
-      where: { phone: data.phone, id: { not: user.id } },
+      where: { phone: data.phone, id: { not: user.id }, deleteUser: 0 },
     });
     if (duplicate)
       return NextResponse.json(

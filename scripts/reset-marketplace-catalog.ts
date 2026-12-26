@@ -478,8 +478,10 @@ async function main() {
       await tx.clientJobAttachment.deleteMany();
       await tx.clientJob.deleteMany();
 
-      await tx.service.deleteMany();
-      await tx.serviceCategory.deleteMany();
+      // SAFETY GUARD (AGENTS.md Rule 7): ServiceCategory must NEVER be deleted, wiped, or truncated.
+      throw new Error(
+        "Blocked by AGENTS.md Rule 7: scripts/reset-marketplace-catalog.ts must never delete ServiceCategory rows. Use scripts/seed-category-hierarchy.ts for safe additive updates.",
+      );
 
       const usedNames = new Set<string>();
       const usedSlugs = new Set<string>();

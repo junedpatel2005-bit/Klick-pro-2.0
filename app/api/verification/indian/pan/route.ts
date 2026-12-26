@@ -14,24 +14,24 @@ const PanInputSchema = z.object({
       /^[A-Z]{5}[0-9]{4}[A-Z]{1}$/,
       "Invalid PAN format. Must be 10 characters (e.g. ABCDE1234F).",
     ),
-  consent: z.boolean().optional().default(true),
+  consent: z.literal(true, {
+    error: "You must consent to PAN verification before continuing.",
+  }),
 });
 
-async function getAuthenticatedProfessional(request: NextRequest) {
-  const token = request.cookies.get(sessionCookie)?.value;
-  if (!token) return null;
-  try {
-    const session = await verifySession(token);
-    return session.role === "PROFESSIONAL" ? session : null;
-  } catch {
-    return null;
-  }
-}
-
 export async function POST(request: NextRequest) {
-  const current = await getAuthenticatedProfessional(request);
-  if (!current) {
+  const token = request.cookies.get(sessionCookie)?.value;
+  if (!token) {
     return NextResponse.json({ error: "Professional sign-in is required." }, { status: 401 });
+  }
+  let current;
+  try {
+    current = await verifySession(token);
+  } catch {
+    return NextResponse.json({ error: "Professional sign-in is required." }, { status: 401 });
+  }
+  if (current.role !== "PROFESSIONAL") {
+    return NextResponse.json({ error: "Professional access required." }, { status: 403 });
   }
 
   if (!rateLimit(`verify-pan:${current.userId}`, 5, 15 * 60_000)) {

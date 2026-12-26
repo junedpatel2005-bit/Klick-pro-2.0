@@ -569,6 +569,7 @@ export async function searchProfessionals(filter: ProfessionalDiscoveryFilter) {
       where: {
         role: "PROFESSIONAL",
         isActive: true,
+        deleteUser: 0,
         ...(filter.state?.trim()
           ? { professionalState: { equals: filter.state.trim(), mode: "insensitive" } }
           : {}),

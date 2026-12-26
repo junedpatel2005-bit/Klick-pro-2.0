@@ -126,7 +126,7 @@ export async function GET(request: NextRequest) {
 
     const publicMarketplaceFilter: Prisma.ClientJobWhereInput = {
       status: "OPEN",
-      user: { isActive: true },
+      user: { isActive: true, deleteUser: 0 },
       ...(hiddenIds.length > 0 ? { id: { notIn: hiddenIds } } : {}),
       AND: [
         { OR: [{ jobDate: null }, { jobDate: { lte: new Date() } }] },
@@ -195,6 +195,7 @@ export async function GET(request: NextRequest) {
     where: {
       role: "PROFESSIONAL",
       isActive: true,
+      deleteUser: 0,
       AND: proTermClauses,
     },
     select: {

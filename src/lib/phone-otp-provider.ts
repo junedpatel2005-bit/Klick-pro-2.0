@@ -12,7 +12,7 @@ export type PhoneOtpResult =
 export type AccountRole = "CLIENT" | "PROFESSIONAL";
 
 const OTP_EXPIRY_MS = 10 * 60 * 1000;
-const MAX_ATTEMPTS = 100;
+const MAX_ATTEMPTS = 5;
 
 function providerName() {
   return (process.env.PHONE_OTP_PROVIDER ?? "development").trim().toLowerCase();

@@ -319,9 +319,9 @@ export function resolveNotificationTemplate(
       return "client_proposal_received";
     case "PROPOSAL_ACCEPTED":
     case "REQUEST_ACCEPTED":
-      return isProf ? "prof_proposal_accepted" : "client_milestone_receipt";
+      return isProf ? "prof_proposal_accepted" : undefined;
     case "REQUEST_DECLINED":
-      return "client_job_posted";
+      return undefined;
     case "MILESTONE_SUBMITTED":
       return isProf ? undefined : "client_milestone_submitted";
     case "PROJECT_COMPLETED":
@@ -357,12 +357,12 @@ export function resolveNotificationTemplate(
     case "DISPUTE_OPENED":
     case "DISPUTE_CONTESTED":
       return isProf ? "prof_dispute_opened" : "client_dispute_opened";
-    case "DISPUTE_UPDATED":
     case "DISPUTE_RESOLVED":
     case "DISPUTE_DECIDED":
       return isProf ? undefined : "client_dispute_resolved";
+    case "DISPUTE_UPDATED":
     case "DISPUTE_MESSAGE":
-      return isProf ? "prof_dispute_opened" : "client_dispute_opened";
+      return undefined;
     case "REFUND_PROCESSED":
       return "client_refund_processed";
     case "VERIFICATION_APPROVED":
@@ -918,7 +918,14 @@ export async function sendContactInquiryNotification(input: {
   role?: string;
   topic?: string;
 }) {
-  const adminEmail = process.env.ADMIN_EMAIL?.trim() || "junedpatel2005@gmail.com";
+  const configuredAdmin = process.env.ADMIN_EMAIL?.trim();
+  const configuredFrom = process.env.SMTP_FROM?.trim();
+  const fallbackFromAddr = configuredFrom?.match(/<([^<>]+)>/)?.[1] ?? configuredFrom;
+  const adminEmail = configuredAdmin || fallbackFromAddr || "";
+  if (!adminEmail) {
+    console.warn("[Contact] ADMIN_EMAIL is not configured; skipping contact lead email.");
+    return { success: false, reason: "ADMIN_EMAIL not configured" };
+  }
   if (!isEmailConfigured()) {
     console.warn("[Contact] Email notifications disabled or SMTP not configured.");
     return { success: false, reason: "SMTP not configured" };

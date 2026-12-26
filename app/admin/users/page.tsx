@@ -828,13 +828,8 @@ export default function AdminUsersPage() {
           setConfirmAction(null);
           if (target) {
             setUsers((current) => current.filter((item) => item.id !== target.id));
-            const extra =
-              summary &&
-              (summary.jobsDeleted || summary.projectsDeleted || summary.filesDeleted)
-                ? ` (${summary.jobsDeleted ?? 0} jobs, ${summary.projectsDeleted ?? 0} projects, ${summary.filesDeleted ?? 0} stored files removed)`
-                : "";
             setMessage(
-              `${capitalizeWords(`${target.firstName} ${target.lastName}`)}'s account and all related records were permanently deleted.${extra}`,
+              `${capitalizeWords(`${target.firstName} ${target.lastName}`)} has been removed from Admin and the website.`,
             );
           }
         }}

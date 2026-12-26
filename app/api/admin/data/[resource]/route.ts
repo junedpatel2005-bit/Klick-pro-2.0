@@ -433,7 +433,11 @@ export async function GET(
     if (missingJobIds.length > 0) {
       const extraTrackings = await db.projectTracking
         .findMany({
-          where: { jobId: { in: missingJobIds } },
+          where: {
+            jobId: { in: missingJobIds },
+            client: { deleteUser: 0 },
+            professional: { deleteUser: 0 },
+          },
           include: {
             job: {
               select: {
@@ -1101,7 +1105,11 @@ export async function GET(
         commissionRate,
         summaryTotals: await db.payment
           .findMany({
-            where: { status: { in: ["COMPLETED", "FUNDED", "AWAITING_ADMIN_APPROVAL"] } },
+            where: {
+              status: { in: ["COMPLETED", "FUNDED", "AWAITING_ADMIN_APPROVAL"] },
+              client: { deleteUser: 0 },
+              professional: { deleteUser: 0 },
+            },
             select: {
               status: true,
               amount: true,

@@ -1,7 +1,7 @@
 import type { MetadataRoute } from "next";
 
 export default function robots(): MetadataRoute.Robots {
-  const baseUrl = process.env.APP_URL?.trim() || "https://klickpro.com";
+  const baseUrl = process.env.APP_URL?.trim() || "https://klick-pro.com";
 
   return {
     rules: [

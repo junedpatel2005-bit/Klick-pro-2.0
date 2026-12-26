@@ -1457,12 +1457,6 @@ export async function GET(
         project.status = "IN_PROGRESS";
         project.currentStage = `${activeValidityMilestone.title} (Validity Period)`;
         project.completedAt = null;
-        if (project.jobId) {
-          await db.clientJob.updateMany({
-            where: { id: project.jobId, status: "CLOSED" },
-            data: { status: "OPEN" },
-          });
-        }
       }
       const [
         job,

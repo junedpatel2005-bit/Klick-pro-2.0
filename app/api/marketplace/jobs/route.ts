@@ -103,7 +103,7 @@ export async function GET(request: NextRequest) {
     const jobs = await db.clientJob.findMany({
       where: {
         status: "OPEN",
-        user: { isActive: true },
+        user: { isActive: true, deleteUser: 0 },
         ...(hiddenJobIds.size > 0 ? { id: { notIn: [...hiddenJobIds] } } : {}),
         AND: andClauses,
       },

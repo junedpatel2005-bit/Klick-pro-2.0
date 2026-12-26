@@ -51,6 +51,23 @@ export async function applyRazorpayPayoutWebhook(
       },
     });
     if (claimedProcessed.count === 1) {
+      // If transitioning straight from PENDING without a prior debit, settle wallet balance safely.
+      if (withdrawal.status === "PENDING") {
+        const wallet = await tx.wallet.findUnique({
+          where: { userId: withdrawal.professionalId },
+          select: { id: true, balance: true, pendingBalance: true },
+        });
+        if (wallet) {
+          const releasePending = Math.min(wallet.pendingBalance, withdrawal.amount);
+          await tx.wallet.update({
+            where: { id: wallet.id },
+            data: {
+              balance: { decrement: withdrawal.amount },
+              ...(releasePending > 0 ? { pendingBalance: { decrement: releasePending } } : {}),
+            },
+          });
+        }
+      }
       await tx.walletTransaction.updateMany({
         where: {
           idempotencyKey: `payout-${withdrawal.id}`,

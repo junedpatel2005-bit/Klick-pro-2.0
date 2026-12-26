@@ -1349,7 +1349,7 @@ export async function POST(
     ) {
       const email = body.email.trim().toLowerCase();
       targetUser = await db.user.findFirst({
-        where: { email: { equals: email, mode: "insensitive" } },
+        where: { email: { equals: email, mode: "insensitive" }, isActive: true, deleteUser: 0 },
         select: { id: true, email: true, firstName: true, lastName: true, emailVerifiedAt: true },
       });
     }
@@ -1662,6 +1662,11 @@ export async function POST(
       },
     });
     if (!token) return safe("Invalid or expired link.");
+    const activeUser = await db.user.findFirst({
+      where: { id: token.userId, isActive: true, deleteUser: 0 },
+      select: { id: true },
+    });
+    if (!activeUser) return safe("Invalid or expired link.");
     const newPasswordHash = await bcrypt.hash(parsed.data.password, 12);
     try {
       await db.$transaction(async (tx) => {
