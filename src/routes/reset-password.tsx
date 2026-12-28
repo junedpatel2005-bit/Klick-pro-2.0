@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { FormEvent, Suspense, useState } from "react";
+import { FormEvent, Suspense, useEffect, useState } from "react";
 import { ArrowRight, Loader2 } from "lucide-react";
 import { AuthLayout } from "@/components/AuthLayout";
 import { PasswordRequirements } from "@/components/PasswordRequirements";
@@ -19,6 +19,33 @@ function ResetPasswordContent() {
   const [confirmation, setConfirmation] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
+  const [tokenState, setTokenState] = useState<"checking" | "valid" | "invalid">(
+    token ? "checking" : "invalid",
+  );
+
+  useEffect(() => {
+    if (!token) {
+      setTokenState("invalid");
+      return;
+    }
+    let cancelled = false;
+    setTokenState("checking");
+    fetch("/api/v1/auth/check-reset-token", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ token }),
+    })
+      .then((res) => (res.ok ? res.json() : { valid: false }))
+      .then((data: { valid?: boolean }) => {
+        if (!cancelled) setTokenState(data?.valid ? "valid" : "invalid");
+      })
+      .catch(() => {
+        if (!cancelled) setTokenState("invalid");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [token]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -67,10 +94,15 @@ function ResetPasswordContent() {
         </Link>
       }
     >
-      {!token ? (
+      {tokenState === "checking" ? (
+        <div className="flex items-center justify-center gap-2 py-8 text-sm text-muted-foreground">
+          <Loader2 className="h-4 w-4 animate-spin" />
+          Checking your reset link…
+        </div>
+      ) : tokenState === "invalid" ? (
         <div className="space-y-4">
           <p className="rounded-xl border border-destructive/25 bg-destructive/10 p-4 text-sm text-destructive">
-            This password reset link is invalid or incomplete. Please request a new reset link.
+            This password reset link is invalid or has expired. Please request a new reset link.
           </p>
           <Button asChild className="h-11 w-full">
             <Link href="/forgot-password">Request a new reset link</Link>

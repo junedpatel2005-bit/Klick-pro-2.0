@@ -88,7 +88,7 @@ function extractFallbackCity(address: string | null | undefined): string {
 }
 
 function formatName(firstName: string, lastName: string) {
-  return `${firstName} ${lastName}`.trim();
+  return capitalizeWords(`${firstName} ${lastName}`.trim());
 }
 
 function getCompletion(data: {
@@ -465,6 +465,11 @@ export function ClientMyInfoPage({ data }: { data: ClientAccountSummaryResponse 
 
   // Upload Avatar
   async function uploadAvatar(file: File) {
+    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+      toast.error("Only JPG, PNG, or WebP images are allowed.");
+      if (fileInputRef.current) fileInputRef.current.value = "";
+      return;
+    }
     setAvatarUploading(true);
     try {
       const body = new FormData();
@@ -737,13 +742,17 @@ export function ClientMyInfoPage({ data }: { data: ClientAccountSummaryResponse 
                         <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
                           First Name
                         </p>
-                        <p className="mt-1 text-sm font-semibold text-foreground">{firstName}</p>
+                        <p className="mt-1 text-sm font-semibold text-foreground">
+                          {capitalizeWords(firstName)}
+                        </p>
                       </div>
                       <div className="rounded-xl border border-border/70 bg-muted/20 p-3">
                         <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
                           Last Name
                         </p>
-                        <p className="mt-1 text-sm font-semibold text-foreground">{lastName}</p>
+                        <p className="mt-1 text-sm font-semibold text-foreground">
+                          {capitalizeWords(lastName)}
+                        </p>
                       </div>
                     </div>
                   </div>
@@ -1166,7 +1175,9 @@ export function ClientMyInfoPage({ data }: { data: ClientAccountSummaryResponse 
                           <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                             <div className="min-w-0 flex-1">
                               <div className="flex items-center gap-2">
-                                <p className="font-semibold text-sm text-foreground">{loc.label}</p>
+                                <p className="font-semibold text-sm text-foreground">
+                                  {capitalizeWords(loc.label)}
+                                </p>
                                 {loc.isPrimary ? (
                                   <span className="rounded-md bg-primary/10 px-2 py-0.5 text-[11px] font-bold text-primary">
                                     Primary

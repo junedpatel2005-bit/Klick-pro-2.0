@@ -1296,7 +1296,11 @@ export default function AdminFinancePage() {
             </p>
           )}
           <p className="mt-0.5 text-[11px] text-slate-400">
-            {isCommissionOn ? "Released milestone payouts" : "100% full payout released (No cuts)"}
+            {isCommissionOn
+              ? "Released milestone payouts"
+              : metrics.adminBalance > metrics.inEscrow
+                ? "Released payouts (incl. prior settlements)"
+                : "100% full payout released"}
           </p>
         </div>
 
@@ -1345,11 +1349,11 @@ export default function AdminFinancePage() {
           )}
         </div>
 
-        {/* Card 5: Platform Safe (Treasury Wallet) */}
+        {/* Card 5: Escrow Safe (only show residual/treasury label when commission is ON) */}
         <div
-          onClick={() => setActiveTab("ledger")}
+          onClick={() => setActiveTab(data?.commissionEnabled ? "ledger" : "escrow")}
           className={`col-span-2 sm:col-span-1 cursor-pointer rounded-xl border p-4 shadow-2xs transition duration-200 hover:-translate-y-0.5 hover:shadow-md ${
-            activeTab === "ledger"
+            activeTab === (data?.commissionEnabled ? "ledger" : "escrow")
               ? "border-slate-400 bg-slate-50"
               : "border-slate-200/90 bg-white hover:border-slate-300"
           }`}
@@ -1357,11 +1361,15 @@ export default function AdminFinancePage() {
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-1.5">
               <span className="text-[11px] font-semibold text-slate-700">
-                Platform Safe
+                {data?.commissionEnabled ? "Platform Safe" : "Escrow Holding"}
               </span>
               <span
-                title="The platform's central digital safe (Treasury). Client milestone payments come here first and stay safe until work is approved."
-                aria-label="Platform Safe Help"
+                title={
+                  data?.commissionEnabled
+                    ? "The platform's central digital safe (Treasury). Client milestone payments come here first and stay safe until work is approved."
+                    : "Client milestone funds currently held safely while work is in progress."
+                }
+                aria-label="Safe Help"
                 className="text-slate-400 hover:text-indigo-600 transition cursor-help"
               >
                 <HelpCircle className="h-3.5 w-3.5" />
@@ -1375,13 +1383,13 @@ export default function AdminFinancePage() {
             <div className="mt-2 h-7 w-28 animate-pulse rounded-md bg-slate-200" />
           ) : (
             <p className="mt-2 text-xl sm:text-2xl font-bold tracking-tight text-slate-900 tabular-nums">
-              {formatMoney(metrics.adminBalance)}
+              {formatMoney(data?.commissionEnabled ? metrics.adminBalance : metrics.inEscrow)}
             </p>
           )}
           <p className="mt-0.5 text-[11px] text-slate-500 font-medium">
             {data?.commissionEnabled
               ? "Current treasury & escrow balance"
-              : "Held escrow & residual balance"}
+              : "Reserved for active milestones"}
           </p>
         </div>
       </div>

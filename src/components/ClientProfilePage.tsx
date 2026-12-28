@@ -123,6 +123,11 @@ export function ClientProfilePage() {
     }
   }
   async function uploadAvatar(file: File) {
+    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+      setMessage("Only JPG, PNG, or WebP images are allowed.");
+      if (photoInputRef.current) photoInputRef.current.value = "";
+      return;
+    }
     setAvatarUploading(true);
     setMessage(null);
     try {

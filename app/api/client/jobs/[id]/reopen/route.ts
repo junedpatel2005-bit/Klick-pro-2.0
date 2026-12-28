@@ -14,7 +14,11 @@ import { resolveRouteEntityId } from "@/lib/secure-link";
 
 const reopenSchema = z.object({
   workDescription: z.string().trim().min(3, "Please describe the work needed.").max(3000),
-  amount: z.coerce.number().int().min(0, "Amount cannot be negative.").max(10_000_000),
+  amount: z.coerce
+    .number()
+    .int()
+    .min(1, "Offered amount must be at least ₹1.")
+    .max(10_000_000),
   reason: z.enum(["ISSUE", "ADDITIONAL_WORK"]).default("ADDITIONAL_WORK"),
   assignPreviousPro: z.boolean().default(true),
   duration: z.string().trim().max(100).optional().default("1-3 days"),

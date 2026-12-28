@@ -92,7 +92,10 @@ export async function GET(
           );
         }
       } else {
-        // Inline preview: OPEN jobs are viewable by anyone; closed jobs also allow prior applicants
+        // Inline preview requires sign-in (matches job page auth; prevents anonymous enumeration).
+        if (!session) {
+          return NextResponse.json({ error: "Sign-in required to view this file." }, { status: 401 });
+        }
         const canPreviewClosed = job.status === "CLOSED" && isApplicantProfessional;
         if (
           job.status !== "OPEN" &&

@@ -37,7 +37,8 @@ export async function GET(
     const [
       clients,
       professionals,
-      pendingVerifications,
+      manualPendingVerifications,
+      automatedPendingVerifications,
       jobs,
       disputes,
       payments,
@@ -46,9 +47,12 @@ export async function GET(
       newDisputes,
     ] = await Promise.all([
       db.user.count({ where: { role: "CLIENT", deleteUser: 0 } }),
-      db.user.count({ where: { role: "PROFESSIONAL", deleteUser: 0 } }),
+      db.user.count({ where: { role: "PROFESSIONAL", isVerified: true, deleteUser: 0 } }),
       db.professionalVerification.count({
         where: { status: "PENDING", user: { deleteUser: 0 } },
+      }),
+      db.personaVerification.count({
+        where: { adminStatus: "PENDING", user: { deleteUser: 0 } },
       }),
       db.clientJob.count({ where: { user: { deleteUser: 0 } } }),
       db.projectDispute.count({
@@ -109,7 +113,7 @@ export async function GET(
     return NextResponse.json({
       clients,
       professionals,
-      pendingVerifications,
+      pendingVerifications: manualPendingVerifications + automatedPendingVerifications,
       jobs,
       disputes,
       payments: payments._sum.amount ?? 0,

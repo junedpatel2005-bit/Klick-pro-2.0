@@ -61,7 +61,9 @@ export async function GET(request: NextRequest) {
 
   const openJobs = await db.clientJob.count({ where: { userId: user.id, status: "OPEN" } });
   const draftJobs = await db.clientJob.count({ where: { userId: user.id, status: "DRAFT" } });
-  const closedJobs = await db.clientJob.count({ where: { userId: user.id, status: "CLOSED" } });
+  const closedJobs = await db.projectTracking.count({
+    where: { clientId: user.id, status: "COMPLETED" },
+  });
 
   return NextResponse.json({
     account: {

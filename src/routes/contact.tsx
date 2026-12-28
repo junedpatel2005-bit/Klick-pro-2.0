@@ -511,7 +511,10 @@ function ContactSectionContent({
       </div>
 
       {success && (
-        <div className="mt-6 flex items-start gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-emerald-800">
+        <div
+          id="contact-success-banner"
+          className="mt-6 flex items-start gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-emerald-800 scroll-mt-24"
+        >
           <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" />
           <div>
             <p className="font-bold text-sm">Thank You for Reaching Out!</p>
@@ -730,6 +733,26 @@ export default function Contact({
 
   useEffect(() => {
     if (cmsMode) return;
+    const params = new URLSearchParams(window.location.search);
+    const paramTopic = params.get("topic")?.trim();
+    const paramRole = params.get("role")?.trim();
+    const paramSubject = params.get("subject")?.trim();
+    if (paramTopic) {
+      const normalizedTopic = paramTopic.toLowerCase();
+      if (normalizedTopic.includes("career")) setTopic("Join as Professional");
+      else if (normalizedTopic.includes("post")) setTopic("Post a Job");
+      else if (normalizedTopic.includes("pay")) setTopic("Payments");
+      else if (normalizedTopic.includes("dispute") || normalizedTopic.includes("report"))
+        setTopic("Dispute or Report");
+      else if (normalizedTopic.includes("join") || normalizedTopic.includes("professional"))
+        setTopic("Join as Professional");
+      else setTopic("General Question");
+    }
+    if (paramRole) {
+      setSubject((prev) => prev || `Application / Inquiry: ${paramRole}`);
+    } else if (paramSubject) {
+      setSubject((prev) => prev || paramSubject);
+    }
     fetch("/api/auth/me")
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
@@ -738,12 +761,21 @@ export default function Contact({
           const fullName = [u.firstName, u.lastName].filter(Boolean).join(" ");
           if (fullName) setName(fullName);
           if (u.email) setEmail(u.email);
-          if (u.role === "CLIENT") setRole("Client looking to hire");
-          else if (u.role === "PROFESSIONAL") setRole("Professional offering services");
+          if (!paramRole) {
+            if (u.role === "CLIENT") setRole("Client looking to hire");
+            else if (u.role === "PROFESSIONAL") setRole("Professional offering services");
+          }
         }
       })
       .catch(() => {});
   }, [cmsMode]);
+
+  useEffect(() => {
+    if (!success) return;
+    document
+      .getElementById("contact-success-banner")
+      ?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, [success]);
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();

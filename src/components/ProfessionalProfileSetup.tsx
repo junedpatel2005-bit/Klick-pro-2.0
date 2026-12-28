@@ -170,6 +170,13 @@ export function ProfessionalProfileSetup() {
   }, []);
 
   async function uploadAvatar(file: File) {
+    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+      const msg = "Only JPG, PNG, or WebP images are allowed.";
+      setError(msg);
+      toast.error(msg);
+      if (avatarInputRef.current) avatarInputRef.current.value = "";
+      return;
+    }
     setAvatarUploading(true);
     setError(null);
     try {

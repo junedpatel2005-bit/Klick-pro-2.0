@@ -41,6 +41,7 @@ export async function GET(request: NextRequest) {
             status: true,
             budgetMin: true,
             budgetMax: true,
+            deadline: true,
             createdAt: true,
             _count: { select: { favoriteJobs: true } },
           },
@@ -75,15 +76,26 @@ export async function GET(request: NextRequest) {
           _sum: { amount: true },
         }),
         db.projectTracking.findMany({
-          where: { clientId: userId, status: { not: "COMPLETED" } },
-          select: { jobId: true },
+          where: { clientId: userId },
+          select: { jobId: true, status: true },
         }),
         db.wallet.findUnique({
           where: { userId },
           select: { balance: true },
         }),
       ]);
-    const runningJobIds = new Set(runningProjects.map((project) => project.jobId));
+    const runningJobIds = new Set(
+      runningProjects
+        .filter((project) => project.status !== "COMPLETED" && project.status !== "CLOSED" && project.status !== "CANCELLED")
+        .map((project) => project.jobId),
+    );
+    const completedJobIds = new Set(
+      runningProjects
+        .filter((project) => project.status === "COMPLETED")
+        .map((project) => project.jobId),
+    );
+    const startOfTodayUtc = new Date();
+    startOfTodayUtc.setUTCHours(0, 0, 0, 0);
     const professionalIds = [
       ...new Set([...proposals, ...hireRequests].map((item) => item.professionalId)),
     ];
@@ -97,11 +109,24 @@ export async function GET(request: NextRequest) {
         capitalizeWords(`${professional.firstName} ${professional.lastName}`.trim()),
       ]),
     );
-    const jobsWithStatus = jobs.map((job) => ({
-      ...job,
-      jobToken: encryptRouteToken("job", job.id),
-      status: runningJobIds.has(job.id) ? "RUNNING" : job.status,
-    }));
+    const jobsWithStatus = jobs.map((job) => {
+      const isExpired =
+        job.status === "OPEN" &&
+        !runningJobIds.has(job.id) &&
+        job.deadline != null &&
+        new Date(job.deadline) < startOfTodayUtc;
+      return {
+        ...job,
+        jobToken: encryptRouteToken("job", job.id),
+        status: runningJobIds.has(job.id)
+          ? "RUNNING"
+          : completedJobIds.has(job.id)
+            ? "COMPLETED"
+            : isExpired
+              ? "EXPIRED"
+              : job.status,
+      };
+    });
     return NextResponse.json({
       user: {
         firstName: user.firstName,

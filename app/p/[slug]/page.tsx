@@ -15,6 +15,7 @@ import {
   type MarketingPageId,
 } from "@/lib/marketing-cms";
 import { getCmsPage } from "@/lib/cms-unified";
+import { db } from "@/lib/db";
 import {
   Award,
   Briefcase,
@@ -128,7 +129,14 @@ export default async function StandaloneCmsPage({ params }: Props) {
     );
   }
 
-  // 4. CUSTOM CMS DYNAMIC PAGES
+  // 4. CUSTOM CMS DYNAMIC PAGES — return real 404 when slug doesn't exist in DB
+  const dbPageExists = await db.cmsPage
+    .findUnique({ where: { slug }, select: { id: true } })
+    .catch(() => null);
+  if (!dbPageExists) {
+    notFound();
+  }
+
   let page;
   try {
     page = await getCmsPage(slug);

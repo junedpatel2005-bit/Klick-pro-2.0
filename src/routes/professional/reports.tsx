@@ -1140,7 +1140,9 @@ export default function ProfessionalReports() {
               <p className="mt-1 text-xs text-muted-foreground">
                 {isCommissionOn
                   ? `Service fee (${Math.round(commissionRate * 100)}%) retained`
-                  : "100% credited to your wallet"}
+                  : metrics.grossEarnings > metrics.netEarningsCredited
+                    ? "Credited to your wallet (includes prior settlements)"
+                    : "100% credited to your wallet"}
               </p>
             </div>
 

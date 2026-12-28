@@ -462,7 +462,11 @@ export default function JobDetails({
         return;
       }
       const { job: updatedJob } = await response.json();
-      setJob(fromOwner(updatedJob));
+      setJob((current) => ({
+        ...fromOwner(updatedJob),
+        attachments: current?.attachments ?? [],
+        previousProfessional: current?.previousProfessional ?? null,
+      }));
       setCloseJobConfirmOpen(false);
       toast.success("Job closed successfully.");
     } catch {
@@ -477,9 +481,13 @@ export default function JobDetails({
       setReopenError("Please describe the work needed.");
       return;
     }
+    if (!reopenAmount.trim()) {
+      setReopenError("Please enter an offered amount (at least ₹1).");
+      return;
+    }
     const numAmount = Number(reopenAmount);
-    if (isNaN(numAmount) || numAmount < 0) {
-      setReopenError("Enter a valid amount (₹0 allowed for warranty/rework).");
+    if (!Number.isFinite(numAmount) || numAmount < 1) {
+      setReopenError("Enter a valid offered amount of at least ₹1.");
       return;
     }
     setStatusBusy(true);
@@ -3640,7 +3648,7 @@ export default function JobDetails({
                 type="button"
                 onClick={() => {
                   setReopenReason("ISSUE");
-                  if (!reopenAmount || reopenAmount === "0") setReopenAmount("0");
+                  if (reopenAmount === "0") setReopenAmount("");
                 }}
                 className={`flex flex-col items-start p-3.5 rounded-xl border text-left transition-all ${
                   reopenReason === "ISSUE"
@@ -3649,10 +3657,12 @@ export default function JobDetails({
                 }`}
               >
                 <span className="flex items-center gap-1.5 text-xs font-semibold text-amber-700 dark:text-amber-400">
-                  <Wrench className="h-4 w-4" /> Issue / Warranty Rework
+                  <Wrench className="h-4 w-4" /> Issue / Rework
                 </span>
                 <span className="text-xs text-muted-foreground mt-1">
-                  Completed work stopped working or needs fixing (e.g. AC cooling issue).
+                  {job.previousProfessional
+                    ? "Completed work stopped working or needs fixing (e.g. AC cooling issue)."
+                    : "Reopen this job to find a professional to fix or finish the remaining work."}
                 </span>
               </button>
 
@@ -3703,9 +3713,7 @@ export default function JobDetails({
               <label className="text-sm font-semibold text-foreground flex items-center justify-between">
                 <span>Offered Amount (₹)</span>
                 <span className="text-xs font-normal text-muted-foreground">
-                  {reopenReason === "ISSUE"
-                    ? "Enter ₹0 if covered under warranty, or offer a fee"
-                    : "Proposed budget for this work"}
+                  Required · replaces existing job milestones
                 </span>
               </label>
               <div className="relative">
@@ -3714,16 +3722,18 @@ export default function JobDetails({
                 </span>
                 <Input
                   type="number"
-                  min={0}
+                  min={1}
                   step={1}
+                  required
                   value={reopenAmount}
                   onChange={(e) => setReopenAmount(e.target.value)}
-                  placeholder={reopenReason === "ISSUE" ? "0" : "500"}
+                  placeholder="Enter amount (e.g. 500)"
                   className="pl-8"
                 />
               </div>
               <p className="text-xs text-muted-foreground">
-                You and the professional can still negotiate this amount before work begins.
+                Reopening sets the job budget to this amount and replaces previous milestones with
+                one milestone for this work. You and the professional can still negotiate.
               </p>
             </div>
 

@@ -415,7 +415,8 @@ export function ServicesCatalog({
           >
             <Search className="pointer-events-none absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-400" />
             <input
-              type="search"
+              type="text"
+              role="searchbox"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search e.g. plumber, electrician, AC, carpentry, tutor, cleaning..."

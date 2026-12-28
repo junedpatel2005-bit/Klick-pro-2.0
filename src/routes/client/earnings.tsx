@@ -741,7 +741,9 @@ export default function ClientEarnings() {
   const paidPayments = useMemo(
     () =>
       payments?.filter(
-        (payment) => payment.status === "FUNDED" || payment.status === "COMPLETED",
+        (payment) =>
+          (payment.status === "FUNDED" || payment.status === "COMPLETED") &&
+          Boolean(payment.invoicePaymentId),
       ) ?? [],
     [payments],
   );
@@ -1092,7 +1094,7 @@ export default function ClientEarnings() {
               loading={paymentsLoading || !payments || !wallet}
             />
           </div>
-          <section className="relative overflow-hidden rounded-2xl border border-primary/15 bg-card p-6 shadow-soft">
+          <section className="relative min-w-0 overflow-x-clip rounded-2xl border border-primary/15 bg-card p-6 shadow-soft">
             <div className="pointer-events-none absolute -right-16 -top-16 h-40 w-40 rounded-full bg-primary/10 blur-2xl" />
             <div className="relative flex flex-col justify-between gap-6 lg:flex-row lg:items-center">
               <div>

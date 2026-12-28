@@ -37,8 +37,9 @@ import { PaginationControl } from "@/components/ui/pagination-control";
 type ClientJob = {
   id: number;
   title: string | null;
-  status: "DRAFT" | "OPEN" | "CLOSED" | "RUNNING";
+  status: "DRAFT" | "OPEN" | "CLOSED" | "RUNNING" | "EXPIRED";
   projectId?: number | null;
+  deadline?: string | null;
   budgetMin: number | null;
   budgetMax: number | null;
   hourlyRate: number | null;
@@ -50,7 +51,7 @@ const ProfessionalLocationMap = dynamic(() => import("@/components/ProfessionalL
 });
 
 const formatCurrency = (value: number | null) =>
-  value == null ? "Not set" : `₹${value.toLocaleString("en-US")}`;
+  value == null ? "Not set" : `₹${value.toLocaleString("en-IN")}`;
 
 const jobLabel = (job: ClientJob) =>
   `${job.title ?? "Untitled Job"} · ${job.timingType === "HOURLY" ? `${formatCurrency(job.hourlyRate)}/hr` : `${formatCurrency(job.budgetMin)} – ${formatCurrency(job.budgetMax)}`}`;
@@ -65,7 +66,9 @@ function ProProfileContent() {
   const [isSaved, setIsSaved] = useState(false);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [jobs, setJobs] = useState<ClientJob[]>([]);
-  const [jobsStatus, setJobsStatus] = useState<"loading" | "ready" | "error">("loading");
+  const [jobsStatus, setJobsStatus] = useState<
+    "loading" | "ready" | "signed_out" | "forbidden" | "error"
+  >("loading");
   const [selectedJobId, setSelectedJobId] = useState<number | null>(null);
   const [bidAmount, setBidAmount] = useState("");
   const [duration, setDuration] = useState("1 week");
@@ -156,9 +159,14 @@ function ProProfileContent() {
       setJobsStatus("loading");
       try {
         const response = await fetch("/api/v1/client/jobs");
-        if (response.status === 401 || response.status === 403) {
+        if (response.status === 401) {
           setJobs([]);
-          setJobsStatus("ready");
+          setJobsStatus("signed_out");
+          return;
+        }
+        if (response.status === 403) {
+          setJobs([]);
+          setJobsStatus("forbidden");
           return;
         }
         if (!response.ok) throw new Error("Unable to load jobs");
@@ -176,10 +184,15 @@ function ProProfileContent() {
     void loadJobs();
   }, [requestedJobId]);
 
-  const openJobs = useMemo(
-    () => jobs.filter((job) => job.status === "OPEN" && !job.projectId),
-    [jobs],
-  );
+  const openJobs = useMemo(() => {
+    const startOfTodayUtc = new Date();
+    startOfTodayUtc.setUTCHours(0, 0, 0, 0);
+    return jobs.filter((job) => {
+      if (job.status !== "OPEN" || job.projectId) return false;
+      if (job.deadline && new Date(job.deadline) < startOfTodayUtc) return false;
+      return true;
+    });
+  }, [jobs]);
   const selectedJob = openJobs.find((job: ClientJob) => job.id === selectedJobId) ?? null;
   const isHourlyJob = selectedJob?.timingType === "HOURLY";
   const jobBudgetMin = selectedJob && !isHourlyJob ? selectedJob.budgetMin : null;
@@ -398,6 +411,30 @@ function ProProfileContent() {
                   <div className="space-y-4 pt-2">
                     {jobsStatus === "loading" && (
                       <p className="text-sm text-muted-foreground">Loading your jobs...</p>
+                    )}
+                    {jobsStatus === "signed_out" && (
+                      <div className="rounded-2xl border border-primary/20 bg-primary/5 p-4 text-sm space-y-3">
+                        <p className="font-semibold text-foreground">
+                          Sign in as a client to send a hire request
+                        </p>
+                        <p className="text-xs text-muted-foreground">
+                          You need a client account to select a job and hire{" "}
+                          {capitalizeWords(professional?.name ?? "this professional")}.
+                        </p>
+                        <Button asChild size="sm">
+                          <Link
+                            href={`/login?next=${encodeURIComponent(`/pro/${proId}`)}`}
+                          >
+                            Sign in to hire
+                          </Link>
+                        </Button>
+                      </div>
+                    )}
+                    {jobsStatus === "forbidden" && (
+                      <div className="rounded-2xl border border-amber-200 bg-amber-50/70 p-4 text-xs text-amber-800 space-y-1">
+                        <p className="font-semibold text-sm">Client account required</p>
+                        <p>Switch to a client account to send a direct hire request.</p>
+                      </div>
                     )}
                     {jobsStatus === "error" && (
                       <p className="text-sm text-destructive">

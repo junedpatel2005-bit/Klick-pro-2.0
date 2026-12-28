@@ -745,12 +745,14 @@ export default function PostJob() {
     setForm((current) => ({
       ...current,
       locationLabel: label,
+      locationAddress: address,
       ...(inferred.state ? { locationState: inferred.state } : {}),
       ...(inferred.district ? { locationDistrict: inferred.district } : {}),
     }));
     setErrors((old) => {
       const next = { ...old };
       delete next.locationMap;
+      delete next.locationAddress;
       delete next.locationState;
       delete next.locationDistrict;
       return next;

@@ -1042,8 +1042,8 @@ export default function ProfessionalHome({
                           <p className="text-[10px] uppercase font-bold text-slate-600">Budget</p>
                           <p className="text-base font-bold text-slate-900">
                             {job.timingType === "HOURLY"
-                              ? `₹${job.hourlyRate ?? 0}/hr`
-                              : `₹${job.budgetMin ?? 0} – ₹${job.budgetMax ?? 0}`}
+                              ? `₹${(job.hourlyRate ?? 0).toLocaleString("en-IN")}/hr`
+                              : `₹${(job.budgetMin ?? 0).toLocaleString("en-IN")} – ₹${(job.budgetMax ?? 0).toLocaleString("en-IN")}`}
                           </p>
                         </div>
                         <span className="rounded-md bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-700">
@@ -1094,8 +1094,8 @@ export default function ProfessionalHome({
                           <p className="text-[10px] uppercase font-bold text-slate-600">Budget</p>
                           <p className="text-base font-bold text-slate-900">
                             {job.timingType === "HOURLY"
-                              ? `₹${job.hourlyRate ?? 0}/hr`
-                              : `₹${job.budgetMin ?? 0} – ₹${job.budgetMax ?? 0}`}
+                              ? `₹${(job.hourlyRate ?? 0).toLocaleString("en-IN")}/hr`
+                              : `₹${(job.budgetMin ?? 0).toLocaleString("en-IN")} – ₹${(job.budgetMax ?? 0).toLocaleString("en-IN")}`}
                           </p>
                         </div>
                         <span className="rounded-md bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-700 group-hover:bg-blue-100 transition">

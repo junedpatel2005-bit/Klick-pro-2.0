@@ -261,6 +261,17 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
                 where: { id: targetMilestoneId, trackingId: dispute.trackingId },
                 data: { status: "CANCELLED", autoReleaseStatus: "RELEASED" },
               });
+              await tx.projectTransaction.updateMany({
+                where: {
+                  trackingId: dispute.trackingId,
+                  milestoneId: targetMilestoneId,
+                  type: { in: ["WALLET_MILESTONE_PENDING_APPROVAL", "WALLET_MILESTONE_FUNDED"] },
+                },
+                data: {
+                  status: "REFUNDED",
+                  description: `Refunded to client wallet after dispute #${disputeId}`,
+                },
+              });
 
               const nextMilestone = await tx.projectMilestone.findFirst({
                 where: {
@@ -279,6 +290,23 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
                   where: { id: dispute.trackingId },
                   data: { status: "IN_PROGRESS", currentStage: nextMilestone.title },
                 });
+              } else {
+                const remainingActive = await tx.projectMilestone.count({
+                  where: {
+                    trackingId: dispute.trackingId,
+                    status: { notIn: ["APPROVED", "COMPLETED", "CANCELLED"] },
+                  },
+                });
+                if (remainingActive === 0) {
+                  await tx.projectTracking.update({
+                    where: { id: dispute.trackingId },
+                    data: {
+                      status: "CLOSED",
+                      currentStage: "Closed (Refunded)",
+                      completedAt: new Date(),
+                    },
+                  });
+                }
               }
             }
 

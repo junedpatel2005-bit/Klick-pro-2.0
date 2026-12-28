@@ -386,11 +386,12 @@ export async function GET(
         db.payment.findMany({
           where: {
             milestoneId: { in: milestoneIds },
-            status: { in: ["FUNDED", "COMPLETED", "AWAITING_ADMIN_APPROVAL"] },
+            status: { in: ["FUNDED", "COMPLETED", "AWAITING_ADMIN_APPROVAL", "REFUNDED"] },
           },
           select: {
             id: true,
             milestoneId: true,
+            status: true,
             baseAmount: true,
             clientFeeAmount: true,
             commissionAmount: true,
@@ -472,8 +473,14 @@ export async function GET(
         const clientName = clientMap.get(tx.clientId) ?? "Client";
         const professionalName = proMap.get(tx.professionalId) ?? "Professional";
 
-        const baseAmount = payment?.baseAmount ?? tx.amount;
-        const actualFee = session.role === "PROFESSIONAL" ? (payment?.commissionAmount ?? 0) : 0;
+        const baseAmount =
+          tx.type === "DISPUTE_PAYOUT" ? tx.amount : (payment?.baseAmount ?? tx.amount);
+        const actualFee =
+          tx.type === "DISPUTE_PAYOUT"
+            ? 0
+            : session.role === "PROFESSIONAL"
+              ? (payment?.commissionAmount ?? 0)
+              : 0;
         const feeAmount = session.role === "PROFESSIONAL" && commissionOn ? actualFee : 0;
         const netAmount =
           tx.type === "DISPUTE_PAYOUT"
@@ -481,9 +488,16 @@ export async function GET(
             : session.role === "PROFESSIONAL" && payment
               ? (payment.professionalPayoutAmount ?? Math.max(0, baseAmount - actualFee))
               : tx.amount;
+        const effectiveStatus =
+          payment?.status === "REFUNDED" &&
+          tx.type !== "DISPUTE_PAYOUT" &&
+          tx.status !== "COMPLETED"
+            ? "REFUNDED"
+            : tx.status;
 
         resultTransactions.push({
           ...tx,
+          status: effectiveStatus,
           invoicePaymentId: payment?.id ?? null,
           invoiceNumber: `INV-${new Date(tx.createdAt).getFullYear()}-${String(payment?.id || tx.id).padStart(6, "0")}`,
           projectTitle: tracking?.job.title ?? "Contract Project",

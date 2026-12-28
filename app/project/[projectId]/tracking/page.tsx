@@ -3573,8 +3573,10 @@ export default function SharedProjectTrackingPage() {
                                 <div className="flex items-center gap-2 rounded-xl bg-primary/5 border border-primary/20 px-3.5 py-2.5 text-xs font-semibold text-primary">
                                   <Split className="h-4 w-4 shrink-0" />
                                   <span>
-                                    Deliverable History: {sortedUploads.length} rounds submitted.
-                                    You can compare earlier submissions with the latest proof below.
+                                    {milestoneRevisions.length > 0 ||
+                                    sortedUploads.some((u) => (u.roundNumber ?? 0) > 1)
+                                      ? `Deliverable History: ${sortedUploads.length} submission rounds. Compare earlier submissions with the latest proof below.`
+                                      : `Work Uploads: ${sortedUploads.length} uploads recorded for this milestone.`}
                                   </span>
                                 </div>
                               )}
@@ -3582,15 +3584,18 @@ export default function SharedProjectTrackingPage() {
                               {/* Earlier Submissions (Archived Proofs) */}
                               {earlierUploads.map((upload, uIdx) => {
                                 const uploadFiles = uploadAttachments(upload);
-                                const relatedRevision =
-                                  milestoneRevisions[uIdx] || data.revisions[0];
+                                const relatedRevision = milestoneRevisions[uIdx] ?? null;
+                                const isRevisionUpload =
+                                  (upload.roundNumber ?? 0) > 1 || milestoneRevisions.length > 0;
                                 return (
                                   <div key={upload.id} className="space-y-2">
                                     <div className="rounded-xl border border-border/80 bg-muted/30 p-3.5 opacity-90">
                                       <div className="flex flex-wrap items-center justify-between gap-2">
                                         <p className="text-xs font-bold uppercase tracking-wide text-muted-foreground flex items-center gap-1.5">
                                           <History className="h-3.5 w-3.5 text-muted-foreground" />
-                                          Earlier Proof (Round {upload.roundNumber || uIdx + 1})
+                                          {isRevisionUpload
+                                            ? `Earlier Proof (Round ${upload.roundNumber || uIdx + 1})`
+                                            : `Work Upload #${uIdx + 1}`}
                                         </p>
                                         <span className="text-xs text-muted-foreground">
                                           {date(upload.createdAt)}
@@ -3629,11 +3634,7 @@ export default function SharedProjectTrackingPage() {
                                           {upload.roundNumber || uIdx + 1})
                                         </p>
                                         <p className="mt-1 text-xs leading-relaxed">
-                                          {capitalizeFirst(
-                                            ("description" in relatedRevision
-                                              ? relatedRevision.description
-                                              : relatedRevision.note) ?? "",
-                                          )}
+                                          {capitalizeFirst(relatedRevision.description ?? "")}
                                         </p>
                                       </div>
                                     )}
@@ -4190,8 +4191,9 @@ export default function SharedProjectTrackingPage() {
           <DialogHeader>
             <DialogTitle>Complete Project</DialogTitle>
             <DialogDescription>
-              All milestones have been reviewed and approved. Confirming will complete this project,
-              finalize records, and invite both parties to exchange ratings and reviews.
+              All milestones have been reviewed and approved. Confirming sends a completion
+              confirmation request to the professional — once both sides confirm, the project is
+              finalized and reviews open.
             </DialogDescription>
           </DialogHeader>
           <div className="mt-4 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-4 text-sm text-emerald-950 dark:text-emerald-200">

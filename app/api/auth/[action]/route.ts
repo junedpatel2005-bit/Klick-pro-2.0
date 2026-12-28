@@ -1128,14 +1128,14 @@ export async function POST(
       .safeParse(body);
     if (!parsed.success) return safe("Enter a valid phone number.");
     const user = await db.user.findFirst({
-      where: { phone: { in: phoneLookupCandidates(parsed.data.phone) } },
+      where: { phone: { in: phoneLookupCandidates(parsed.data.phone) }, deleteUser: 0 },
       select: { role: true, isActive: true, phone: true },
     });
-    if (!user || (user.role !== "CLIENT" && user.role !== "PROFESSIONAL")) {
-      return safe("No account is registered with this phone number. Please sign up first.", 404);
-    }
-    if (!user.isActive) {
-      return safe(DISABLED_ACCOUNT_MESSAGE, 403);
+    if (!user || (user.role !== "CLIENT" && user.role !== "PROFESSIONAL") || !user.isActive) {
+      return NextResponse.json({
+        success: true,
+        message: "If an account is registered with this phone number, a verification code has been sent.",
+      });
     }
     const result = await requestPhoneOtp(user.phone ?? parsed.data.phone, user.role);
     if (!result.ok) return safe(result.error, result.status);
@@ -1153,10 +1153,10 @@ export async function POST(
       .safeParse(body);
     if (!parsed.success) return safe("Enter a valid phone number and code.", 401);
     const user = await db.user.findFirst({
-      where: { phone: { in: phoneLookupCandidates(parsed.data.phone) } },
+      where: { phone: { in: phoneLookupCandidates(parsed.data.phone) }, deleteUser: 0 },
     });
     if (!user || (user.role !== "CLIENT" && user.role !== "PROFESSIONAL"))
-      return safe("No account is registered with this phone number. Please sign up first.", 404);
+      return safe("Invalid phone number or verification code.", 401);
     const result = await verifyPhoneOtp(user.phone ?? parsed.data.phone, parsed.data.code, user.role);
     if (!result.ok) return safe(result.error, result.status);
     if (!user.isActive) return safe(DISABLED_ACCOUNT_MESSAGE, 403);
@@ -1640,6 +1640,25 @@ export async function POST(
       logServerError("auth.email_verification.failed", error);
       return safe("Unable to verify your email right now. Please request a new link.", 500);
     }
+  }
+  if (action === "check-reset-token") {
+    const parsed = z.object({ token: z.string().min(32) }).safeParse(body);
+    if (!parsed.success) return NextResponse.json({ valid: false });
+    const token = await db.apiToken.findFirst({
+      where: {
+        tokenHash: tokenHash(parsed.data.token),
+        kind: "PASSWORD_RESET",
+        usedAt: null,
+        expiresAt: { gt: new Date() },
+      },
+      select: { userId: true },
+    });
+    if (!token) return NextResponse.json({ valid: false });
+    const activeUser = await db.user.findFirst({
+      where: { id: token.userId, isActive: true, deleteUser: 0 },
+      select: { id: true },
+    });
+    return NextResponse.json({ valid: Boolean(activeUser) });
   }
   if (action === "reset-password") {
     const parsed = z

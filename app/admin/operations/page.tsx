@@ -2523,8 +2523,7 @@ function DisputeDetailsPanel({
   const [partialPayout, setPartialPayout] = useState("");
   const [decisionNotes, setDecisionNotes] = useState("");
   const [executingDecision, setExecutingDecision] = useState(false);
-  // Dispute System Active (Adjudication suite hidden)
-  const SHOW_DISPUTE_ADJUDICATION = false as boolean;
+  const SHOW_DISPUTE_ADJUDICATION = true;
 
   // Target the specific disputed milestone instead of the entire contract budget
   const targetMilestone = details
@@ -2545,6 +2544,7 @@ function DisputeDetailsPanel({
       : null;
 
   const isMilestoneFunded = targetPayment?.status === "FUNDED";
+  const isMilestoneRefunded = targetPayment?.status === "REFUNDED";
 
   // Specific disputed milestone amount (e.g. ₹1,300) rather than the whole project contract (₹41,250)
   const disputeAmount = targetMilestone
@@ -2665,7 +2665,7 @@ function DisputeDetailsPanel({
                 </p>
                 {dispute?.disputeRound && (
                   <span className="rounded-md bg-indigo-50 px-2.5 py-0.5 text-xs font-bold uppercase text-indigo-700 border border-indigo-200">
-                    Round {dispute.disputeRound} of 3
+                    Round {dispute.disputeRound} of {details?.disputeLimit ?? 5}
                   </span>
                 )}
               </div>
@@ -2756,7 +2756,7 @@ function DisputeDetailsPanel({
                     <Badge value={dispute.priority} />
                     {dispute.disputeRound && (
                       <span className="rounded-md bg-indigo-50 px-2.5 py-0.5 text-xs font-bold text-indigo-700 border border-indigo-200">
-                        Dispute Round {dispute.disputeRound} of 3
+                        Dispute Round {dispute.disputeRound} of {details?.disputeLimit ?? 5}
                       </span>
                     )}
                     {isWorkMatter ? (
@@ -2982,6 +2982,15 @@ function DisputeDetailsPanel({
                                 been released to the professional.
                               </span>
                             </div>
+                          ) : isMilestoneRefunded ? (
+                            <div className="flex items-start gap-2 text-amber-900 font-semibold bg-amber-50 p-2.5 rounded-lg border border-amber-200">
+                              <Wallet className="h-4 w-4 text-amber-600 shrink-0 mt-0.5" />
+                              <span>
+                                Payment Status: ₹
+                                {(targetPayment?.amount ?? disputeAmount).toLocaleString()} was
+                                REFUNDED back to the client wallet.
+                              </span>
+                            </div>
                           ) : (
                             <div className="flex items-start gap-2 text-rose-900 font-semibold bg-rose-50 p-2.5 rounded-lg border border-rose-200">
                               <AlertTriangle className="h-4 w-4 text-rose-600 shrink-0 mt-0.5" />
@@ -3050,6 +3059,11 @@ function DisputeDetailsPanel({
                               <Wallet className="h-3.5 w-3.5 text-indigo-600" />
                               HELD IN ESCROW
                             </span>
+                          ) : isMilestoneRefunded ? (
+                            <span className="inline-flex items-center gap-1 rounded-md bg-amber-100 px-2 py-0.5 font-bold text-amber-800">
+                              <CheckCircle2 className="h-3.5 w-3.5 text-amber-600" />
+                              REFUNDED TO CLIENT
+                            </span>
                           ) : (
                             <span className="inline-flex items-center gap-1 rounded-md bg-rose-100 px-2 py-0.5 font-bold text-rose-800">
                               <CircleAlert className="h-3.5 w-3.5 text-rose-600" />
@@ -3062,7 +3076,9 @@ function DisputeDetailsPanel({
                             ? `Milestone settled and completed`
                             : isMilestoneFunded
                               ? `Secured in platform escrow`
-                              : `Client has not funded this milestone`}
+                              : isMilestoneRefunded
+                                ? `Funds returned to client wallet`
+                                : `Client has not funded this milestone`}
                         </p>
                       </div>
 
