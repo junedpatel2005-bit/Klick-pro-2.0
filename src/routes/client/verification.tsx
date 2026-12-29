@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { BadgeCheck, CheckCircle2, Mail, Phone, ShieldCheck } from "lucide-react";
+import { IndianIdentityVerificationCard } from "@/components/IndianIdentityVerificationCard";
 type Details = {
   email: string;
   phone: string | null;
@@ -80,6 +81,7 @@ export default function ClientVerification() {
           Keeping these details verified helps protect your projects and payments.
         </div>
       </section>
+      <IndianIdentityVerificationCard />
     </div>
   );
 }

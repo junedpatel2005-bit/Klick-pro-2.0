@@ -40,6 +40,7 @@ type Verification = {
     firstName: string;
     lastName: string;
     email: string;
+    role?: string;
     professionalCategory: string | null;
   };
 };
@@ -699,9 +700,16 @@ export default function AdminVerificationsPage() {
                                 {getInitials(item.user.firstName, item.user.lastName)}
                               </div>
                               <div className="min-w-0">
-                                <p className="whitespace-nowrap text-sm font-medium text-slate-900">
-                                  {capitalizeWords(`${item.user.firstName} ${item.user.lastName}`)}
-                                </p>
+                                <div className="flex items-center gap-1.5">
+                                  <p className="whitespace-nowrap text-sm font-medium text-slate-900">
+                                    {capitalizeWords(`${item.user.firstName} ${item.user.lastName}`)}
+                                  </p>
+                                  {item.user.role === "CLIENT" && (
+                                    <span className="rounded-full border border-sky-200 bg-sky-50 px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide text-sky-700">
+                                      Client
+                                    </span>
+                                  )}
+                                </div>
                                 <p className="max-w-[180px] truncate text-xs text-slate-500">
                                   {item.user.email}
                                 </p>

@@ -14,17 +14,17 @@ const DigiLockerStartSchema = z.object({
 export async function POST(request: NextRequest) {
   const token = request.cookies.get(sessionCookie)?.value;
   if (!token) {
-    return NextResponse.json({ error: "Professional sign-in is required." }, { status: 401 });
+    return NextResponse.json({ error: "Sign-in is required." }, { status: 401 });
   }
 
   let current;
   try {
     current = await verifySession(token);
-    if (current.role !== "PROFESSIONAL") {
-      return NextResponse.json({ error: "Professional sign-in is required." }, { status: 403 });
+    if (current.role !== "PROFESSIONAL" && current.role !== "CLIENT") {
+      return NextResponse.json({ error: "Client or professional sign-in is required." }, { status: 403 });
     }
   } catch {
-    return NextResponse.json({ error: "Professional sign-in is required." }, { status: 401 });
+    return NextResponse.json({ error: "Sign-in is required." }, { status: 401 });
   }
 
   if (!rateLimit(`verify-digilocker:${current.userId}`, 5, 15 * 60_000)) {

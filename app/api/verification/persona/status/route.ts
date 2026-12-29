@@ -10,8 +10,8 @@ export async function GET(request: NextRequest) {
 
   try {
     const session = await verifySession(token);
-    if (session.role !== "PROFESSIONAL") {
-      return NextResponse.json({ error: "Professional sign-in is required." }, { status: 403 });
+    if (session.role !== "PROFESSIONAL" && session.role !== "CLIENT") {
+      return NextResponse.json({ error: "Client or professional sign-in is required." }, { status: 403 });
     }
 
     const status = await verificationService.getVerificationStatus(session.userId);

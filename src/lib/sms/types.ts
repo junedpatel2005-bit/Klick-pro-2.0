@@ -51,12 +51,16 @@ export interface SmsSendOptions {
   variables?: Record<string, string | number | undefined | null>;
   senderId?: string;
   dltTemplateId?: string;
+  /** Optional ordered variable values for Fast2SMS DLT route (pipe-separated). */
+  dltVariables?: string[];
+  /** When set, Fast2SMS can send via its dedicated Smart OTP route. */
+  otpCode?: string;
 }
 
 export interface SmsSendResult {
   ok: boolean;
   messageId?: string;
-  provider?: "twilio" | "simulated" | "noop";
+  provider?: "fast2sms" | "twilio" | "simulated" | "noop";
   error?: string;
   details?: unknown;
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   BadgeCheck,
   Camera,
@@ -12,11 +12,14 @@ import {
   Loader2,
   ShieldCheck,
   Upload,
+  WifiOff,
   XCircle,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { AppSkeleton } from "@/components/LoadingSkeleton";
+import { DigiLockerWaitingDialog } from "@/components/IndianIdentityVerificationCard";
+import { useDigiLockerFlow } from "@/hooks/useDigiLockerFlow";
 import { capitalizeWords, formatReadableLabel } from "@/lib/utils";
 
 type Verification = {
@@ -190,40 +193,6 @@ export default function Verification() {
   useEffect(() => {
     void refreshPersonaStatus();
   }, [refreshPersonaStatus]);
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    const params = new URLSearchParams(window.location.search);
-    const abFlag = params.get("authbridge");
-    const inquiryId = params.get("inquiryId") || params.get("ts_trans_id") || "";
-    if (!abFlag && !inquiryId) return;
-    const query = inquiryId ? `?inquiryId=${encodeURIComponent(inquiryId)}` : "";
-    void fetch(`/api/verification/indian/digilocker/status${query}`, {
-      cache: "no-store",
-    })
-      .then((r) => r.json())
-      .then((data: { success?: boolean; maskedAadhaar?: string; registeredName?: string; status?: string; message?: string; error?: string }) => {
-        if (data.success) {
-          setAadhaarResult({
-            maskedAadhaar: data.maskedAadhaar,
-            registeredName: data.registeredName,
-            status: data.status,
-            message: data.message,
-          });
-          if (data.status !== "approved") {
-            setAuthBridgeFeedback({
-              tone: data.status === "failed" ? "error" : "info",
-              text: data.message ?? "Waiting for DigiLocker verification.",
-            });
-          } else {
-            setAuthBridgeFeedback(null);
-          }
-          void refreshPersonaStatus();
-        } else if (data.error) {
-          setAuthBridgeFeedback({ tone: "error", text: data.error });
-        }
-      })
-      .catch(() => {});
-  }, [refreshPersonaStatus]);
   const uploaded = useMemo(
     () => items.filter((item) => Boolean(values[item.field])).length,
     [values],
@@ -346,11 +315,7 @@ export default function Verification() {
 
   const [indianDocType, setIndianDocType] = useState<"PAN" | "AADHAAR" | "DL">("AADHAAR");
   const [kycConsent, setKycConsent] = useState(false);
-  const [startingDigiLocker, setStartingDigiLocker] = useState(false);
-  const [checkingDigiLocker, setCheckingDigiLocker] = useState(false);
   const [activeDigiLockerId, setActiveDigiLockerId] = useState<string | null>(null);
-  const [waitingForDigiLocker, setWaitingForDigiLocker] = useState(false);
-  const digiLockerPollInFlightRef = useRef(false);
   const [dlNumber, setDlNumber] = useState("");
   const [dlDob, setDlDob] = useState("");
   const [verifyingDl, setVerifyingDl] = useState(false);
@@ -398,109 +363,6 @@ export default function Verification() {
       });
     } finally {
       setVerifyingPan(false);
-    }
-  }
-
-  async function checkDigiLockerStatus(inquiryIdOverride?: string) {
-    const id = inquiryIdOverride ?? activeDigiLockerId ?? undefined;
-    setCheckingDigiLocker(true);
-    setAuthBridgeFeedback(null);
-    try {
-      const query = id ? `?inquiryId=${encodeURIComponent(id)}` : "";
-      const response = await fetch(`/api/verification/indian/digilocker/status${query}`, {
-        cache: "no-store",
-      });
-      const data = (await response.json()) as {
-        success?: boolean;
-        inquiryId?: string;
-        maskedAadhaar?: string;
-        registeredName?: string;
-        status?: string;
-        message?: string;
-        error?: string;
-      };
-      if (!response.ok) {
-        throw new Error(data.error ?? "Unable to check DigiLocker status.");
-      }
-      if (data.inquiryId) setActiveDigiLockerId(data.inquiryId);
-      setAadhaarResult({
-        maskedAadhaar: data.maskedAadhaar,
-        registeredName: data.registeredName,
-        status: data.status,
-        message: data.message,
-      });
-      if (data.status !== "approved") {
-        if (data.status === "failed") setWaitingForDigiLocker(false);
-        setAuthBridgeFeedback({
-          tone: data.status === "failed" ? "error" : "info",
-          text: data.message ?? "Waiting for DigiLocker verification.",
-        });
-      } else {
-        setWaitingForDigiLocker(false);
-        setAuthBridgeFeedback(null);
-      }
-      void refreshPersonaStatus();
-    } catch (err) {
-      setAuthBridgeFeedback({
-        tone: "error",
-        text: err instanceof Error ? err.message : "Unable to check DigiLocker status.",
-      });
-    } finally {
-      setCheckingDigiLocker(false);
-    }
-  }
-
-  async function startDigiLocker() {
-    if (!kycConsent) return;
-    setStartingDigiLocker(true);
-    setAuthBridgeFeedback(null);
-    // Open the tab synchronously inside the click gesture (without "noopener",
-    // which forces window.open to return null per HTML spec and caused double-open).
-    const popup = window.open("", "_blank");
-    if (popup && popup.document) {
-      popup.document.title = "Opening DigiLocker…";
-      popup.document.body.innerHTML =
-        '<p style="font-family:system-ui,sans-serif;padding:2rem;color:#334155;">Redirecting to DigiLocker…</p>';
-    }
-    try {
-      const response = await fetch("/api/verification/indian/digilocker/start", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ consent: kycConsent }),
-      });
-      const data = (await response.json()) as {
-        redirectionUrl?: string;
-        inquiryId?: string;
-        error?: string;
-      };
-      if (!response.ok || !data.redirectionUrl) {
-        throw new Error(data.error ?? "Unable to start DigiLocker verification.");
-      }
-      if (data.inquiryId) setActiveDigiLockerId(data.inquiryId);
-      void refreshPersonaStatus();
-      if (popup && !popup.closed) {
-        popup.location.replace(data.redirectionUrl);
-        try {
-          popup.opener = null;
-        } catch {
-          // Cross-origin access may be blocked after navigation starts.
-        }
-        setWaitingForDigiLocker(true);
-        setAuthBridgeFeedback({
-          tone: "info",
-          text: "DigiLocker opened in a new tab. Once you finish, this page updates automatically.",
-        });
-        return;
-      }
-      window.location.assign(data.redirectionUrl);
-    } catch (err) {
-      if (popup && !popup.closed) popup.close();
-      setAuthBridgeFeedback({
-        tone: "error",
-        text: err instanceof Error ? err.message : "Unable to start DigiLocker verification.",
-      });
-    } finally {
-      setStartingDigiLocker(false);
     }
   }
 
@@ -612,100 +474,29 @@ export default function Verification() {
         ? isPanVerified
         : isDlVerified;
 
-  const pollDigiLockerSilently = useCallback(
-    async (inquiryId: string) => {
-      if (digiLockerPollInFlightRef.current) return;
-      digiLockerPollInFlightRef.current = true;
-      try {
-        const response = await fetch(
-          `/api/verification/indian/digilocker/status?inquiryId=${encodeURIComponent(inquiryId)}`,
-          { cache: "no-store" },
-        );
-        if (!response.ok) return;
-        const data = (await response.json()) as {
-          inquiryId?: string;
-          maskedAadhaar?: string;
-          registeredName?: string;
-          status?: string;
-          message?: string;
-        };
-        if (data.status === "approved") {
-          setAadhaarResult({
-            maskedAadhaar: data.maskedAadhaar,
-            registeredName: data.registeredName,
-            status: "approved",
-            message: data.message,
-          });
-          setWaitingForDigiLocker(false);
-          setAuthBridgeFeedback(null);
-          void refreshPersonaStatus();
-        } else if (data.status === "failed") {
-          setAadhaarResult({
-            maskedAadhaar: data.maskedAadhaar,
-            registeredName: data.registeredName,
-            status: "failed",
-            message: data.message,
-          });
-          setWaitingForDigiLocker(false);
-          setAuthBridgeFeedback({
-            tone: "error",
-            text: data.message ?? "Verification wasn't completed. Please try again.",
-          });
-          void refreshPersonaStatus();
-        }
-      } catch {
-        // Keep silent during background polling; user can still click manual check.
-      } finally {
-        digiLockerPollInFlightRef.current = false;
-      }
-    },
-    [refreshPersonaStatus],
+  const isRejectedForActiveInquiry = Boolean(
+    activeDigiLockerId &&
+      abLatest?.inquiryId === activeDigiLockerId &&
+      abLatest?.adminStatus === "REJECTED",
   );
 
-  useEffect(() => {
-    if (!activeDigiLockerId || isAadhaarVerified) return;
-    if (abLatest?.inquiryId === activeDigiLockerId && abLatest?.adminStatus === "REJECTED") {
-      return;
-    }
-
-    const checkIfVisible = () => {
-      if (document.visibilityState === "visible") {
-        void pollDigiLockerSilently(activeDigiLockerId);
-      }
-    };
-
-    window.addEventListener("focus", checkIfVisible);
-    document.addEventListener("visibilitychange", checkIfVisible);
-
-    let intervalId: number | undefined;
-    if (waitingForDigiLocker) {
-      let attempts = 0;
-      const MAX_ATTEMPTS = 38; // ~2.5 minutes at 4s intervals
-      intervalId = window.setInterval(() => {
-        if (document.visibilityState !== "visible") return;
-        attempts += 1;
-        if (attempts > MAX_ATTEMPTS) {
-          if (intervalId !== undefined) window.clearInterval(intervalId);
-          setWaitingForDigiLocker(false);
-          return;
-        }
-        void pollDigiLockerSilently(activeDigiLockerId);
-      }, 4000);
-    }
-
-    return () => {
-      window.removeEventListener("focus", checkIfVisible);
-      document.removeEventListener("visibilitychange", checkIfVisible);
-      if (intervalId !== undefined) window.clearInterval(intervalId);
-    };
-  }, [
-    activeDigiLockerId,
-    isAadhaarVerified,
+  const {
+    startingDigiLocker,
+    checkingDigiLocker,
     waitingForDigiLocker,
-    abLatest?.inquiryId,
-    abLatest?.adminStatus,
-    pollDigiLockerSilently,
-  ]);
+    isOffline,
+    startDigiLocker,
+    checkDigiLockerStatus,
+    cancelWaiting,
+  } = useDigiLockerFlow({
+    activeInquiryId: activeDigiLockerId,
+    setActiveInquiryId: setActiveDigiLockerId,
+    isAadhaarVerified,
+    isRejectedForActiveInquiry,
+    onResult: setAadhaarResult,
+    onFeedback: setAuthBridgeFeedback,
+    onStatusChanged: refreshPersonaStatus,
+  });
 
   return (
     <div className="space-y-7">
@@ -944,6 +735,12 @@ export default function Verification() {
                 </div>
 
                 <div className="mt-4 space-y-2">
+                  {isOffline && (
+                    <div className="flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-2 text-xs text-amber-800">
+                      <WifiOff className="h-3.5 w-3.5 shrink-0" />
+                      You are offline. Reconnect to verify or check status.
+                    </div>
+                  )}
                   {authBridgeFeedback && (
                     <div
                       role={authBridgeFeedback.tone === "error" ? "alert" : "status"}
@@ -996,8 +793,8 @@ export default function Verification() {
                           <Button
                             size="sm"
                             className="w-full bg-indigo-600 text-white hover:bg-indigo-700"
-                            disabled={startingDigiLocker || !kycConsent}
-                            onClick={() => void startDigiLocker()}
+                            disabled={startingDigiLocker || !kycConsent || isOffline}
+                            onClick={() => void startDigiLocker(kycConsent)}
                           >
                             {startingDigiLocker ? "Opening DigiLocker…" : "Verify via DigiLocker"}
                           </Button>
@@ -1006,7 +803,7 @@ export default function Verification() {
                               size="sm"
                               variant="outline"
                               className="w-full border-emerald-200 text-emerald-700 hover:bg-emerald-50"
-                              disabled={checkingDigiLocker}
+                              disabled={checkingDigiLocker || isOffline}
                               onClick={() => void checkDigiLockerStatus()}
                             >
                               {checkingDigiLocker ? "Checking status…" : "Check DigiLocker Status"}
@@ -1253,59 +1050,14 @@ export default function Verification() {
           </section>
         </>
       )}
-      {(startingDigiLocker || waitingForDigiLocker) && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="digilocker-wait-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs"
-        >
-          <div className="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-6 text-center shadow-xl">
-            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-indigo-50 text-indigo-600">
-              <Loader2 className="h-6 w-6 animate-spin" />
-            </div>
-            <h2
-              id="digilocker-wait-title"
-              className="mt-4 font-display text-lg font-semibold text-slate-900"
-            >
-              {startingDigiLocker
-                ? "Opening DigiLocker…"
-                : "Verification in progress"}
-            </h2>
-            <p className="mt-2 text-sm leading-relaxed text-slate-600">
-              {startingDigiLocker
-                ? "Please wait while we connect securely to AuthBridge DigiLocker."
-                : "Complete Aadhaar OTP in the DigiLocker tab. This page will unlock and update automatically once finished."}
-            </p>
-            {waitingForDigiLocker && !startingDigiLocker && (
-              <div className="mt-5 flex flex-col gap-2">
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="w-full"
-                  disabled={checkingDigiLocker}
-                  onClick={() => void checkDigiLockerStatus()}
-                >
-                  {checkingDigiLocker ? "Checking status…" : "Check status now"}
-                </Button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setWaitingForDigiLocker(false);
-                    setAuthBridgeFeedback({
-                      tone: "info",
-                      text: "Stopped auto-checking. You can click 'Check DigiLocker Status' anytime once you finish.",
-                    });
-                  }}
-                  className="text-xs font-medium text-slate-500 transition-colors hover:text-slate-800"
-                >
-                  Cancel waiting
-                </button>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
+      <DigiLockerWaitingDialog
+        open={startingDigiLocker || waitingForDigiLocker}
+        starting={startingDigiLocker}
+        checking={checkingDigiLocker}
+        isOffline={isOffline}
+        onCheckNow={() => void checkDigiLockerStatus()}
+        onCancel={cancelWaiting}
+      />
     </div>
   );
 }

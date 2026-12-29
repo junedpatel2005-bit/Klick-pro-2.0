@@ -1,6 +1,13 @@
 import "server-only";
 import twilio from "twilio";
 import { SmsSendResult } from "./types";
+import {
+  FAST2SMS_ENDPOINT,
+  buildFast2SmsPayload,
+  extractIndianTenDigit,
+} from "./fast2sms";
+
+export { buildFast2SmsPayload, extractIndianTenDigit };
 
 function getTwilioClient() {
   const accountSid = process.env.TWILIO_ACCOUNT_SID?.trim();
@@ -36,20 +43,6 @@ export function normalizePhoneNumber(phone: string): string {
   return `+${cleaned}`;
 }
 
-function extractIndianTenDigit(phone: string): string | null {
-  const digits = phone.replace(/\D/g, "");
-  if (digits.length === 10 && /^[6-9]\d{9}$/.test(digits)) {
-    return digits;
-  }
-  if (digits.length === 12 && digits.startsWith("91") && /^[6-9]\d{9}$/.test(digits.slice(2))) {
-    return digits.slice(2);
-  }
-  if (digits.length === 11 && digits.startsWith("0") && /^[6-9]\d{9}$/.test(digits.slice(1))) {
-    return digits.slice(1);
-  }
-  return null;
-}
-
 /**
  * Generates normalized candidate phone formats for database lookups so accounts
  * stored as 10-digit, 91-prefixed, or E.164 (+91...) match consistently.
@@ -73,10 +66,18 @@ export function phoneLookupCandidates(phone: string): string[] {
   return Array.from(candidates);
 }
 
-export function resolveSmsProvider(): "twilio" | "simulated" {
+export function isFast2SmsConfigured(): boolean {
+  return Boolean(process.env.FAST2SMS_API_KEY?.trim());
+}
+
+export function resolveSmsProvider(): "fast2sms" | "twilio" | "simulated" {
   const explicit = process.env.SMS_PROVIDER?.trim().toLowerCase();
-  if (explicit === "twilio" || explicit === "simulated") {
+  if (explicit === "fast2sms" || explicit === "twilio" || explicit === "simulated") {
     return explicit;
+  }
+
+  if (isFast2SmsConfigured()) {
+    return "fast2sms";
   }
 
   const hasTwilioSender = Boolean(
@@ -94,16 +95,20 @@ export interface SendRawSmsParams {
   body: string;
   senderId?: string;
   dltTemplateId?: string;
+  dltVariables?: string[];
+  otpCode?: string;
 }
 
 /**
- * Sends a single SMS message via Twilio or development fallback.
+ * Sends a single SMS message via Fast2SMS, Twilio, or development fallback.
  */
 export async function sendRawSms({
   to,
   body,
   senderId,
   dltTemplateId,
+  dltVariables,
+  otpCode,
 }: SendRawSmsParams): Promise<SmsSendResult> {
   const formattedPhone = normalizePhoneNumber(to);
   if (!formattedPhone || formattedPhone.length < 8) {
@@ -111,6 +116,98 @@ export async function sendRawSms({
   }
 
   const provider = resolveSmsProvider();
+
+  if (provider === "fast2sms") {
+    const apiKey = process.env.FAST2SMS_API_KEY?.trim();
+    const indianPhone = extractIndianTenDigit(formattedPhone);
+
+    if (!apiKey) {
+      return {
+        ok: false,
+        error: "FAST2SMS_API_KEY is not configured.",
+        provider: "fast2sms",
+      };
+    }
+
+    if (!indianPhone) {
+      return {
+        ok: false,
+        error: "Fast2SMS supports valid 10-digit Indian mobile numbers only.",
+        provider: "fast2sms",
+      };
+    }
+
+    const built = buildFast2SmsPayload({
+      indianPhone,
+      senderId,
+      dltTemplateId,
+      dltVariables,
+      otpCode,
+    });
+    if (!built.ok) {
+      return { ok: false, error: built.error, provider: "fast2sms" };
+    }
+
+    try {
+      const response = await fetch(FAST2SMS_ENDPOINT, {
+        method: "POST",
+        headers: {
+          authorization: apiKey,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify(built.payload),
+      });
+      const data = (await response.json().catch(() => null)) as {
+        return?: boolean;
+        request_id?: string;
+        message?: string | string[];
+      } | null;
+
+      if (!response.ok || data?.return !== true) {
+        const errMsg = Array.isArray(data?.message)
+          ? data.message.join(" ")
+          : (data?.message ?? `Fast2SMS HTTP ${response.status}`);
+        console.warn(`[SMS:Fast2SMS Error] Failed to send SMS to ${formattedPhone}: ${errMsg}`);
+
+        if (process.env.NODE_ENV !== "production") {
+          console.log(
+            `[SMS:DEV FALLBACK] Destination: ${formattedPhone} | Route: ${built.route} | Header: ${senderId || "KLKPRO"} | DLT: ${dltTemplateId || "N/A"}\nBody: ${body}`,
+          );
+          return {
+            ok: true,
+            messageId: `sim_dev_${Date.now()}`,
+            provider: "simulated",
+            details: { fast2smsError: errMsg },
+          };
+        }
+
+        return { ok: false, error: errMsg, provider: "fast2sms", details: data };
+      }
+
+      return {
+        ok: true,
+        messageId: data.request_id ?? `f2s_${Date.now()}`,
+        provider: "fast2sms",
+      };
+    } catch (err: unknown) {
+      const errMsg = err instanceof Error ? err.message : String(err);
+      console.warn(`[SMS:Fast2SMS Error] Request failed for ${formattedPhone}: ${errMsg}`);
+
+      if (process.env.NODE_ENV !== "production") {
+        console.log(
+          `[SMS:DEV FALLBACK] Destination: ${formattedPhone} | Route: ${built.route} | Header: ${senderId || "KLKPRO"} | DLT: ${dltTemplateId || "N/A"}\nBody: ${body}`,
+        );
+        return {
+          ok: true,
+          messageId: `sim_dev_${Date.now()}`,
+          provider: "simulated",
+          details: { fast2smsError: errMsg },
+        };
+      }
+
+      return { ok: false, error: errMsg, provider: "fast2sms" };
+    }
+  }
 
   if (provider === "twilio") {
     const client = getTwilioClient();

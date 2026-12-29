@@ -127,6 +127,7 @@ export async function sendSms(options: SmsSendOptions): Promise<SmsSendResult> {
   let messageBody = options.body || "";
   let senderId = options.senderId || "KLKPRO";
   let dltTemplateId = options.dltTemplateId;
+  let dltVariables = options.dltVariables;
 
   if (options.templateKey) {
     const tpl = await getSmsTemplateByKey(options.templateKey);
@@ -145,6 +146,9 @@ export async function sendSms(options: SmsSendOptions): Promise<SmsSendResult> {
       messageBody = interpolateVariables(tpl.bodyText, vars);
       senderId = tpl.senderId || senderId;
       dltTemplateId = tpl.dltTemplateId || dltTemplateId;
+      if (!dltVariables && tpl.variables.length > 0) {
+        dltVariables = tpl.variables.map((v) => String(vars[v.key] ?? ""));
+      }
     }
   } else if (options.variables) {
     messageBody = interpolateVariables(messageBody, options.variables);
@@ -155,6 +159,8 @@ export async function sendSms(options: SmsSendOptions): Promise<SmsSendResult> {
     body: messageBody,
     senderId,
     dltTemplateId,
+    dltVariables,
+    otpCode: options.otpCode,
   });
 }
 

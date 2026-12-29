@@ -22,16 +22,16 @@ const PanInputSchema = z.object({
 export async function POST(request: NextRequest) {
   const token = request.cookies.get(sessionCookie)?.value;
   if (!token) {
-    return NextResponse.json({ error: "Professional sign-in is required." }, { status: 401 });
+    return NextResponse.json({ error: "Sign-in is required." }, { status: 401 });
   }
   let current;
   try {
     current = await verifySession(token);
   } catch {
-    return NextResponse.json({ error: "Professional sign-in is required." }, { status: 401 });
+    return NextResponse.json({ error: "Sign-in is required." }, { status: 401 });
   }
-  if (current.role !== "PROFESSIONAL") {
-    return NextResponse.json({ error: "Professional access required." }, { status: 403 });
+  if (current.role !== "PROFESSIONAL" && current.role !== "CLIENT") {
+    return NextResponse.json({ error: "Client or professional access required." }, { status: 403 });
   }
 
   if (!rateLimit(`verify-pan:${current.userId}`, 5, 15 * 60_000)) {
