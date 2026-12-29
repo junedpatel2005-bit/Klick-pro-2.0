@@ -37,10 +37,11 @@ export default function ClientVerification() {
         </p>
         <h1 className="mt-3 font-display text-3xl font-bold">Your trusted account.</h1>
         <p className="mt-2 max-w-xl text-sm leading-6 text-white/75">
-          Verified contact details keep your account secure and help professionals work with
-          confidence.
+          Verified identity and contact details keep your account secure and help professionals work
+          with confidence.
         </p>
       </section>
+      <IndianIdentityVerificationCard />
       <section className="rounded-2xl border border-border/75 bg-card p-6 shadow-xs ring-1 ring-black/[0.02] dark:ring-white/[0.04]">
         <div className="flex items-center gap-3">
           <div className="grid h-11 w-11 place-items-center rounded-2xl bg-success/10 text-success">
@@ -81,7 +82,6 @@ export default function ClientVerification() {
           Keeping these details verified helps protect your projects and payments.
         </div>
       </section>
-      <IndianIdentityVerificationCard />
     </div>
   );
 }

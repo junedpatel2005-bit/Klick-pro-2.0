@@ -40,9 +40,7 @@ export function useDigiLockerFlow({
   const [startingDigiLocker, setStartingDigiLocker] = useState(false);
   const [checkingDigiLocker, setCheckingDigiLocker] = useState(false);
   const [waitingForDigiLocker, setWaitingForDigiLocker] = useState(false);
-  const [isOffline, setIsOffline] = useState(
-    () => typeof navigator !== "undefined" && !navigator.onLine,
-  );
+  const [isOffline, setIsOffline] = useState(false);
   const [popupClosedNotice, setPopupClosedNotice] = useState(false);
 
   const pollInFlightRef = useRef(false);
@@ -266,8 +264,9 @@ export function useDigiLockerFlow({
     });
   }, [onFeedback]);
 
-  // Listen for browser online / offline transitions
+  // Listen for browser online / offline transitions (sync after mount to avoid hydration mismatch)
   useEffect(() => {
+    setIsOffline(!navigator.onLine);
     const handleOffline = () => {
       setIsOffline(true);
     };
