@@ -522,14 +522,6 @@ export function IndianIdentityVerificationCard({
 
             {!isActiveDocVerified && (
               <div className="space-y-4">
-                <p className="text-sm leading-relaxed text-muted-foreground">
-                  {indianDocType === "AADHAAR"
-                    ? "Verify your eAadhaar securely through DigiLocker OTP. Only your masked ID number and verified name are stored."
-                    : indianDocType === "PAN"
-                      ? "Enter your 10-character PAN number for instant validation and name verification."
-                      : "Enter your driving licence number and date of birth for instant government verification."}
-                </p>
-
                 {indianDocType === "AADHAAR" ? (
                   <div className="space-y-3">
                     {persona?.providers?.authBridge?.mode === "mock" && (
@@ -604,17 +596,14 @@ export function IndianIdentityVerificationCard({
                   </div>
                 )}
 
-                <label className="flex cursor-pointer items-start gap-2.5 rounded-xl border border-border/70 bg-muted/30 p-3 text-xs leading-relaxed text-muted-foreground transition hover:border-border">
+                <label className="flex cursor-pointer items-center gap-2.5 text-xs text-muted-foreground">
                   <input
                     type="checkbox"
                     checked={kycConsent}
                     onChange={(e) => setKycConsent(e.target.checked)}
-                    className="mt-0.5 h-4 w-4 rounded border-slate-300 text-primary focus:ring-primary"
+                    className="h-4 w-4 rounded border-slate-300 text-primary focus:ring-primary"
                   />
-                  <span>
-                    I consent to verifying my identity through AuthBridge (TruthScreen). Only masked
-                    ID details are stored on Klick-Pro.
-                  </span>
+                  <span>I agree to verify my identity.</span>
                 </label>
 
                 {indianDocType === "AADHAAR" ? (

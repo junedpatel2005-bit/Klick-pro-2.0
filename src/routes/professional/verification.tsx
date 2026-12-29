@@ -651,14 +651,6 @@ export default function Verification() {
                     </button>
                   </div>
 
-                  <p className="mt-2 text-xs text-muted-foreground leading-relaxed">
-                    {indianDocType === "PAN"
-                      ? "Instant PAN card validation & name match via AuthBridge TruthScreen."
-                      : indianDocType === "AADHAAR"
-                        ? "Verified eAadhaar via DigiLocker with masked identity safeguard."
-                        : "Instant Driving Licence verification via AuthBridge TruthScreen."}
-                  </p>
-
                   {persona?.providers?.authBridge?.latest?.adminStatus === "REJECTED" &&
                     persona.providers.authBridge.latest.rejectionReason && (
                       <div className="mt-2 rounded-lg bg-rose-50 p-2 text-xs text-rose-800 border border-rose-200">
@@ -757,17 +749,14 @@ export default function Verification() {
                   )}
                   {!isActiveDocVerified && (
                     <>
-                      <label className="flex items-start gap-2 text-[11px] text-muted-foreground leading-snug cursor-pointer">
+                      <label className="flex items-center gap-2 text-[11px] text-muted-foreground cursor-pointer">
                         <input
                           type="checkbox"
                           checked={kycConsent}
                           onChange={(e) => setKycConsent(e.target.checked)}
-                          className="mt-0.5 h-3.5 w-3.5 rounded border-slate-300"
+                          className="h-3.5 w-3.5 rounded border-slate-300"
                         />
-                        <span>
-                          I consent to verifying my identity via AuthBridge (TruthScreen). Only
-                          masked ID details are stored.
-                        </span>
+                        <span>I agree to verify my identity.</span>
                       </label>
                       {indianDocType === "PAN" ? (
                         <>
