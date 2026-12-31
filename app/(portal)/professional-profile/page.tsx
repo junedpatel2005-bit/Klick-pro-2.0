@@ -375,6 +375,32 @@ export default async function ProfessionalProfilePage() {
               </div>
             </article>
           )}
+
+          <article className="rounded-3xl border border-border/80 bg-card p-6 shadow-soft">
+            <h2 className="text-lg font-semibold">Profile stats</h2>
+            <div className="mt-4 grid gap-4 sm:grid-cols-3 text-sm">
+              <div className="rounded-2xl bg-muted/60 p-4">
+                <p className="text-xs uppercase tracking-wider text-muted-foreground">Joined</p>
+                <p className="mt-1.5 font-semibold text-foreground">
+                  {formatDate(professional.createdAt)}
+                </p>
+              </div>
+              <div className="rounded-2xl bg-muted/60 p-4">
+                <p className="text-xs uppercase tracking-wider text-muted-foreground">Last updated</p>
+                <p className="mt-1.5 font-semibold text-foreground">
+                  {formatDate(professional.updatedAt)}
+                </p>
+              </div>
+              <div className="rounded-2xl bg-muted/60 p-4">
+                <p className="text-xs uppercase tracking-wider text-muted-foreground">Last login</p>
+                <p className="mt-1.5 font-semibold text-foreground">
+                  {professional.lastLoginAt
+                    ? formatDate(professional.lastLoginAt)
+                    : "Not available"}
+                </p>
+              </div>
+            </div>
+          </article>
         </div>
 
         <aside className="space-y-6">
@@ -415,15 +441,7 @@ export default async function ProfessionalProfilePage() {
           </article>
 
           <article className="rounded-3xl border border-border/80 bg-card p-6 shadow-soft">
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="text-lg font-semibold">Address Details</h2>
-              <Link
-                href="/professional/setup"
-                className="text-xs font-medium text-primary hover:underline"
-              >
-                Edit
-              </Link>
-            </div>
+            <h2 className="text-lg font-semibold">Address Details</h2>
             <dl className="mt-4 space-y-3 text-sm">
               <div className="rounded-2xl bg-muted/60 p-3.5">
                 <dt className="text-xs uppercase tracking-wider text-muted-foreground">
@@ -456,28 +474,6 @@ export default async function ProfessionalProfilePage() {
                 </div>
               </div>
             </dl>
-          </article>
-
-          <article className="rounded-3xl border border-border bg-card p-6">
-            <h2 className="text-lg font-semibold">Profile stats</h2>
-            <div className="mt-4 grid gap-3 text-sm">
-              <div className="rounded-2xl bg-muted p-4">
-                <p className="text-muted-foreground">Joined</p>
-                <p className="mt-2 font-medium">{formatDate(professional.createdAt)}</p>
-              </div>
-              <div className="rounded-2xl bg-muted p-4">
-                <p className="text-muted-foreground">Last updated</p>
-                <p className="mt-2 font-medium">{formatDate(professional.updatedAt)}</p>
-              </div>
-              <div className="rounded-2xl bg-muted p-4">
-                <p className="text-muted-foreground">Last login</p>
-                <p className="mt-2 font-medium">
-                  {professional.lastLoginAt
-                    ? formatDate(professional.lastLoginAt)
-                    : "Not available"}
-                </p>
-              </div>
-            </div>
           </article>
         </aside>
       </section>
